@@ -1,5 +1,8 @@
 eval 'exec perl -S $0 ${1+"$@"}'
 if 0;
+use FindBin;
+use lib "$FindBin::Bin/../checkCommon";
+use checkCompare;   # tolerant comparison of check files
 #!/usr/bin/perl
 # perl program to run regression tests
 # 
@@ -79,7 +82,6 @@ while( <FILE> )
 close(FILE);
 # print "*** precision=$precision, parallel=$parallel ****\n";
 
-$tol=1.e-5; # error tolerance for comparing files -- this could vary with each test
 
 # Read the file $testsFile (default "tests") to get a list of the command files that we will run. 
 #   (if the command files exist in the check directory)
@@ -165,32 +167,6 @@ if( !( -e "$program") )
   printf("ERROR: unable to find program=$program. Maybe you need to make it.\n");
   exit 1;
 }
-$checkCheckFiles = "../../common/bin/checkCheckFiles";
-if( !( -e $checkCheckFiles ) )
-{
-  $checkCheckFiles = "../bin/checkCheckFiles";
-  if( !( -e $checkCheckFiles ) )
-  {
-      $checkCheckFiles = "$CGBUILDPREFIX/common/bin/checkCheckFiles";
-      if ( !( -e $checkCheckFiles ) )
-      {
-          print "Making checkCheckFiles\n";
-          $rt = system "make checkCheckFiles";
-          if( $rt != 0 )
-          {
-              print "Error making checkCheckFiles \n";
-              exit;
-          }
-          $checkCheckFiles = "./checkCheckFiles";
-          if( !( -e $checkCheckFiles ) )
-          {
-              printf("ERROR: unable to find or make the program checkCheckFiles. Maybe you need to make it.\n");
-              exit 1;
-          }
-      }
-  }
-}
-
 if( $verbose ){ printf("Using the executable:  $program\n"); }
 
 if( $testName ne "all" )
@@ -286,11 +262,13 @@ foreach $cmdCommand ( @cmdFiles )
     {
       if( (-e $checkFileName ) && ($replace eq "")  )
       {
-        $pipeOutput = $verbose ? "" : "> junk"; 
-
-        # printf("RUN: system \"$checkCheckFiles $checkFile $checkFileName -tol=$tol $pipeOutput\"\n");
-
-        $diff = system "$checkCheckFiles $checkFile $checkFileName -tol=$tol $pipeOutput";
+        # Compare check files allowing for roundoff differences (see ../checkCommon/checkCompare.pm)
+        my ($numDiff,$numWarn,@messages) = checkCompare::compareFiles($checkFile,$checkFileName,format=>"columns");
+        $diff = $numDiff;
+        foreach my $msg ( @messages )
+        {
+          printf("%s  $checkFilePrefix: $msg\n", $verbose ? "" : "\n");
+        }
 
         if( $diff!=0 )
         {
@@ -323,6 +301,7 @@ foreach $cmdCommand ( @cmdFiles )
 }
 if( $verbose == 0 ){ printf("\n"); }
 
+$numChecks=$m+1;
 open($outfile, '>', 'checkWave.results') or die "Cannot open checkWave.results for writing: $!";
 
 if ( $numberOfErrors == 0 )

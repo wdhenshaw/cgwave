@@ -20,7 +20,10 @@ getTimeStep()
   real & dt                                 = dbase.get<real>("dt");
   const real & ad4                          = dbase.get<real>("ad4"); // coeff of the artificial dissipation.
   const Real & dtMax                        = dbase.get<Real>("dtMax"); 
-  const real & c                            = dbase.get<real>("c");
+  // const real & c                            = dbase.get<real>("c");
+  const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
+
   const int & orderOfAccuracyInTime         = dbase.get<int>("orderOfAccuracyInTime");
   const int & orderOfAccuracy               = dbase.get<int>("orderOfAccuracy");
   IntegerArray & gridIsImplicit             = dbase.get<IntegerArray>("gridIsImplicit");
@@ -32,7 +35,7 @@ getTimeStep()
 
   const int useUpwindDissipation = ad4>0.;  // ** FIX ME**
 
-  printF("CgWave::getTimeStep: c=%g, cfl=%g, timeSteppingMethod=%d\n",c,cfl,(int)timeSteppingMethod);
+  printF("CgWave::getTimeStep: c[0]=%g, cfl=%g, timeSteppingMethod=%d\n",cd(0),cfl,(int)timeSteppingMethod);
 
   const bool allGridsAreImplicit = min(gridIsImplicit);
 
@@ -100,6 +103,8 @@ getTimeStep()
   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
   {
     MappedGrid & mg = cg[grid];
+    const int domain = cg.domainNumber(grid);
+    const Real & c = cd(domain);       
 
     Real dtGrid = REAL_MAX;  // max dt for this grid 
     
@@ -107,6 +112,8 @@ getTimeStep()
     if( mg.isRectangular() )
     {
       mg.getDeltaX(dx);
+      const int domain = cg.domainNumber(grid);
+      const Real & c = cd(domain);         
       
 
       if( mg.numberOfDimensions()==2 )
@@ -284,6 +291,9 @@ getTimeStep()
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
     {
       // c*dt/dx = cfl : 
+      const int domain = cg.domainNumber(grid);
+      const Real & c = cd(domain);  
+
       Real dtGrid = (scaledCFL/c) * gridSize(grid);
       if( gridIsImplicit(grid) )
         dtImplicitGrids = min( dtImplicitGrids, dtGrid );
@@ -321,6 +331,8 @@ getTimeStep()
     }
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ ) 
     {
+      const int domain = cg.domainNumber(grid);
+      const Real & c = cd(domain);        
       gridCFL(grid)= c/gridSize(grid);
       printF("getTimeStep: grid=%d: gridSize=%10.2e, gridCFL*dt=c*dt/gridSize=%10.2e\n",grid,gridSize(grid),gridCFL(grid)*dt);
     }

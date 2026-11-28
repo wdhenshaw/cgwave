@@ -3,6 +3,170 @@ set fame = ~/Dropbox/AMP/fame
 
 
 *******************************************
+***** Sat Nov 21, 2026
+
+CONTUNUE TEST MULTI-DOMAIN AND DISPERSION 
+
+FIX FILE NAME 
+
+Test dispersive plane wave: for know -- use known first step: 
+
+
+Start with a fine enough grid:
+
+ORDER=4
+conv.p tests.conv -option=planeWave -cg=square -order=4 -tf=.5 -tp=.5 -dm=gdm -setKnownOnBoundaries=1 -useKnownFirstStep=1 -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -alphaP=0.1 -resStart=3 -ng=6
+
+                grid  & N &  $ u $  & r & $ P $& r 
+  square32 &     4 & 2.13e-01 &       & 2.75e-02 &       
+  square64 &     8 & 9.12e-03 & 23.36 & 6.35e-04 & 43.31 
+ square128 &    16 & 7.50e-04 & 12.16 & 5.51e-05 & 11.52 
+ square256 &    32 & 5.09e-05 & 14.73 & 3.74e-06 & 14.73 
+Convergence rates: c0=3.97 c1=4.21 
+
+
+ORDER=2: 
+conv.p tests.conv -option=planeWave -cg=square -order=2 -tf=.5 -tp=.5 -dm=gdm -setKnownOnBoundaries=1 -useKnownFirstStep=1 -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -alphaP=0.1 -resStart=3 -ng=6
+
+                grid  & N &  $ u $  & r & $ P $& r 
+  square32 &     4 & 9.05e-01 &       & 6.12e-02 &       
+  square64 &     8 & 2.62e-01 &  3.45 & 1.47e-02 &  4.16 
+ square128 &    16 & 7.30e-02 &  3.59 & 3.57e-03 &  4.12 
+ square256 &    32 & 1.85e-02 &  3.95 & 8.84e-04 &  4.04 
+Convergence rates: c0=1.87 c1=2.04 
+
+
+
+
+conv.p tests.conv -option=planeWave -cg=square -order=4 -tf=.5 -tp=.5 -dm=gdm -setKnownOnBoundaries=1 -useKnownFirstStep=1 -resStart=3 -ng=6
+
+                grid  & N &  $ u $  & r & $ P $& r 
+  square32 &     4 & 3.55e-01 &       & 1.60e-03 &       
+  square64 &     8 & 1.53e-02 & 23.20 & 3.30e-05 & 48.48 
+ square128 &    16 & 8.25e-04 & 18.55 & 2.33e-06 & 14.16 
+ square256 &    32 & 5.20e-05 & 15.87 & 1.10e-07 & 21.18 
+Convergence rates: c0=4.24 c1=4.53 
+
+
+
+
+*******************************************
+***** Fri Nov 20, 2026
+
+TEST MULTI-DOMAIN AND DISPERSION 
+
+ADD debug folder
+ADD results folder
+
+
+>>>>>>>>>  FIRST CLEAN THINGS UP
+
+
++++++++++++++++++++++ PLANE WAVE 
+
+conv.p tests.conv -option=planeWave -cg=square -order=4 -tf=.5 -tp=.5 -ng=4
+
+>>>> NEW:
+
+                grid  & N &  $ u $ & r 
+   square8 &     1 & 1.67e-02 &       
+  square16 &     2 & 5.47e-04 & 30.53 
+  square32 &     4 & 3.01e-05 & 18.17 
+  square64 &     8 & 1.48e-06 & 20.34 
+Convergence rates: c0=4.46 
+
+
+
+>>>> OLD: 
+                grid  & N &  $ u $ & r 
+   square8 &     1 & 1.66e-02 &      
+  square16 &     2 & 5.14e-04 & 32.30 
+  square32 &     4 & 3.04e-05 & 16.91 
+  square64 &     8 & 1.45e-06 & 20.97 
+ square128 &    16 & 7.33e-08 & 19.78 
+ square256 &    32 & 4.02e-09 & 18.23 
+ square512 &    64 & 2.31e-10 & 17.40 
+square1024 &   128 & 1.39e-11 & 16.62 
+Convergence rates: c0=4.28 
+
+
+
+--- SQUARE simple case 
+
+conv.p -convDir=results tests.conv -option=tz -tz=trig -cg=square -order=2 -kx=1 -ky=1 -kz=1 -tf=.6 -tp=.6 -upwind=0 -ts=explicit -ng=3
+
+                grid  & N &  $ u $ & r 
+   square8 &     1 & 8.35e-02 &       
+  square16 &     2 & 2.04e-02 &  4.09 
+  square32 &     4 & 4.77e-03 &  4.28 
+Convergence rates: c0=2.06 
+
+
+conv.p -convDir=results tests.conv -option=tz -tz=trig -cg=nonSquare -order=2 -kx=1 -ky=1 -kz=1 -tf=.6 -tp=.6 -upwind=0 -ts=explicit -ng=3
+
+                grid  & N &  $ u $ & r 
+  nonSquare8 &     1 & 8.35e-02 &       
+ nonSquare16 &     2 & 2.04e-02 &  4.09 
+ nonSquare32 &     4 & 4.77e-03 &  4.28 
+Convergence rates: c0=2.06 
+
+
+
+TEST OLD CASE 
+--- rotated square + TRIG 
+
+conv.p tests.conv -option=tz -tz=trig -cg=rotatedSquare -order=4 -kx=1 -ky=1 -kz=1 -tf=.6 -tp=.6 -upwind=1 -cfl=1 -dtMax=2e-2 -ts=implicit -beta2=0 -beta4=0 -implicitUpwind=0 -bcApproach=cbc -takeImplicitFirstStep=1 -ng=5
+
+
+applyBC:ERROR: implicit time-stepping, order=4, EM RBCs -- cannot use abcWave since order=4 Em BC's use extrapolation instead to CBCs
+
+--- NEW
+                grid  & N &  $ u $ & r 
+      rotatedSquare8 &     1 & 1.19e-01 &       
+     rotatedSquare16 &     2 & 4.44e-03 & 26.80 
+     rotatedSquare32 &     4 & 1.65e-04 & 26.91 
+     rotatedSquare64 &     8 & 7.34e-06 & 22.48 
+    rotatedSquare128 &    16 & 7.34e-06 &  1.00   *** CHECK ME 
+Convergence rates: c0=3.72 
+
+
+--- OLD 
+                grid  & N &  $ u $ & r 
+      rotatedSquare8 &     1 & 8.13e-02 &       
+     rotatedSquare16 &     2 & 3.19e-03 & 25.49 
+     rotatedSquare32 &     4 & 1.23e-04 & 25.93 
+     rotatedSquare64 &     8 & 7.94e-06 & 15.49 
+    rotatedSquare128 &    16 & 5.73e-07 & 13.86 
+
+
+
+
+--- SQUARE
+
+conv.p tests.conv -option=squareEig -cg=square -order=4 -kx=1 -ky=1 -kz=1 -tf=.6 -tp=.6 -upwind=1 -cfl=10 -dtMax=2e-2 -ts=implicit -beta2=0 -beta4=0 -implicitUpwind=0 -bcApproach=cbc -takeImplicitFirstStep=1 -ng=5
+
+--- NEW
+                grid  & N &  $ u $ & r 
+   square8 &     1 & 7.42e-02 &       
+  square16 &     2 & 3.05e-03 & 24.33 
+  square32 &     4 & 1.21e-04 & 25.21 
+  square64 &     8 & 5.31e-06 & 22.79 
+ square128 &    16 & 2.61e-07 & 20.34 
+ square256 &    32 & 1.41e-08 & 18.51 
+Convergence rates: c0=4.48 
+
+--- OLD
+                grid  & N &  $ u $ & r 
+   square8 &     1 & 5.93e-02 &       
+  square16 &     2 & 2.99e-03 & 19.83 
+  square32 &     4 & 1.48e-04 & 20.20 
+  square64 &     8 & 7.92e-06 & 18.69 
+ square128 &    16 & 4.52e-07 & 17.52 
+ square256 &    32 & 2.69e-08 & 16.80 
+Convergence rates: c0=4.22 
+
+
+*******************************************
 ***** Wed Feb 21, 2024
 
 SCATTERING FROM A SMALL HOLE

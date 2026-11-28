@@ -547,7 +547,7 @@ int CgWaveHoltz::outputMatlabFile( const aString & matlabFileName )
   const int & adjustOmega                                   = cgWave.dbase.get<int>("adjustOmega");  // 1 : choose omega from the symbol of D+t D-t 
   const int & orderOfAccuracy                               = cgWave.dbase.get<int>("orderOfAccuracy");
   const int & orderOfAccuracyInTime                         = cgWave.dbase.get<int>("orderOfAccuracyInTime");
-  const real & c                                            = cgWave.dbase.get<real>("c");
+  // const real & c                                            = cgWave.dbase.get<real>("c");
   const CgWave::TimeSteppingMethodEnum & timeSteppingMethod = cgWave.dbase.get<CgWave::TimeSteppingMethodEnum>("timeSteppingMethod");
   const RealArray & frequencyArray                          = cgWave.dbase.get<RealArray>("frequencyArray");
   const RealArray & periodArray                             = cgWave.dbase.get<RealArray>("periodArray");    
@@ -866,7 +866,10 @@ int CgWaveHoltz::outputMatlabFile( const aString & matlabFileName )
 
   }
 
+  const RealArray & cd = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain
+  const Real & c = cd(0); // ** FIX ME ** save all domains
   fPrintF(matlabFile,"c=%20.14e;\n",c);
+
   fPrintF(matlabFile,"numPeriods=%d; %% (integrate over this many periods per Wave-Holtz iteration.\n",numPeriods);
   fPrintF(matlabFile,"minStepsPerPeriod=%d; %% (min time-steps per period for implicit time-stepping.\n",minStepsPerPeriod);
   fPrintF(matlabFile,"convergenceRate=%12.4e;\n",convergenceRate);
@@ -1038,7 +1041,7 @@ int CgWaveHoltz::outputCheckFile( const RealArray & maxResArray, const Real erro
   const int & numberOfStepsTaken              = cgWave.dbase.get<int>("numberOfStepsTaken");      
   const int & numberOfStepsPerSolve           = cgWave.dbase.get<int>("numberOfStepsPerSolve");
   const Real & cfl                            = cgWave.dbase.get<real>("cfl");
-  const Real & c                              = cgWave.dbase.get<real>("c");
+  // const Real & c                              = cgWave.dbase.get<real>("c");
   const Real & damp                           = cgWave.dbase.get<real>("damp");
   const Real & dt                             = cgWave.dbase.get<real>("dtUsed");
   const int & minStepsPerPeriod               = cgWave.dbase.get<int>("minStepsPerPeriod");
@@ -1547,10 +1550,15 @@ getPointsPerWaveLength( const Real omega, const Real epsr,
   CgWave & cgWave = *cgWaveHoltz.dbase.get<CgWave*>("cgWave");
 
   const int & orderOfAccuracy = cgWave.dbase.get<int>("orderOfAccuracy");
-  const Real & c              = cgWave.dbase.get<real>("c");
+  const RealArray & cd        = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain
+  // const Real & c              = cgWave.dbase.get<real>("c");
 
   // -- Compute points-per-wavelength --- 
   RealArray & dxMinMax = cgWave.dbase.get<RealArray>("dxMinMax");
+  int domain=0;
+  assert( cg.numberOfDomains()==1 );
+  const Real & c = cd(domain);  
+
   kWaveNumber = omega/c;     // k = omega/c
   lambdaWaveLength = twoPi/kWaveNumber;   // lambda = 2*pi/k
   const int gridBackGround=0; 

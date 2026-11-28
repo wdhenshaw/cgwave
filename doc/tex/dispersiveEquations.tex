@@ -1,0 +1,88 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+\newcommand{\Npv}{\Nc_{\ssf P}}% number of polarization vectors 
+\newcommand{\amp}{a_u}
+\section{Dispersion with a Generalized Dispersive Material (GDM) model} \label{sec:dispersiveGDM}
+
+The Generalized Dispersive Material (GDM) model can be used to include general dispersive effects into Maxwell equations as described in~\cite{adegdm2019,adegdmi2020}.
+The approach has been incorporated into CgWave. The governing equations take the form 
+\bse
+\label{eq:DispersiveWave} 
+\bat
+& \rho \,\p_t^2 u = \grad\cdot( \kappa \grad u) -  \rho\, \alphaP \,\p_t^2 P + f(\xv,t),          \qquad && \xv\in\Omega, ~~t>0,  \label{eq:DispersiveWaveU} \\
+& \p_t^2 P_m + b_{1,m} \p_t P_m + b_{0,m} P_m = \f{1}{\alphaP} (  a_{0,m} u + a_{1,m} \p_t u ),   \qquad && \xv\in\Omega, ~~t>0, 
+\eat
+where 
+\ba
+   P = \sum_{m=1}^{\Npv} P_m .
+\ea
+\ese
+Following the terminology from Maxwell's equations, the quantities $P_m$, and $P$ will be called polarization \textsl{vectors}, even though here they are scalar functions $P_m=P_m(\xv,t)$.
+Similarly $\Npv$ will be called the number of polarization vectors.
+
+\mni
+Note: By default $\alpha=1$ in cgWave.
+
+\mni
+Note: to match the dispersive equations in Cgmx one should take $\rho=\epsilon$, $\kappa=1/\mu$ and $\alphaP=1/\rho=1/\eps$.
+% \mni
+% Note for code: here we have made the choice $\alphaP=1/\rho$.
+
+% ---------------------------------------------------------------------------
+\subsection{GDM dispersion relation and dispersive plane wave solutions}
+
+
+The dispersion relation can be found by looking for plane wave solutions to ~\eqref{eq:DispersiveWave} (with zero forcing) of the form
+\bse
+\label{eq:gdmTravelingWave}
+\ba
+   & u = \amp \, e^{i \kv\cdot\xv} e^{s t},   \\
+   & P_m = \Phat_m  e^{i \kv\cdot\xv} e^{s t} ,
+\ea
+where $\amp \in \Real$ is a amplitude parameter.
+This leads to 
+\ba
+    & \Phat_m =  \f{1}{\alphaP} \, \chiHat_m(s) \, u =  \f{\amp}{\alphaP} \, \chiHat_m(s)  e^{i \kv\cdot\xv} e^{s t},   \label{eq:Phat} \\
+    & \chiHat_m(s) \eqdef \f{ a_{0,m} + a_{1,m} s }{b_{0,m} +  b_{1,m} s + s^2 }, 
+\ea
+Substituting~\eqref{eq:gdmTravelingWave} into~\eqref{eq:DispersiveWaveU} and using~\eqref{eq:Phat} leads to the dispersion relation
+\ba
+      s^2 + c^2 k^2 + s^2 \sum_{m=1}^{\Npv} \f{ a_{0,m} + a_{1,m} s }{b_{0,m} +  b_{1,m} s + s^2 } = 0 , \label{eq:gdmDispersionI}
+\ea 
+\ese
+where $k=|\kv|$.
+Multiplying through by the denominators in~\eqref{eq:gdmDispersionI} leads to a polynomial in $s$ of degree $2 \Npv+2$.
+For given $k$ there are $2 \Npv+2$ roots $s_n$ which represent exact traveling wave solutions of the form~\eqref{eq:gdmTravelingWave}.
+
+
+Given $k\in\Real$ and a root $s$ with real and imaginary parts $s= s_r + i s_i$, the real valued solution can be taken as the real or imaginary parts of 
+\bse
+\ba
+   &  u(\xv,t) = \amp  e^{i \kv\cdot\xv} e^{(s_r + i s_i) t}  , \\
+   &  P_m = \f{1}{\alphaP} \chiHat_m(s) \, u(\xv,t) = \f{\amp}{\alphaP} \chiHat_m(s) \, e^{i \kv\cdot\xv} \, e^{(s_r + i s_i) t}  .
+\ea
+Here are more details. Let $\xi=\kv\cdot\xv$, then 
+\ba
+   e^{i \kv\cdot\xv} e^{(s_r + i s_i) t} 
+         &= e^{i \xi} e^{i s_i t} e^{s_r t} , \\
+         &= ( \cos(\xi) + i\sin(\xi) ) ( \cos(s_i t) + i\sin(s_i t) ) e^{sr t} , \\
+         &= [ ( \cos(\xi) \cos(s_i t) - \sin(\xi) \sin(s_i t) ) + i ( \cos(\xi) \sin(s_i t) + \sin(\xi) \cos(s_i t) ) ] e^{s_r t}
+\ea
+Then the dispersive plane-wave solution for $u$ is 
+\ba
+     & u = u_r + i u_i , \\
+     & u_r = \amp \big( \cos(\xi) \cos(s_i t) - \sin(\xi) \sin(s_i t) \big) e^{s_r t}, \\
+     & u_i = \amp \big( \cos(\xi) \sin(s_i t) + \sin(\xi) \cos(s_i t) \big) e^{s_r t} .
+\ea
+Let $\chiHat_m = \chiHat_{m,r} + i \chiHat_{m,i} $.
+The dispersive plane-wave solution for $P_m$ is 
+\ba
+   & P_m = P_{m,r} + i P_{m,i} = \f{1}{\alphaP} \, \chiHat_m(s) \, u  , \\
+   & P_{m,r} = \f{1}{\alphaP}\big( \chiHat_{m,r} u_r - \chiHat_{m,i} u_i \big) , \\
+   & P_{m,i} = \f{1}{\alphaP}\big( \chiHat_{m,r} u_i + \chiHat_{m,i} u_r \big).
+\ea
+\ese
+
+
+
+

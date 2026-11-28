@@ -2,7 +2,7 @@
 #  cgWave: Compute to some "known" solutions
 #
 #   cgWave [-noplot] known.cmd -g=<grid-name> 
-#           -known=[pw|gpw|boxHelmholtz|polyPeriodic|squareEig|diskEig|annulusEig|sphereEig|cylScat] 
+#           -known=[pw|pwi|gpw|boxHelmholtz|polyPeriodic|squareEig|diskEig|annulusEig|sphereEig|cylScat] 
 #           -upwind=[0|1] -computeErrors=[0|1]
 #           -setKnownOnBoundaries=[0|1] -bcApproach=[cbc|lcbc|oneSided] -assignInterpNeighbours=[extrap|interp]
 #           -meApproach=[std,ha|stencil]
@@ -34,6 +34,13 @@ $nTheta=1; $mTheta=1; $mr=1; $mz=1.;  $rad=1;
 $mPhi=1; $mr=1; 
 $show=""; $flushFrequency=100; 
 $solveri="yale"; $maxiti=2000; $rtoli=1.0e-10; $atoli=1.0e-10; # parameters for implicit time-stepping solver
+$dm="none"; # dispersion model 
+$numDomains=1;
+@rho = ();
+@kappa = ();
+# GDM parameters
+$npv=1; $alphaP=1.; $modeGDM=-1; 
+@a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
 GetOptions( "cfl=f"=>\$cfl,"amp=f"=>\$amp,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"debug=i"=>\$debug,"nuc=i"=>\$nuc,\
             "tf=f"=>\$tf,"tp=f"=>\$tp,"bc=s"=>\$bc,"dissFreq=i"=>\$dissFreq,"omega=f"=>\$omega,"beta2=f"=>\$beta2,"beta4=f"=>\$beta4,\
             "known=s"=>\$known,"orderInTime=i"=>\$orderInTime,"ts=s"=>\$ts,"dtMax=f"=>\$dtMax,"upwind=i"=>\$upwind,\
@@ -44,7 +51,10 @@ GetOptions( "cfl=f"=>\$cfl,"amp=f"=>\$amp,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz
             "solveri=s"=>\$solveri,"rtoli=f"=>\$rtoli,"atoli=f"=>\$atoli,"maxiti=i"=>\$maxiti,"plotScatteredField=i"=>\$plotScatteredField,\
             "assignInterpNeighbours=s"=>\$assignInterpNeighbours,"checkKnown=s"=>\$checkKnown,"implicitUpwind=i"=>\$implicitUpwind,\
             "debugOges=i"=>\$debugOges,"chooseTimeStepFromExplicitGrids=i"=>\$chooseTimeStepFromExplicitGrids,\
-            "computeEnergy=i"=>\$computeEnergy,"ra=f"=>\$ra,"bcScat=i"=>\$bcScat,,"saveMaxErrors=i"=>\$saveMaxErrors,"go=s"=>\$go );
+            "computeEnergy=i"=>\$computeEnergy,"ra=f"=>\$ra,"bcScat=i"=>\$bcScat,,"saveMaxErrors=i"=>\$saveMaxErrors,\
+            "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
+            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,\
+            "go=s"=>\$go );
 # 
 #
 if( $bc eq "d" ){ $bc="dirichlet"; }
@@ -57,13 +67,36 @@ if( $setKnownOnBoundaries eq "-1" && ($known eq "diskEig" || $known eq "squareEi
 if( $setKnownOnBoundaries eq "-1" ){ $setKnownOnBoundaries=1; }
 #
 if( $solveri eq "best" ){ $solveri = "choose best iterative solver"; }
+#
+if( $dm eq "none" ){ $dm="no dispersion"; }
+if( $dm eq "gdm"  ){ $dm="GDM"; }
+#
+# Give defaults here for array arguments: 
+if( $rho[0] eq "" ){ @rho=(1,1,1,1,1); }
+if( $kappa[0] eq "" ){ @kappa=(1,1,1,1,1); }
+#
+if( $a0[0] eq "" ){ @a0=(1,0,0,0); }
+if( $a1[0] eq "" ){ @a1=(0,0,0,0); }
+if( $b0[0] eq "" ){ @b0=(0,0,0,0); }
+if( $b1[0] eq "" ){ @b1=(0,0,0,0); }
+printf(" a0[0]=%f, a0[1]=%f\n",$a0[0],$a0[1]);
+printf(" b1[0]=%f, b1[1]=%f\n",$b1[0],$b1[1]);
 # if( $known eq "annulusEig" ){ $setKnownOnBoundaries=0; }
 # if( $known eq "sphereEig" ){ $setKnownOnBoundaries=0; }
 # time-stepping: (explicit or implicit)
 $ts
 #
 choose time step from explicit grids $chooseTimeStepFromExplicitGrids
+# For multi-domain problems: 
+rho, kappa: 0 $rho[0] $kappa[0] (domain, rho,kappa)
+rho, kappa: 1 $rho[1] $kappa[1] (domain, rho,kappa)
 # pause
+$dm
+if( $dm eq "GDM" ){ $cmd ="GDM alphaP: $alphaP \nnumber of polarization vectors: 1\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)"; }else{ $cmd="#"; }
+if( ($dm eq "GDM") && ($npv eq 2) ){ $cmd ="GDM alphaP: $alphaP \nnumber of polarization vectors: 2\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM coeff: 1 $a0[1] $a1[1] $b0[1] $b1[1] (eqn, a0,a1,b0,b1)"; }
+# printf(" cmd=$cmd\n");
+$cmd 
+#
 tFinal $tf
 tPlot $tp
 cfl $cfl 
@@ -121,6 +154,7 @@ $cmd
 user defined known solution...
   if( $known eq "gpw" ){ $cmd="gaussian plane wave\n wave numbers: $kx $ky $kz\n beta: $beta\n k0: $k0\n offset: $x0 $y0 $z0"; }
   if( $known eq "planeWave" || $known eq "pw" ){ $cmd="plane wave\n $amp $kx $ky $kz"; }
+  if( $known eq "planeWaveInterface" || $known eq "pwi" ){ $cmd="plane wave interface\n $amp $kx $ky $kz"; }
   if( $known eq "boxHelmholtz"){ $cmd="box helmholtz\n $omega $kx $ky $kz"; }
   $degreeInSpaceForPolyPeriodic=1; 
   if( $known eq "polyPeriodic"){ $cmd="poly periodic\n $omega $degreeInSpaceForPolyPeriodic"; }

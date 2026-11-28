@@ -168,16 +168,11 @@ static void matVectFunction( const RealArray & x, RealArray & y )
 
   // *** APPLY BOUNDARY CONDITIONS to v  ****
   Real t=0.;    // is this correct ?
-  if( false )
-  {
-    cgWave.applyBoundaryConditions( v,v, t );
-  }
-  else
-  {
-    const bool applyExplicitBoundaryConditions=true;
-    const bool fillImplicitBoundaryConditions=false;
-    cgWave.applyBoundaryConditions( v,v, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );  
-  }
+  const bool applyExplicitBoundaryConditions=true;
+  const bool fillImplicitBoundaryConditions=false;
+  const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
+  cgWave.applyBoundaryConditions( current,t, v,v,  applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );  
+
 
 
   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
@@ -590,9 +585,10 @@ solveAugmentedKrylov(int argc,char **args)
   Real t=0.;  // is this correct ?
   const bool applyExplicitBoundaryConditions=true;
   const bool fillImplicitBoundaryConditions=false;
-  cgWave.applyBoundaryConditions( v,v, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
-  if( true )
-    cgWave.applyBoundaryConditions( v,v, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
+  const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
+  cgWave.applyBoundaryConditions( current,t,v,v, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
+  // if( true )
+  //   cgWave.applyBoundaryConditions( current,t,v,v, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
 
 
   int & numberOfIterations = dbase.get<int>("numberOfIterations");

@@ -741,7 +741,8 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
       const int & numberOfStepsTaken     = cgWave.dbase.get<int>("numberOfStepsTaken");      
       const int & numberOfStepsPerSolve  = cgWave.dbase.get<int>("numberOfStepsPerSolve");
       const Real & cfl                   = cgWave.dbase.get<real>("cfl");
-      const Real & c                     = cgWave.dbase.get<real>("c");
+      // const Real & c                     = cgWave.dbase.get<real>("c");
+      const RealArray & cd               = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain      
       const Real & damp                  = cgWave.dbase.get<real>("damp");
       const Real & dt                    = cgWave.dbase.get<real>("dtUsed");
       const int & minStepsPerPeriod      = cgWave.dbase.get<int>("minStepsPerPeriod");
@@ -819,6 +820,10 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
           printF(" grid-CFL=%9.2e for grid=%d (%s)\n",dt*gridCFL(grid),grid,(const char*)cg[grid].getName());
         }
       }
+
+      assert( cg.numberOfDomains()==1 );
+      const int domain = 0;
+      const Real & c = cd(domain); 
 
       printF(" c=%g, useSuperGrid=%d, damp=%g\n",c,useSuperGrid,damp);
       printF(" gmres-restart-length=%d\n",gmresRestartLength);
@@ -1866,7 +1871,8 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
 
         // Errors are stored in
         //  cgWave.dbase.get<realCompositeGridFunction>("error");
-        Real maxErr = cgWave.getErrors( v, t );
+        const int current = cgWave.dbase.get<int>("current"); // hold the current solution index
+        Real maxErr = cgWave.getErrors( v, t,current );
 
         printF("cgwh: max-err =%8.2e (between WaveHoltz and known solution, all frequencies)\n",maxErr);
 

@@ -1,3 +1,4 @@
+%!TEX root = ../cgWave.tex
 % -------------------------------------------------------------------------------------------------------
 \section{Numerical results} \label{sec:numericalResults}
 
@@ -18,8 +19,39 @@ with $\omega/k=c$ and $k=|\kv|$.
 \input tables/planeWavesquareOrder2maxNormConvTable.tex
 
 \bigskip 
-\noindent{\textbf{Square -Plane Wave Order 4}
+\noindent{\textbf{Square -Plane Wave}
+
+\noindent
+{\blue *new* Nov 2026:}
+\newcommand{\tableColour}{\blue}
+\input tables/planeWave_square_Order2_std_oneSidedmaxNormConvTable.tex
+\input tables/planeWave_square_Order4_std_oneSidedmaxNormConvTable.tex
+
+
+{
+\newcommand{\figw}{5cm}
+\newcommand{\figh}{6cm}
+\begin{figure}[htb]
+\begin{center}
+\begin{tikzpicture}[scale=1]
+  \useasboundingbox (0,.5) rectangle (2*\figw,\figh);  % set the bounding box (so we have less surrounding white space)
+
+   \draw(       0.0,0.0) node[anchor=south west,xshift=-16pt,yshift=-5pt] {\trimw{fig/planeWaveO2}{\figw}{.0}{.0}{.0}{.0}};
+   \draw(1.05*\figw,0.0) node[anchor=south west,xshift=-16pt,yshift=-5pt] {\trimw{fig/planeWaveO4}{\figw}{.0}{.0}{.0}{.0}};
+  % Draw grid for placing figure:
+  % \draw[step=1cm,gray] (0,0) grid (16,#5);
+\end{tikzpicture}
+\end{center}
+\caption{Plane wave on a square.}
+\label{fig:planeWaveSquare}
+\end{figure}
+}
+
+
+
 \input tables/planeWavesquareOrder4maxNormConvTable.tex
+
+
 
 \bigskip 
 \noindent{\textbf{CIC - circle in a channel - Plane Wave Order 2}
@@ -36,6 +68,36 @@ with $\omega/k=c$ and $k=|\kv|$.
 \bni
 {\textbf{Box - Plane Wave Order 4}
 \input tables/planeWaveboxOrder4maxNormConvTable.tex
+
+
+% -------------------------------------------------------------------------
+\clearpage
+\subsection{Dispersive Plane Wave}
+
+
+\input tables/planeWave_square_Order2_std_oneSided_GDM1maxNormConvTable.tex
+\input tables/planeWave_square_Order4_std_oneSided_GDM1maxNormConvTable.tex
+
+{
+\newcommand{\figw}{5cm}
+\newcommand{\figh}{6cm}
+\begin{figure}[htb]
+\begin{center}
+\begin{tikzpicture}[scale=1]
+  \useasboundingbox (0,.5) rectangle (2*\figw,\figh);  % set the bounding box (so we have less surrounding white space)
+
+   \draw(       0.0,0.0) node[anchor=south west,xshift=-16pt,yshift=-5pt] {\trimw{fig/dispersivePlaneWaveO2}{\figw}{.0}{.0}{.0}{.0}};
+   \draw(1.05*\figw,0.0) node[anchor=south west,xshift=-16pt,yshift=-5pt] {\trimw{fig/dispersivePlaneWaveO4}{\figw}{.0}{.0}{.0}{.0}};
+  % Draw grid for placing figure:
+  % \draw[step=1cm,gray] (0,0) grid (16,#5);
+\end{tikzpicture}
+\end{center}
+\caption{Dispersive plane wave on a square.}
+\label{fig:dispersivePlaneWaveSquare}
+\end{figure}
+}
+
+
 
 % ----------------------------------------------------------
 \subsection{Time-periodic solution in a box (showing forcing)}

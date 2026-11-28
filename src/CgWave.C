@@ -69,7 +69,57 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   checkFile = fopen("cgWave.check","w" );        // for regression and convergence tests
   fPrintF(checkFile,"# Check file for CgWave\n"); // check file has one title line
 
-  dbase.put<Real>("c")=1.;
+  // dbase.put<Real>("c")=1.;  // replaced by RealArray cd -- Wed Oct 28, 2026
+
+  // material parameters for multi-domain problems
+  RealArray & rho   = dbase.put<RealArray>("rho");   // density
+  rho.redim(cg.numberOfDomains());
+  rho=1.0;
+  RealArray & kappa = dbase.put<RealArray>("kappa"); // bulk modulus
+  kappa.redim(cg.numberOfDomains());
+  kappa =1.0;
+  RealArray & cd    = dbase.put<RealArray>("cd");   // speed of sound in each domain
+  cd.redim(cg.numberOfDomains());
+  cd=1.0;  
+  dbase.put<int>("gridHasMaterialInterfaces")=0;   // set to 1 if the grid has materila interfaces
+
+  // Dispersive material parameters (may vary from grid to grid)
+  dbase.put<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+
+  dbase.put<DispersionModelEnum>("dispersionModel")=noDispersion;
+  dbase.put<aString>("dispersionModelName")="none";
+
+  // for electromagnetics: 
+  // const Real nm = 1e-9;         // nanometers  (meter-per-nm)
+  // const Real um = 1e-6;         // micrometers
+  // const Real c0 = 299792458;    // the speed of light, [m/c]
+  // const Real L0 = 100*nm;       // length scale -- appropriate for visible light 
+
+  const Real c0 = 1;
+  const Real L0 = 1;
+
+  dbase.put<Real>("velocityScale")= c0;  // velocity scale 
+  dbase.put<Real>("lengthScale")  = L0;  // length scale   
+
+  // When solving the dispersion relation we can solve for s or k
+  dbase.put<DispersiveMaterialParameters::DispersionRelationOptionEnum>("dispersionRelationComputeOption")
+       =DispersiveMaterialParameters::computeComplexFrequency;
+
+  // For dispersive models keep track of the maximum errors in the polarization vector per domain  
+  dbase.put<RealArray>("polarizationNorm");
+  dbase.put<RealArray>("maxErrPolarization");
+
+  dbase.put<int>("maxNumberOfPolarizationVectors")=0;
+  dbase.put<int>("maxNumberOfPolarizationComponents")=0;
+  dbase.put<IntegerArray>("totalNumberOfPolarizationComponents");
+  dbase.put<IntegerArray>("numberOfMaterials");
+  dbase.put<std::vector<IntegerArray> >("materialList");  
+  dbase.put<realCompositeGridFunction**>("dmgf")=NULL;          // pointer to Dispersive Materials Grid functions
+  dbase.put<realCompositeGridFunction*>("dispersionModelErrorGridFunction")=NULL;
+
+  dbase.put<int>("numberOfComponentsForTZ")=1;
+
   dbase.put<Real>("cfl")=.7; // .25;
   dbase.put<Real>("tFinal")=1.;
   dbase.put<Real>("tPlot")=.1;
@@ -154,6 +204,9 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   //   2 = stencil
   dbase.put<ModifiedEquationApproachEnum>("modifiedEquationApproach")=standardModifiedEquation;
 
+  // We check for tall cells at interfaces and stop if the tall-cell-ration exceeds this:
+  dbase.put<Real>("tallCellRatioBound") = 1.25;
+
   // coefficients in implicit time-stepping  *check me*
   //  D+t D-t u =              c^2 Delta( cImp(1,0) *u^{n+1} + cImp(0,0) *u^n + cImp(-1,0)* u^{n-1} )   :  second-order coeff cImp(-1:1,0)
   //                 -(c^4*dt^2) Delta^2( cImp(1,1) *u^{n+1} + cImp(0,1) *u^n + cImp(-1,1)* u^{n-1}  )  :  fourth-order ceoff cImp(-1:1,1) 
@@ -221,9 +274,12 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   dbase.put<RealArray>("dxMinMax");
   dbase.put<aString>("nameOfGridFile")="unknown";
 
-  dbase.put<Real>("maxError")=0.;      // save max-error here 
-  dbase.put<Real>("solutionNorm")=1.;  // save solution norm here 
-  // dbase.put<int>("computeErrors")=0;   // true of we compute errors 
+  dbase.put<Real>("maxError")=0.;             // save max-error here (used for check file)
+  dbase.put<Real>("solutionNorm")=1.;         // save solution norm here 
+
+  dbase.put<Real>("maxPolarizationError")=0.;    // save max polarization error here (used for check file)
+  dbase.put<Real>("maxPolarizationNorm")=0.;     // save max polarization norm here 
+
 
   // For Helmholtz solve with CgWaveHoltz
   dbase.put<int>("solveHelmholtz")=false;                           // if true,  use the WaveHoltz algorithm to solve the Helmholtz equation
@@ -245,7 +301,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
 
   dbase.put<int>("adjustOmega")=0;                    // 1 : choose omega from the symbol of D+t D-t 
   dbase.put<int>("adjustHelmholtzForUpwinding")=1;    // 1 : correct Helmholtz for upwinding (when adjustOmega=1)
-  real & omega = dbase.put<Real>("omega")=30.1;
+  Real & omega = dbase.put<Real>("omega")=30.1;
   dbase.put<Real>("Tperiod")=twoPi/omega;
   dbase.put<int>("numPeriods")=10;
   dbase.put<int>("minStepsPerPeriod")= 10; // take at least this many steps for implicit time-stepping
@@ -292,7 +348,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   
   dbase.put<Real>("tol")=1.e-4;  // tolerance for Krylov solvers 
 
-  real & omegaSOR = dbase.put<Real>("omegaSOR")=1.;
+  Real & omegaSOR = dbase.put<Real>("omegaSOR")=1.;
 
   // // Gaussian forcing: 
   // dbase.put<Real>("beta")=100.;
@@ -366,7 +422,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   dbase.put<bool>("knownSolutionIsTimeDependent")=false; 
 
   // These should match BoundaryConditionEnum
-  int & numberOfBCNames = dbase.put<int>("numberOfBCNames")=9;
+  int & numberOfBCNames = dbase.put<int>("numberOfBCNames")=10;
   aString *& bcNames = dbase.put<aString*>("bcNames") = new aString [numberOfBCNames];
   bcNames[0]="periodic";
   bcNames[1]="dirichlet";
@@ -377,6 +433,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   bcNames[6]="abcEM2";
   bcNames[7]="characteristic";
   bcNames[8]="absorbing";
+  bcNames[9]="interface";
 
 
   // show file variables:
@@ -444,6 +501,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   timingName[timeForForcing]                     ="  add forcing";
   timingName[timeForDissipation]                 ="  add dissipation";
   timingName[timeForBoundaryConditions]          ="  boundary conditions";
+  timingName[timeForInterfaceBC]                 ="  interface bcs";
   timingName[timeForUserDefinedKnownSolution]    ="    user known solution";
   timingName[timeForUpdateGhostBoundaries]       ="  update ghost (parallel)";
   timingName[timeForInterpolate]                 ="  interpolation";
@@ -597,6 +655,28 @@ int CgWave::resetFrequencyArrays()
 }
 
 
+
+// =====================================================================================
+/// \brief Return dispersive materialparameters for a given domain.
+// =====================================================================================
+DispersiveMaterialParameters & 
+CgWave::getDomainDispersiveMaterialParameters( const int domain )
+{
+  assert( domain>=0 && domain<cg.numberOfDomains() ); 
+  return  dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters")[domain];
+}
+
+// =====================================================================================
+/// \brief Return dispersive materialparameters for a given grid.
+// =====================================================================================
+DispersiveMaterialParameters & 
+CgWave::getDispersiveMaterialParameters( const int grid )
+{
+  assert( grid>=0 && grid<cg.numberOfComponentGrids() );
+  const int domain = cg.domainNumber(grid);  // this grid lives on this domain 
+  return  dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters")[domain];
+}
+
 // ----------------------------------------------------------------------------------------------
 /// \brief Return the adjusted boundary index
 ///   (1) return extended boundaries for dirichlet BCs
@@ -727,9 +807,9 @@ int CgWave::initialize()
   int & saveMaxErrors = dbase.get<int>("saveMaxErrors");   
   // computeErrors = twilightZone || knownSolutionOption=="userDefinedKnownSolution";
   
-  const real & omega     = dbase.get<real>("omega");
-  const real & cfl       = dbase.get<real>("cfl");
-  const real & dt        = dbase.get<real>("dt");
+  const Real & omega     = dbase.get<real>("omega");
+  const Real & cfl       = dbase.get<real>("cfl");
+  const Real & dt        = dbase.get<real>("dt");
 
 
   const int & orderOfAccuracy      = dbase.get<int>("orderOfAccuracy");
@@ -754,7 +834,7 @@ int CgWave::initialize()
   }
 
   const int & upwind           = dbase.get<int>("upwind");
-  // const real & ad4            = dbase.get<real>("ad4"); // coeff of the artificial dissipation.
+  // const Real & ad4            = dbase.get<real>("ad4"); // coeff of the artificial dissipation.
 
   bool useUpwindDissipation = upwind;
   if( useUpwindDissipation )
@@ -821,6 +901,7 @@ int CgWave::initialize()
   // }
 
 
+
   // --- sequence info ---
   int & numberOfSequences  = dbase.get<int>("numberOfSequences");
 
@@ -841,6 +922,7 @@ int CgWave::initialize()
   int & computeTimeIntegral = dbase.get<int>("computeTimeIntegral");
   if( solveHelmholtz )
     computeTimeIntegral=true;
+
 
   Range all;
   if( computeTimeIntegral )
@@ -921,13 +1003,16 @@ int CgWave::initialize()
     
   }
 
-  
+  // --- setup grid functions ucg[] and dmgf[] as needed ---
+  setupGridFunctions();
+
 
   if( addForcing && forcingOption==twilightZoneForcing )
   {
     const TwilightZoneEnum & twilightZone = dbase.get<TwilightZoneEnum>("twilightZone");
     OGFunction *& tz = dbase.get<OGFunction*>("tz");
 
+    const int & numberOfComponentsForTZ  = dbase.get<int>("numberOfComponentsForTZ");
     if( twilightZone==polynomial )
     {
       int & degreeInSpace = dbase.get<int>("degreeInSpace");
@@ -939,7 +1024,7 @@ int CgWave::initialize()
         printF("CgWave:ERROR: degreeInSpace=%d is not supported by OGPolyFunction, Reducing to 8.\n",degreeInSpace);
         degreeInSpace=8;
       }
-      int numberOfComponentsForTZ=1;
+      
       tz = new OGPolyFunction(degreeInSpace,numberOfDimensions,numberOfComponentsForTZ,degreeInTime);
 
       const int ndp=max(max(5,degreeInSpace+1),degreeInTime+1);
@@ -986,7 +1071,7 @@ int CgWave::initialize()
     else if( twilightZone==trigonometric )
     {
 
-      const int numberOfComponents=1; 
+      const int numberOfComponents=numberOfComponentsForTZ; 
       RealArray fx( numberOfComponents),fy( numberOfComponents),fz( numberOfComponents),ft( numberOfComponents);
       RealArray gx( numberOfComponents),gy( numberOfComponents),gz( numberOfComponents),gt( numberOfComponents);
       gx=0.;
@@ -1029,6 +1114,7 @@ int CgWave::initialize()
     
 
   }
+
 
   const bool & saveShowFile = dbase.get<bool>("saveShowFile"); 
   if( saveShowFile )
@@ -1140,6 +1226,715 @@ bool CgWave::compositeGridsMatch( CompositeGrid & cg, CompositeGrid & cgsf )
   return gridsMatch;
 
 }
+
+// ==============================================================
+/// \brief Return true if this grid is a dispersive material
+// ==============================================================
+bool CgWave::isDispersive( const int grid ) 
+{
+
+  return getNumberOfPolarizationVectors( grid ) > 0;
+
+  // const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel"); 
+  // int numberOfPolarizationVectors=0;
+  // if( dispersionModel != noDispersion )
+  // {
+  //   const int domain = cg.domainNumber(grid);
+  //   const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+  //   numberOfPolarizationVectors= dmp.numberOfPolarizationVectors >0 ;          
+  // }
+
+  // return numberOfPolarizationVectors>0;
+
+}
+
+// ====================================================================
+/// \brief Return the number of polarization vectors for a given grid.
+///   Return 0 if this is not a dispersive material.
+// ===================================================================
+int CgWave::getNumberOfPolarizationVectors( int grid )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel"); 
+  int numberOfPolarizationVectors=0;
+  if( dispersionModel != noDispersion )
+  {
+    const int domain = cg.domainNumber(grid);
+    const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+    numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;          
+  }
+
+  return numberOfPolarizationVectors;
+
+}
+
+// =======================================================================================
+/// \brief Return the realMappedGridFunction (rMGF) that holds the data for the 
+///        dispersion model (polarization vectors). Return a NULL rMGF is there is
+///        no dispersion model data. 
+///
+/// \param grid (input) : return rMGF for this grid
+/// \param timeLevel (input)l : return rMGF for this time level (0,1,,..,numberOfTimeLevels-1)
+/// \param getErrorGridFunction (input} :  if true return the grid function that holds the error in P (in which
+///   case timeLevel has no meaning.
+// =======================================================================================
+realMappedGridFunction & 
+CgWave::getDispersionModelMappedGridFunction( const int grid, const int timeLevel, 
+                                              const bool getErrorGridFunction /* =false */ )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+  if( dispersionModel == noDispersion )
+    return Overture::nullRealMappedGridFunction();
+
+  assert( grid>=0 && grid<cg.numberOfComponentGrids() );
+
+  // --- Get info for the dispersive model ----
+  const int domain = cg.domainNumber(grid);
+  const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+  const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;   
+
+  const IntegerArray & totalNumberOfPolarizationComponents = dbase.get<IntegerArray>("totalNumberOfPolarizationComponents");
+
+  const bool isDispersive = dmp.isDispersiveMaterial();
+  const int & numberOfTimeLevelsStored = dbase.get<int>("numberOfTimeLevelsStored"); 
+
+  if( isDispersive )
+  //   if( numberOfPolarizationVectors>0 )
+  {
+    assert( timeLevel>=0 && timeLevel<numberOfTimeLevelsStored );
+    
+
+    IntegerArray & domainGridNumber = dbase.get<IntegerArray>("domainGridNumber");
+    const int gridDomain=domainGridNumber(grid); // cg[grid] -> cg.domain[d][gridDomain] 
+    // printF("\n @@@@@@@@ getDispersionModelMappedGridFunction: domain=%i grid=%i --> gridDomain=%i\n",domain,grid,gridDomain);
+
+    if( !getErrorGridFunction )
+    {
+      // dispersionModelGridFunction[domain][numTimeLevels] : 
+      // realCompositeGridFunction **& dmgf = dbase.get<realCompositeGridFunction**>("dispersionModelGridFunction");
+      realCompositeGridFunction **& dmgf = dbase.get<realCompositeGridFunction**>("dmgf");
+      
+      assert( dmgf!=NULL );
+      assert( dmgf[domain]!=NULL );
+
+      return dmgf[domain][timeLevel][gridDomain];
+    }
+    else
+    {
+      // -- return the grid function for the Polarization error ---
+      realCompositeGridFunction & cgfErr = *getDispersionModelCompositeGridFunction(domain,timeLevel,getErrorGridFunction);
+      
+      return cgfErr[gridDomain];
+    }
+    
+  }
+
+  return Overture::nullRealMappedGridFunction();
+}
+
+// =======================================================================================
+/// \brief Return a pointer to the realCompositeGridFunction (rCGF) that holds the data for the 
+///        dispersion model (polarization vectors). Return a NULL if there is
+///        no dispersion model data. 
+///
+/// \param domain (input) : return rCGF for this domain.
+/// \param (input) timeLevel : return rCGF for this time level (0,1,,..,numberOfTimeLevels-1)
+/// \param getErrorGridFunction (input} :  if true return the grid function that holds the error in P (in which
+///   case timeLevel has no meaning.
+// =======================================================================================
+realCompositeGridFunction* 
+CgWave::getDispersionModelCompositeGridFunction( const int domain, const int timeLevel, 
+                                                const bool getErrorGridFunction /* =false */ )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+  if( dispersionModel == noDispersion )
+    return NULL;
+
+  // --- Get info for the dispersive model ----
+  const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+  const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;   
+
+  const IntegerArray & totalNumberOfPolarizationComponents =dbase.get<IntegerArray>("totalNumberOfPolarizationComponents");
+
+  const int & numberOfTimeLevelsStored = dbase.get<int>("numberOfTimeLevelsStored"); 
+
+  const bool isDispersive = dmp.isDispersiveMaterial();
+  if( isDispersive )
+  // if( numberOfPolarizationVectors>0 )
+  {
+    assert( domain>=0 && domain<cg.numberOfDomains() );
+    assert( timeLevel>=0 && timeLevel<numberOfTimeLevelsStored );
+
+    if( !getErrorGridFunction )
+    {
+      // dispersionModelGridFunction[domain][numTimeLevels] : 
+      // realCompositeGridFunction **& dmgf = dbase.get<realCompositeGridFunction**>("dispersionModelGridFunction");
+      realCompositeGridFunction **& dmgf = dbase.get<realCompositeGridFunction**>("dmgf");
+
+      assert( dmgf!=NULL );
+      assert( dmgf[domain]!=NULL );
+
+      return &(dmgf[domain][timeLevel]);
+    }
+    else
+    {
+      // -- return the grid function for the Polarization error ---
+      realCompositeGridFunction *& cgfErrArray = dbase.get<realCompositeGridFunction*>("dispersionModelErrorGridFunction");
+
+      if( cgfErrArray==NULL )
+      {
+        cgfErrArray = new realCompositeGridFunction[cg.numberOfDomains()];
+      }
+      realCompositeGridFunction & cgfErr = cgfErrArray[domain];
+      if( cgfErr.numberOfComponentGrids()==0 )
+      {
+        CompositeGrid & cgd = cg.domain[domain]; // Here is the CompositeGrid for just this domain
+        Range all;
+
+        cgfErr.updateToMatchGrid( cgd,all,all,all,numberOfPolarizationVectors);
+        cgfErr=0.;
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+        {
+          int pc = iv;
+          cgfErr.setName(sPrintF("P%ierr",iv),pc);   pc++;
+        }
+      }
+       
+      return &cgfErr;
+    }
+    
+  }
+
+  return NULL;
+}
+
+
+
+//====================================================================================
+/// \brief Initialize dispersion parameters
+//====================================================================================
+int CgWave::initializeDispersionParameters( const aString & domainName )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+  {
+    printF("CgWave:INFO: Not setting dispersion parameters since there is no dispersion model specified.\n");
+    return 0;
+  }
+  
+
+  printF("--CGWAVE-- initializeDispersionParameters: domainName=[%s] \n",(const char*)domainName);
+  
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:IDP-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Initialize parameters for the dispersion model ---
+    std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+    // --- allocate the dispersion material parameters vector ---
+    if( dmpVector.size()<cg.numberOfDomains() )
+    {
+      dmpVector.resize(cg.numberOfDomains());
+    }
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      dmp.setScales(  dbase.get<real>("velocityScale"), dbase.get<real>("lengthScale") );
+
+      // const RealArray & rho = dbase.get<RealArray>("rho");   // density
+      // const Real alphaP=1./rho(domain); 
+      // dmp.setParameter( alphaP );
+
+    }
+  }
+
+  return 0;
+}
+
+
+//====================================================================================
+/// \brief Assign parameters in the dispersion models.
+//====================================================================================
+int CgWave::
+setDispersionParameters( const aString & domainName, int numberOfPolarizationVectors, int eqn, 
+                         real a0, real a1, real b0, real b1, int modeGDM )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+  {
+    printF("CgWave:INFO: Not setting dispersion parameters since there is no dispersion model specified.\n");
+    return 0;
+  }
+  
+
+  printF("--CGWAVE-- setDispersionParameters: domainName=[%s] numberOfPolarizationVectors=%i eqn=%i \n",
+         (const char*)domainName,numberOfPolarizationVectors,eqn);
+  
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:SDP-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Set parameters for the dispersion model ---
+    std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+    // --- allocate the dispersion material parameters vector ---
+    if( dmpVector.size()<cg.numberOfDomains() )
+    {
+      dmpVector.resize(cg.numberOfDomains());
+    }
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      dmp.setScales(  dbase.get<real>("velocityScale"), dbase.get<real>("lengthScale") );
+
+      printF(" Setting GDM parameters eqn=%i: a0=%9.3e, a1=%9.3e, b0=%9.3e, b1=%9.3e, mode=%d for domain=[%s]\n",
+             eqn,a0,a1,b0,b1,modeGDM,(const char*)cg.getDomainName(domain));
+
+      dmp.setNumberOfPolarizationVectors(numberOfPolarizationVectors); 
+
+      dmp.setParameters( eqn,a0,a1,b0,b1 );
+      dmp.setMode( modeGDM );
+          
+      // const RealArray & rho = dbase.get<RealArray>("rho");   // density
+      // const Real alphaP=1./rho(domain);       
+      // dmp.setParameter( alphaP );
+
+      
+    }
+  }
+
+  return 0;
+}
+
+//====================================================================================
+/// \brief Assign parameters in the dispersion models.
+//====================================================================================
+int CgWave::
+setDispersionParameters( const aString & domainName, real alphaP )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+  {
+    printF("CgWave:INFO: Not setting dispersion parameters since there is no dispersion model specified.\n");
+    return 0;
+  }
+
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        // printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:SDP-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Set parameters for the dispersion model ---
+    std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+    // --- allocate the dispersion material parameters vector ---
+    if( dmpVector.size()<cg.numberOfDomains() )
+    {
+      dmpVector.resize(cg.numberOfDomains());
+    }
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      dmp.setScales(  dbase.get<real>("velocityScale"), dbase.get<real>("lengthScale") );
+
+      dmp.setParameter( alphaP ); 
+      
+      // if( alphaP < 0. )
+      // {
+      //   const RealArray & rho = dbase.get<RealArray>("rho");   // density        
+      //   alphaP = 1./rho(domain);
+      //   dmp.setParameter( alphaP ); 
+      // }
+      
+
+    }
+  }
+
+  return 0;
+}
+
+//====================================================================================
+/// \brief Assign parameters in the dispersion models.
+//====================================================================================
+int CgWave::
+setDispersionParameters( const aString & domainName, int modeGDM )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+  {
+    printF("CgWave:INFO: Not setting dispersion parameters since there is no dispersion model specified.\n");
+    return 0;
+  }
+
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        // printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:SDP-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Set parameters for the dispersion model ---
+    std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+    // --- allocate the dispersion material parameters vector ---
+    if( dmpVector.size()<cg.numberOfDomains() )
+    {
+      dmpVector.resize(cg.numberOfDomains());
+    }
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      dmp.setScales(  dbase.get<real>("velocityScale"), dbase.get<real>("lengthScale") );
+      dmp.setMode( modeGDM );          
+    }
+  }
+
+  return 0;
+}
+
+//====================================================================================
+/// \brief Assign parameters in the dispersion models.
+//====================================================================================
+int CgWave::
+editDispersionParameters( const aString & domainName )
+{
+  std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+  if( dmpVector.size()==0 )
+  {
+    printF("CgWave:INFO: There are no DispersiveMaterialParameters to edit!\n");
+    return 0;
+  }
+
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        // printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:EDP-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Edit parameters for the dispersion model ---
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      printF("Edit Dispersion parameters for domain=%d, %s\n",domain,(const char*)cg.getDomainName(domain));
+      
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      dmp.update( gi );
+    }
+  }
+
+  return 0;
+}
+
+
+//====================================================================================
+/// \brief Read dispersion material parameters from a file.
+//====================================================================================
+int CgWave::
+readDispersionParameters( const aString & domainName, const aString & materialFile,
+                         int numberOfPolarizationVectors, int modeGDM )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        // printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:setDispersionParameters-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Set parameters for the dispersion model OR BA Material ---
+    std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+    // --- allocate the dispersion material parameters vector ---
+    if( dmpVector.size()<cg.numberOfDomains() )
+    {
+      dmpVector.resize(cg.numberOfDomains());
+    }
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      dmp.setMode( modeGDM );
+      dmp.setScales(  dbase.get<real>("velocityScale"), dbase.get<real>("lengthScale") );
+      
+      // if( method == bamx )
+      // {
+      //   printF("Settig material to bianisotropic\n");
+      //   dmp.setMaterialType( DispersiveMaterialParameters::bianisotropic );
+      // }
+      
+      printF(" Read dispersive material parameters for domain=[%s] from file=[%s]\n",
+             (const char*)cg.getDomainName(domain),(const char*)materialFile);
+
+      // we could read once and copy parameters -- do this for now
+      dmp.readFromFile( materialFile,numberOfPolarizationVectors );
+
+      if( dmp.isDispersiveMaterial() && dispersionModel==noDispersion )
+      {
+        // Sanity check 
+        printF("CgMx:::ERROR: This material is dispersive but dispersionModel==noDispersion.\n"
+               "  Choose a different material or change the dispersion model.\n");
+        OV_ABORT("ERROR");
+      }
+
+
+      // if( method == bamx )
+      // {
+      //   dmp.display();
+      //   // -- test getting inverse: 
+      //   if( false )
+      //   {
+      //     RealArray K0i;
+      //     dmp.getBianisotropicMaterialMatrixInverse( K0i );
+      //   }
+        
+      // }
+      
+      // Set background eps for all grids in this domain
+      // real epsInf= dmp.getEpsInf();
+      // real muInf = dmp.getMuInf();
+      
+      // for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+      // {
+      //   if( cg.domainNumber(grid)==domain )
+      //   {
+      //     printF(" Maxwell: grid=%i: setting epsInf=%g, muInf=%g \n",grid, epsInf,muInf);
+
+      //     epsGrid(grid)=epsInf;
+      //     muGrid(grid) =muInf;
+      //     cGrid(grid)=1./sqrt(epsInf*muInf);
+      //   }
+          
+      // }
+      // if( fabs(max(epsGrid)-min(epsGrid))==0. && fabs(max(muGrid)-min(muGrid))==0. )
+      // {
+      //   eps=epsGrid(0);
+      //   mu=muGrid(0);
+      // }
+      
+    }
+  }
+
+  return 0;
+}
+
+
+//====================================================================================
+/// \brief Save current dispersion material parameters to a file.
+/// \notes: If domainName="all" then multiple files are written named
+///             "domain%d" + "materialFile"
+//====================================================================================
+int CgWave::
+writeDispersionParameters( const aString & domainName, const aString & materialFile )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+  {
+    printF("Cgmx:saveDispersionParameters:INFO: Not setting dispersion parameters since there is no dispersion model specified.\n");
+    return 0;
+  }
+
+  const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  int domainStart=-1, domainEnd=-1;
+  if( domainName == "all" )
+  {
+    domainStart=0; domainEnd=cg.numberOfDomains()-1;
+  }
+  else
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( cg.getDomainName(domain)==domainName )
+      {
+        // printF("--CGWAVE:SDP-- setting GDM parameters for domain number=%i name=[%s].\n",domain,(const char*)domainName);
+        domainStart=domainEnd=domain;
+        break;
+      }
+    }
+  }
+      
+  if( domainStart<0  )
+  {
+    printF("--CGWAVE:saveDispersionParameters-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+    return 1;
+  }
+  else
+  {
+    // --- Set parameters for the dispersion model ---
+    std::vector<DispersiveMaterialParameters> & dmpVector = 
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+    // --- allocate the dispersion material parameters vector ---
+    if( dmpVector.size()<cg.numberOfDomains() )
+    {
+      dmpVector.resize(cg.numberOfDomains());
+    }
+
+    for( int domain=domainStart; domain<=domainEnd; domain++ )
+    {
+      DispersiveMaterialParameters & dmp = dmpVector[domain];
+      
+      aString matFile = materialFile;
+      if( domainEnd>domainStart )
+      {
+        // Choose distinct names when saving multiple domains
+        sPrintF(matFile,"domain%d%s",(const char*)materialFile);
+      }
+      
+
+      printF(" Save dispersive material parameters for domain=[%s] to file=[%s]\n",
+             (const char*)cg.getDomainName(domain),(const char*)matFile);
+
+      dmp.writeToFile( matFile );
+
+    }
+  }
+
+  return 0;
+}
+
+
 // ===================================================================================================================
 /// \brief Build options dialog for boundary condition options.
 /// \param dialog (input) : graphics dialog to use.
@@ -1431,7 +2226,7 @@ buildWaveHoltzOptionsDialog(DialogData & dialog )
   int & deflateWaveHoltz               = dbase.get<int>("deflateWaveHoltz");
   int & deflateForcing                 = dbase.get<int>("deflateForcing");
   int & useOptFilter                   = dbase.get<int>("useOptFilter");
-  const real & omega                   = dbase.get<real>("omega");
+  const Real & omega                   = dbase.get<real>("omega");
 
   aString tbCommands[] = {
                           "solve Helmholtz",
@@ -1495,7 +2290,7 @@ getWaveHoltzOption(const aString & answer,
   int & deflateWaveHoltz               = dbase.get<int>("deflateWaveHoltz");
   int & deflateForcing                 = dbase.get<int>("deflateForcing");
   int & useOptFilter                   = dbase.get<int>("useOptFilter");
-  real & omega                         = dbase.get<real>("omega");
+  Real & omega                         = dbase.get<real>("omega");
   RealArray & frequencyArray           = dbase.get<RealArray>("frequencyArray");
   RealArray & frequencyArraySave       = dbase.get<RealArray>("frequencyArraySave");
   RealArray & frequencyArrayAdjusted   = dbase.get<RealArray>("frequencyArrayAdjusted");
@@ -1578,7 +2373,7 @@ buildEigenWaveOptionsDialog(DialogData & dialog )
   const int & assignRitzFrequency            = dbase.get<int>("assignRitzFrequency");
   const Real & eigenVectorForcingFactor      = dbase.get<Real>("eigenVectorForcingFactor");
   const int & numPeriods                     = dbase.get<int>("numPeriods");
-  const real & omega                         = dbase.get<real>("omega");
+  const Real & omega                         = dbase.get<real>("omega");
 
   aString eigenSolverLabel[] = {"defaultEigenSolver", "KrylovSchur", "Arnoldi", "Arpack", "fixedPoint","subspaceIteration","" };
   dialog.addOptionMenu("eigenSolver:", eigenSolverLabel, eigenSolverLabel, (int)eigenSolver );
@@ -1671,7 +2466,7 @@ getEigenWaveOption(const aString & answer,
   int & assignRitzFrequency            = dbase.get<int>("assignRitzFrequency");
   Real & eigenVectorForcingFactor      = dbase.get<Real>("eigenVectorForcingFactor"); 
   int & numPeriods                     = dbase.get<int>("numPeriods");
-  real & omega                         = dbase.get<real>("omega");
+  Real & omega                         = dbase.get<real>("omega");
 
   int found=true; 
   char buff[180];
@@ -1780,6 +2575,176 @@ getEigenWaveOption(const aString & answer,
 
 
 
+
+
+
+
+// ===================================================================================================================
+/// \brief Build options dialog for domain parameters for multi-domain problems
+/// \param dialog (input) : graphics dialog to use.
+///
+// ==================================================================================================================
+int CgWave::
+buildDomainOptionsDialog(DialogData & dialog )
+{
+
+  const RealArray & rho       = dbase.get<RealArray>("rho");   // density
+  const RealArray & kappa     = dbase.get<RealArray>("kappa"); // bulk modulus
+
+
+  // aString eigenSolverLabel[] = {"defaultEigenSolver", "KrylovSchur", "Arnoldi", "Arpack", "fixedPoint","subspaceIteration","" };
+  // dialog.addOptionMenu("eigenSolver:", eigenSolverLabel, eigenSolverLabel, (int)eigenSolver );
+
+  // aString tbCommands[] = {
+  //                         "compute eigenModes",
+  //                         "initial vectors for eigenSolver",
+  //                         "use accurate inner product",
+  //                           ""};
+  // int tbState[15];
+  // tbState[0] = computeEigenmodes;
+  // tbState[1] = initialVectorsForEigenSolver;
+  // tbState[2] = useAccurateInnerProduct;
+
+  // int numColumns=1;
+  // dialog.setToggleButtons(tbCommands, tbCommands, tbState, numColumns); 
+
+  // // ----- Text strings ------
+  const int numberOfTextStrings=20;
+  aString textCommands[numberOfTextStrings];
+  aString textLabels[numberOfTextStrings];
+  aString textStrings[numberOfTextStrings];
+
+  int nt=0;
+
+  int domain=0; // GDM equation number
+  textCommands[nt] = "rho, kappa:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i %g %g (domain, rho,kappa)",domain,rho(domain),kappa(domain)); nt++; 
+
+ // null strings terminal list
+  textCommands[nt]="";   textLabels[nt]="";   textStrings[nt]="";  assert( nt<numberOfTextStrings );
+  dialog.setTextBoxes(textCommands, textLabels, textStrings);
+
+
+  return 0;
+}
+
+//================================================================================
+/// \brief: Look for an EigenWave option in the string "answer"
+///
+/// \param answer (input) : check this command 
+///
+/// \return return 1 if the command was found, 0 otherwise.
+//====================================================================
+int CgWave::
+getDomainOption(const aString & answer,
+                   DialogData & dialog )
+{
+
+  RealArray & rho   = dbase.get<RealArray>("rho");   // density
+  RealArray & kappa = dbase.get<RealArray>("kappa"); // bulk modulus
+  RealArray & cd    = dbase.get<RealArray>("cd");   // speed of sound in each domain
+
+  int found=true; 
+  char buff[180];
+  aString answer2,line;
+  int len=0;
+
+  if( len=answer.matches("rho, kappa:") )
+  {
+    int domain=0;
+    Real rhod=1., kappad=1.;
+    sScanF(answer(len,answer.length()),"%i %e %e",&domain,&rhod,&kappad);
+    if( domain>=0 && domain<cg.numberOfDomains() )
+    {
+      printF("Domain = %i, rho=%e, kappa=%e domain=[%s]\n",domain,rhod,kappad,(const char*)cg.getDomainName(domain));
+      // if( cg.numberOfDomains()>1 )
+      //   printF("domain=[%s]",(const char*)cg.getDomainName(domain));
+      // printF("\n");
+
+      rho(domain)   = rhod;
+      kappa(domain) = kappad;
+      cd(domain)    = sqrt(kappad/rhod);
+    }
+    else
+    {
+      printF("getDomainOption:ERROR setting rho and kappa: domain=%d is invalid, should be between 0 and %d (numberOfDomains=%d) \n", domain,cg.numberOfDomains()-1,cg.numberOfDomains());
+    }
+
+  }
+  else
+  {
+    found=false;
+  }
+  
+
+  return found;
+}
+
+
+
+int CgWave::
+buildDispersionParametersDialog(DialogData & dialog )
+// ==========================================================================================
+// /Description:
+//   Build the dispersion parameters dialog.
+// ==========================================================================================
+{
+
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+
+  aString cmds[] = {"edit material",
+                    "list domain names",
+                    ""};
+
+  int numberOfPushButtons=0;  // number of entries in cmds
+  while( cmds[numberOfPushButtons]!="" ){numberOfPushButtons++;}; // 
+  int numRows=numberOfPushButtons;
+  dialog.setPushButtons( cmds, cmds, numRows );
+  
+
+  // ----- Text strings ------
+  const int numberOfTextStrings=30;
+  aString textCommands[numberOfTextStrings];
+  aString textLabels[numberOfTextStrings];
+  aString textStrings[numberOfTextStrings];
+
+  int nt=0;
+
+  textCommands[nt] = "GDM domain name:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%s","all"); nt++; 
+
+  textCommands[nt] = "material file:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%s","none"); nt++; 
+
+  int numberOfPolarizationVectors=1;
+  textCommands[nt] = "number of polarization vectors:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i",numberOfPolarizationVectors); nt++; 
+
+  int eqn=0; // GDM equation number
+  real a0=1., a1=0., b0=0., b1=1.;
+  textCommands[nt] = "GDM coeff:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i %g %g %g %g (eqn, a0,a1,b0,b1)",eqn,a0,a1,b0,b1); nt++; 
+
+  real alphaP=1.;
+  textCommands[nt] = "GDM alphaP:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%g",alphaP); nt++; 
+
+  int modeGDM=-1;
+  textCommands[nt] = "GDM mode:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i (-1=use default)",modeGDM); nt++; 
+
+  textCommands[nt] = "save material file:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%s","myMaterial.txt"); nt++; 
+
+  // null strings terminal list
+  assert( nt<numberOfTextStrings );
+  textCommands[nt]="";   textLabels[nt]="";   textStrings[nt]="";  
+  dialog.setTextBoxes(textCommands, textLabels, textStrings);
+
+  return 0;
+}
+
+
 // ================================================================================================
 /// \brief Assign parameters 
 // ================================================================================================
@@ -1788,14 +2753,16 @@ int CgWave::interactiveUpdate()
 //  GenericGraphicsInterface & gi = *Overture::getGraphicsInterface();
   PlotStuffParameters psp;
 
-  real & cfl                           = dbase.get<real>("cfl");
-  real & tFinal                        = dbase.get<real>("tFinal");
-  real & tPlot                         = dbase.get<real>("tPlot");
+  Real & cfl                           = dbase.get<real>("cfl");
+  Real & tFinal                        = dbase.get<real>("tFinal");
+  Real & tPlot                         = dbase.get<real>("tPlot");
   Real & dtMax                         = dbase.get<Real>("dtMax"); 
   Real & damp                          = dbase.get<Real>("damp");
 
-  real & omega                         = dbase.get<real>("omega");
-  real & Tperiod                       = dbase.get<real>("Tperiod");
+ DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+
+  Real & omega                         = dbase.get<real>("omega");
+  Real & Tperiod                       = dbase.get<real>("Tperiod");
   int & numPeriods                     = dbase.get<int>("numPeriods");
   int & orderOfAccuracy                = dbase.get<int>("orderOfAccuracy");
   int & orderOfAccuracyInTime          = dbase.get<int>("orderOfAccuracyInTime");
@@ -1804,6 +2771,7 @@ int CgWave::interactiveUpdate()
   RealArray & cImp                     = dbase.get<RealArray>("cImp");
   // int & chooseImplicitTimeStepFromCFL  = dbase.get<int>("chooseImplicitTimeStepFromCFL");
   int & chooseTimeStepFromExplicitGrids= dbase.get<int>("chooseTimeStepFromExplicitGrids");
+  int & gridHasMaterialInterfaces      = dbase.get<int>("gridHasMaterialInterfaces");
 
   int & numberOfFrequencies            = dbase.get<int>("numberOfFrequencies");
   RealArray & frequencyArray           = dbase.get<RealArray>("frequencyArray");
@@ -1813,7 +2781,7 @@ int CgWave::interactiveUpdate()
   int & upwindHelmholtz                = dbase.get<int>("upwindHelmholtz");
   int & numUpwindCorrections           = dbase.get<int>("numUpwindCorrections");
   int & implicitUpwind                 = dbase.get<int>("implicitUpwind");
-  real & ad4                           = dbase.get<real>("ad4"); // coeff of the artificial dissipation. (*old*)
+  Real & ad4                           = dbase.get<real>("ad4"); // coeff of the artificial dissipation. (*old*)
   int & dissipationFrequency           = dbase.get<int>("dissipationFrequency");
   int & preComputeUpwindUt             = dbase.get<int>("preComputeUpwindUt");
   int & takeImplicitFirstStep          = dbase.get<int>("takeImplicitFirstStep");
@@ -1838,7 +2806,7 @@ int CgWave::interactiveUpdate()
   int & plotScatteredField             = dbase.get<int>("plotScatteredField");
          
   int & solveHelmholtz                 = dbase.get<int>("solveHelmholtz");
-  real & tol                           = dbase.get<real>("tol");
+  Real & tol                           = dbase.get<real>("tol");
        
   bool & saveShowFile                  = dbase.get<bool>("saveShowFile"); 
   aString & nameOfShowFile             = dbase.get<aString>("nameOfShowFile"); // name of the show file
@@ -1852,7 +2820,7 @@ int CgWave::interactiveUpdate()
 
   int & maximumNumberOfParallelSubFiles= dbase.get<int>("maximumNumberOfParallelSubFiles");
 
-  real & omegaSOR                      = dbase.get<real>("omegaSOR");
+  Real & omegaSOR                      = dbase.get<real>("omegaSOR");
 
   TimeSteppingMethodEnum & timeSteppingMethod = dbase.get<TimeSteppingMethodEnum>("timeSteppingMethod");
   // BoundaryConditionApproachEnum & bcApproach  = dbase.get<BoundaryConditionApproachEnum>("bcApproach");
@@ -1919,7 +2887,9 @@ int CgWave::interactiveUpdate()
                        (int)modifiedEquationApproach );
 
   aString pbLabels[] = {
+                        "Domain Options...",
                         "Boundary Condition Options...",
+                        "Dispersion Options...",
                         "WaveHoltz Options...",
                         "EigenWave Options...",
                         "user defined known solution...",
@@ -1932,6 +2902,9 @@ int CgWave::interactiveUpdate()
                         ""};
   int numRows=5;
   dialog.setPushButtons( pbLabels, pbLabels, numRows ); 
+
+  aString dispersionModelCommands[] = {"no dispersion", "Drude", "GDM", "" };
+  dialog.addOptionMenu("dispersion model:", dispersionModelCommands, dispersionModelCommands, (int)dispersionModel );  
 
   aString tbCommands[] = {
                           "save show file",
@@ -2079,6 +3052,20 @@ int CgWave::interactiveUpdate()
   eigenWaveOptionsDialog.setExitCommand("close EigenWave Options", "close");
   buildEigenWaveOptionsDialog( eigenWaveOptionsDialog );
 
+
+  // ********************* Domain Options : rho, kappa, dispersion parameters **************************
+  DialogData & domainOptionsDialog = gui.getDialogSibling();
+
+  domainOptionsDialog.setWindowTitle("Domain Options");
+  domainOptionsDialog.setExitCommand("close Domain Options", "close");
+  buildDomainOptionsDialog( domainOptionsDialog );
+
+  // --- Build the sibling dialog for dispersionParameters options ---
+  DialogData & dispersionParametersDialog = gui.getDialogSibling();
+  dispersionParametersDialog.setWindowTitle("Dispersion ptions");
+  dispersionParametersDialog.setExitCommand("close dispersion parameters", "close");
+  buildDispersionParametersDialog(dispersionParametersDialog);
+
   gi.pushGUI(gui);
 
   // --- save the original numbering of the BC's ----
@@ -2091,6 +3078,15 @@ int CgWave::interactiveUpdate()
       bcOrig(side,axis,grid)=mg.boundaryCondition(side,axis);
     }
   }
+
+  // Thes next variables are used to set the dispersive model parameters
+  int numberOfPolarizationVectors=1;
+  int modeGDM=-1;  // eigenmode number, choice of root "s"
+  aString gdmDomainName="all";
+  aString materialFile="none";
+  aString materialFileToSave="myMaterial.txt";  
+
+  Real alphaP=1; 
 
   aString answer,line;
   char buff[200];
@@ -2245,11 +3241,34 @@ int CgWave::interactiveUpdate()
     }
     else if( answer=="close EigenWave Options" )
     {
-      eigenWaveOptionsDialog.hideSibling();  // pop timeStepping
+      eigenWaveOptionsDialog.hideSibling(); 
     }
     else if( getEigenWaveOption(answer,eigenWaveOptionsDialog ) )
     {
       printF("Answer=%s found in getEigenWaveOption\n",(const char*)answer);
+    }
+
+    else if( answer=="Domain Options..."  )
+    {
+      domainOptionsDialog.showSibling(); 
+    }
+    else if( answer=="close Domain Options" )
+    {
+      domainOptionsDialog.hideSibling();  // pop dialog
+    }
+    else if( getDomainOption(answer,domainOptionsDialog ) )
+    {
+      printF("Answer=%s found in getDomainOption\n",(const char*)answer);
+    }
+
+    else if( answer=="Dispersion Options..."  )
+    {
+      dispersionParametersDialog.showSibling(); 
+
+    }
+    else if( answer=="close Domain Options" )
+    {
+      dispersionParametersDialog.hideSibling();  // pop dialog
     }
 
     else if( dialog.getTextValue(answer,"tol","%e",tol) )
@@ -2632,6 +3651,104 @@ int CgWave::interactiveUpdate()
 
     // }
 
+    else if( answer=="no dispersion" ||
+             answer=="Drude" ||
+             answer=="GDM" )
+    {
+      aString & dispersionModelName=dbase.get<aString>("dispersionModelName");
+
+      if( answer=="Drude" )
+      {
+        dispersionModel=drude;
+        dispersionModelName="Drude";
+      }
+      else if( answer=="GDM" )
+      {
+        dispersionModel=GDM;
+        dispersionModelName="GDM";
+      }
+      else if( answer=="no dispersion" )
+      {
+        dispersionModel=noDispersion;
+        dispersionModelName="none";
+      }
+      else
+      {
+        OV_ABORT("ERROR: unknown dispersion model: this should not happen!");
+      }
+      printF("Setting dispersion model=[%s]\n",(const char*)dispersionModelName);
+      dialog.getOptionMenu("dispersion model:").setCurrentChoice((int)dispersionModel);
+
+      
+    }
+
+    // ------------ SET GDM PARAMETERS -----------
+    else if( dispersionParametersDialog.getTextValue(answer,"GDM domain name:","%s",gdmDomainName) )
+    {
+      printF("Setting GDM domain name = [%s]\n",(const char*)gdmDomainName);
+      // Initialize dispersionn parameters
+      initializeDispersionParameters( gdmDomainName );
+    }
+    else if( dispersionParametersDialog.getTextValue(answer,"number of polarization vectors:","%i",numberOfPolarizationVectors) )
+    {
+      printF("Setting numberOfPolarizationVectors=%i for GDM domain = [%s]\n",
+           numberOfPolarizationVectors,(const char*)gdmDomainName);
+
+    }
+    else if( dispersionParametersDialog.getTextValue(answer,"GDM mode:","%i",modeGDM) )
+    {
+      printF("Setting GDM mode = %i (-1 = use default)\n",modeGDM);
+      printf("The GDM mode determines which eigenvalue `s' to choose for exact solutions\n");
+      setDispersionParameters( gdmDomainName,modeGDM );
+    }
+    else if( len=answer.matches("GDM coeff:") )
+    {
+      int eqn=0;
+      real a0=1., a1=0., b0=0., b1=1.;
+      sScanF(answer(len,answer.length()),"%i %e %e %e %e",&eqn,&a0,&a1,&b0,&b1);
+      printF("GDM equation = %i, a0=%e, a1=%e, b0=%e, b1=%e, domain=[%s]\n",eqn,a0,a1,b0,b1,(const char*)gdmDomainName);
+
+      dispersionParametersDialog.setTextLabel("GDM coeff:",
+            sPrintF(textStrings[nt],"%i %g %g %g %g (eqn, a0,a1,b0,b1)",eqn,a0,a1,b0,b1));
+
+      setDispersionParameters( gdmDomainName, numberOfPolarizationVectors, eqn, a0,a1,b0,b1,modeGDM  );
+
+    }
+    else if( dispersionParametersDialog.getTextValue(answer,"GDM alphaP:","%g",alphaP) )
+    {
+      // setDispersionParameters( "all",alphaP );
+      setDispersionParameters( gdmDomainName,alphaP );
+    }
+
+    else if( dispersionParametersDialog.getTextValue(answer,"material file:","%s",materialFile) )
+    {
+      // Read dispersive material parameters from a file 
+      readDispersionParameters( gdmDomainName, materialFile, numberOfPolarizationVectors,modeGDM );
+    }
+    else if( answer=="edit material" )
+    {
+      // edit the materials 
+      editDispersionParameters( gdmDomainName );
+    }
+    else if( answer=="list domain names" )
+    {
+      // list the domain names
+      printF("--- Here are the domain names ---\n");
+      for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+      {
+        printF(" domain=%2d : %s\n",domain,(const char*)cg.getDomainName(domain));
+      }      
+
+    }    
+    else if( dispersionParametersDialog.getTextValue(answer,"save material file:","%s",materialFileToSave) ) 
+    {
+      // Write dispersive material parameters to a file:
+      writeDispersionParameters( gdmDomainName, materialFileToSave );
+    }
+    
+    
+
+
     else if( answer=="choose grids for implicit" )
     {
 
@@ -2762,6 +3879,40 @@ int CgWave::interactiveUpdate()
   
   gi.popGUI();  // pop dialog
 
+  // ------ check for interfaces here ----
+  if( cg.numberOfDomains()>1 )
+  {
+
+    gridHasMaterialInterfaces=true;
+
+    // This grid has material interfaces 
+    printF("CgWave::interactiveUpdate:INFO This grid has material interfaces, numberOfDomains=%d\n",cg.numberOfDomains());
+    
+    for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+    {
+      MappedGrid & mg = cg[grid];
+      const IntegerArray & bc = mg.boundaryCondition();
+      const IntegerArray & share = mg.sharedBoundaryFlag();
+      for( int axis=0; axis<mg.numberOfDimensions(); axis++ )
+      {
+        for( int side=0; side<=1; side++ )
+        {
+          if( share(side,axis)>=100 ) // **** for now -- material interfaces have share > 100
+          {
+            bc(side,axis)=interfaceBoundaryCondition;
+            printF(" ++++ setting bc(%i,%i) on grid=%i = interfaceBoundaryCondition since share(%i,%i)=%d is >=100 \n",
+                   side,axis,grid,side,axis,share(side,axis));
+                
+          }
+        }
+      }
+    }
+  }
+
+  // initialize interfaces 
+  if( gridHasMaterialInterfaces )
+    initializeInterfaces();
+
   // Initialize time-step and forcing 
   initialize();
 
@@ -2772,11 +3923,11 @@ int CgWave::interactiveUpdate()
 }
 
 
-// ================================================================================================
+// ===========================================================================================================================
 /// \brief Setup grids and grid functions
 ///
 /// This function will perform various setup steps such as to update operators, create an interpolant, update grid functions.
-// ================================================================================================
+// ===========================================================================================================================
 int CgWave::setup()
 {
   real cpu0 = getCPU();
@@ -2803,16 +3954,19 @@ int CgWave::setup()
     // pInterpolant->updateToMatchGrid(cg);
   }
   
-  const int & numberOfTimeLevelsStored = dbase.get<int>("numberOfTimeLevelsStored");    
+  // // --- setup grid functions ucg[] and dmgf[] as needed ---
+  // setupGridFunctions();
 
-  Range all;
-  for( int i=0; i<numberOfTimeLevelsStored; i++ )
-  {
-    ucg[i].updateToMatchGrid(cg,all,all,all);
-    ucg[i]=0.; 
-    ucg[i].setOperators(operators);                                 
-    ucg[i].setName("u");                       // name the grid function
-  }
+  // const int & numberOfTimeLevelsStored = dbase.get<int>("numberOfTimeLevelsStored");    
+
+  // Range all;
+  // for( int i=0; i<numberOfTimeLevelsStored; i++ )
+  // {
+  //   ucg[i].updateToMatchGrid(cg,all,all,all);
+  //   ucg[i]=0.; 
+  //   ucg[i].setOperators(operators);                                 
+  //   ucg[i].setName("u");                       // name the grid function
+  // }
   
   // gridIsImplicit(grid) = 1 : this grid is advanced implicitly
   IntegerArray & gridIsImplicit = dbase.get<IntegerArray>("gridIsImplicit");
@@ -2846,8 +4000,8 @@ int CgWave::setup()
 //   real cpu0=getCPU();
 //   // printF("+++++++++++ getErrors t=%9.3e +++++++++++\n",t);
 
-//   real & maxError     = dbase.get<real>("maxError");      // save max-error here 
-//   real & solutionNorm = dbase.get<real>("solutionNorm");  // save solution norm here
+//   Real & maxError     = dbase.get<real>("maxError");      // save max-error here 
+//   Real & solutionNorm = dbase.get<real>("solutionNorm");  // save solution norm here
 
 
 //   maxError=0.;
@@ -2958,9 +4112,9 @@ int CgWave::setup()
 //   if( debug & 4 )
 //     printF("*******  CgWave::takeFirstStep GET SOLUTION at dt *************\n");
   
-//   const real & c              = dbase.get<real>("c");
-//   const real & dt             = dbase.get<real>("dt");
-//   const real & omega          = dbase.get<real>("omega");
+//   const Real & c              = dbase.get<real>("c");
+//   const Real & dt             = dbase.get<real>("dt");
+//   const Real & omega          = dbase.get<real>("omega");
 //   const int & orderOfAccuracy = dbase.get<int>("orderOfAccuracy");
 
 //   const int & numberOfFrequencies   = dbase.get<int>("numberOfFrequencies");
@@ -3115,9 +4269,9 @@ int CgWave::setup()
 //   if( debug & 4 )
 //     printF("*******  CgWave::takeFirstBackwardStep GET SOLUTION at -dt *************\n");
   
-//   const real & c              = dbase.get<real>("c");
-//   const real & dt             = dbase.get<real>("dt");
-//   const real & omega          = dbase.get<real>("omega");
+//   const Real & c              = dbase.get<real>("c");
+//   const Real & dt             = dbase.get<real>("dt");
+//   const Real & omega          = dbase.get<real>("omega");
 //   const int & orderOfAccuracy = dbase.get<int>("orderOfAccuracy");
 
 //   ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
@@ -3213,27 +4367,37 @@ outputResults( int current, real t )
   FILE *& checkFile = dbase.get<FILE*>("checkFile");
   assert( checkFile != NULL );
 
-  const real & maxError          = dbase.get<real>("maxError");      // save max-error here 
-  const real & solutionNorm      = dbase.get<real>("solutionNorm");  // save solution norm here 
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+  const Real & maxError          = dbase.get<real>("maxError");      // save max-error here 
+  const Real & solutionNorm      = dbase.get<real>("solutionNorm");  // save solution norm here 
   const int & computeErrors      = dbase.get<int>("computeErrors");
   const int & saveMaxErrors      = dbase.get<int>("saveMaxErrors");   
   
   const int & numberOfComponents= 1;
+  int numberToOutput =numberOfComponents;
+
+  if( dispersionModel != noDispersion )
+    numberToOutput++;
 
   const int & computeEnergy  = dbase.get<int>("computeEnergy"); 
   Real energyNorm=0.; 
   if( computeEnergy ) 
     energyNorm = getEnergyNorm( current,t  );
 
-  int numberToOutput =numberOfComponents;
 
   fPrintF(checkFile,"%9.2e %i  ",t,numberToOutput);
-  for( int i=0; i<numberToOutput; i++ )
+
+  int i=0; 
+  fPrintF(checkFile,"%i %9.2e %10.3e  ",i,maxError,solutionNorm);
+   
+  if( dispersionModel!=noDispersion )
   {
-    real err = maxError;  // maxError=0. if we do not compute errors
-    real uc = solutionNorm;
-    fPrintF(checkFile,"%i %9.2e %10.3e  ",i,err,uc);
+    i++;
+    const Real & maxPolarizationError = dbase.get<real>("maxPolarizationError");    
+    const Real & maxPolarizationNorm  = dbase.get<real>("maxPolarizationNorm");     
+    fPrintF(checkFile,"%i %9.2e %10.3e  ",i,maxPolarizationError, maxPolarizationNorm);
   }
+
   fPrintF(checkFile,"\n");
 
   const int & numberOfSequences = dbase.get<int>("numberOfSequences");
@@ -3243,7 +4407,6 @@ outputResults( int current, real t )
     solutionNormVector(computeEnergy)=energyNorm;
   if( saveMaxErrors )
   {
-
     // printf("\n &&&&&&&&&& saveMaxErrors=%d at t=%g numberOfSequences=%d maxError=%10.2e\n\n",saveMaxErrors,t,numberOfSequences,maxError);
     solutionNormVector(saveMaxErrors)=maxError;
   }
@@ -3292,7 +4455,11 @@ sortArray( RealArray & eigenValues, IntegerArray & iperm )
 Real CgWave::
 getUpwindDissipationCoefficient( int grid, Real dtUpwind /* = -1. */, bool adjustForTimeStep /* = true */    )
 {
-  Real & c                          = dbase.get<real>("c");
+  // Real & c                          = dbase.get<real>("c");
+  const RealArray & cd              = dbase.get<RealArray>("cd");    // speed of sound in the domain
+  const int domain = cg.domainNumber(grid);
+  const Real & c = cd(domain);   
+
   const int & orderOfAccuracy       = dbase.get<int>("orderOfAccuracy");
   const int & upwind                = dbase.get<int>("upwind");
   const int & implicitUpwind        = dbase.get<int>("implicitUpwind"); 
@@ -3333,6 +4500,7 @@ getUpwindDissipationCoefficient( int grid, Real dtUpwind /* = -1. */, bool adjus
   else
   {
     // --- implicit time-stepping ---
+
 
     // **FIX ME: use Allison's new formula ...
     upwindCoefficient = (c*dtUpwind)/( sqrt(1.*numberOfDimensions) * pow(2.,orderOfAccuracy+1) );
@@ -3451,9 +4619,9 @@ getUpwindDissipationCoefficient( int grid, Real dtUpwind /* = -1. */, bool adjus
 int CgWave::checkParameters()
 {
 
-  const real & c                        = dbase.get<real>("c");
-  const real & dt                       = dbase.get<real>("dt");
-  const real & omega                    = dbase.get<real>("omega");
+  // const Real & c                        = dbase.get<real>("c");
+  const Real & dt                       = dbase.get<real>("dt");
+  const Real & omega                    = dbase.get<real>("omega");
   const int & orderOfAccuracy           = dbase.get<int>("orderOfAccuracy");
   const int & takeImplicitFirstStep     = dbase.get<int>("takeImplicitFirstStep");
   const int & checkParameters           = dbase.get<int>("checkParameters");  // 1= check problem parameters for consistency

@@ -1,0 +1,279 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+\section{Plane interface exact solution} \label{sec:plane_interface_exact_solution}
+
+% -------------------------------------------------------------------------------------------------------
+\subsection{Scattering of a plane wave from a material interface}
+
+Consider the scattering of a plane wave from a planar material interface located at $x=0$, as sketched in
+Figure~\ref{fig:planeWaveScatteringSketch}.
+An incident plane wave travelling in the left material ($x<0$) strikes the interface and generates a reflected
+wave in the left material and a transmitted wave in the right material ($x>0$).
+
+% ----------------------------- SKETCH ---------------------------------
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[scale=1.1,
+                    wave/.style={->,>=latex,thick,blue!70!black}]
+  % material regions
+  \fill[blue!6]  (-4.5,-2.4) rectangle (0,2.4);
+  \fill[red!6]   (0,-2.4)    rectangle (4.5,2.4);
+  % interface
+  \draw[very thick] (0,-2.4) -- (0,2.4);
+  \node[below] at (0,-2.4) {$x=0$};
+  % incident, reflected and transmitted waves
+  \draw[wave] (-3.6,-1.8) -- (-0.05,-0.025);
+  \draw[wave] (0,0) -- (-3.0,1.5);
+  \draw[wave] (0,0) -- (3.4,1.0);
+  % labels
+  \node[left]  at (-3.6,-1.55) {$a\, e^{i(\kv_L\cdot\xv-\omega t)}$};
+  \node[above] at (-3.0,1.55)  {$r\, e^{i(\kv_L'\cdot\xv-\omega t)}$};
+  \node[right] at (3.4,1.0)    {$\tau\, e^{i(\kv_R\cdot\xv-\omega t)}$};
+  \node at (-2.4,-2.0) {$\rho_L,~\kappa_L,~c_L$};
+  \node at ( 2.4,-2.0) {$\rho_R,~\kappa_R,~c_R$};
+  % coordinate axes
+  \draw[->,>=latex] (3.2,-1.3) -- (4.0,-1.3) node[right] {$x$};
+  \draw[->,>=latex] (3.2,-1.3) -- (3.2,-0.5) node[above] {$y$};
+\end{tikzpicture}
+\vspace{-4pt}% reduce space between figure and caption
+\caption{Scattering of a plane wave from a material interface at $x=0$. The incident wave with amplitude $a$
+generates a reflected wave with amplitude $r$ and a transmitted wave with amplitude $\tau$.}
+\label{fig:planeWaveScatteringSketch}
+\end{figure}
+
+\mni\textbf{Governing equations.}
+The solution satisfies the wave equation with piecewise constant material parameters,
+\bse
+\label{eq:planeInterfaceWave}
+\ba
+   \rho\, \p_t^2 u = \kappa\, \Delta u , \qquad x\ne 0,
+\ea
+where
+\ba
+   \rho = \begin{cases} \rho_L, & x<0, \\ \rho_R, & x>0, \end{cases} \qquad
+   \kappa = \begin{cases} \kappa_L, & x<0, \\ \kappa_R, & x>0, \end{cases}
+\ea
+\ese
+with wave speeds $c_L=\sqrt{\kappa_L/\rho_L}$ and $c_R=\sqrt{\kappa_R/\rho_R}$.
+The jump conditions at the interface $x=0$ are continuity of the solution and the normal flux,
+\bse
+\label{eq:planeInterfaceJumps}
+\ba
+   & \jumpI{u} = 0 ,  \\
+   & \jumpI{\kappa\, \p_x u} = 0 ,
+\ea
+\ese
+where $\jumpI{\cdot}$ denotes the jump across the interface.
+
+\mni\textbf{Solution form.}
+For an incident plane wave $a\, e^{i(\kv_L\cdot\xv-\omega t)}$ we look for a solution of the form
+\ba
+  u(\xv,t) = \begin{cases}
+      a\, e^{i(\kv_L\cdot\xv-\omega t)} + r\, e^{i(\kv_L'\cdot\xv-\omega t)} , & x<0, \\[4pt]
+      \tau\, e^{i(\kv_R\cdot\xv-\omega t)} ,                                    & x>0,
+  \end{cases}
+  \label{eq:planeInterfaceSolutionForm}
+\ea
+where
+\bas
+  \kv_L &= \begin{bmatrix} k_{L,x}, & k_{L,y}, & k_{L,z} \end{bmatrix}^T
+         = \begin{bmatrix} k_{L,1}, & k_{L,2}, & k_{L,3} \end{bmatrix}^T , \\
+  \xv   &= \begin{bmatrix} x, & y, & z \end{bmatrix}^T
+         = \begin{bmatrix} x_1, & x_2, & x_3 \end{bmatrix}^T ,
+\eas
+and similarly for $\kv_L'$ and $\kv_R$.
+
+\mni\textbf{Wave numbers.}
+Each wave must satisfy the dispersion relation of the material it travels in,
+\ba
+   \omega^2 = c_L^2\, \vert \kv_L \vert^2 = c_L^2\, \vert \kv_L' \vert^2 = c_R^2\, \vert \kv_R \vert^2 .
+\ea
+Since the jump conditions~\eqref{eq:planeInterfaceJumps} must hold for all $y$, $z$ and $t$, the tangential
+components of the wave vectors must agree (Snell's law),
+\bse
+\label{eq:planeInterfaceWaveNumbers}
+\ba
+  & \kv_L' = \begin{bmatrix} -k_{L,x}, & k_{L,y}, & k_{L,z} \end{bmatrix}^T , \qquad
+    \kv_R  = \begin{bmatrix}  k_{R,x}, & k_{L,y}, & k_{L,z} \end{bmatrix}^T , \\
+  & k_{R,x} = \sqrt{ \f{\omega^2}{c_R^2} - k_{L,y}^2 - k_{L,z}^2 } ,
+\ea
+\ese
+where $k_{L,x}>0$ so that the incident wave travels towards the interface.
+If $\omega^2/c_R^2 < k_{L,y}^2 + k_{L,z}^2$ then there is total internal reflection, and $k_{R,x}$ is taken
+as $k_{R,x}= i\sqrt{k_{L,y}^2 + k_{L,z}^2-\omega^2/c_R^2}$ so that the transmitted wave decays as $x\rightarrow\infty$.
+
+\mni\textbf{Reflection and transmission coefficients.}
+Substituting~\eqref{eq:planeInterfaceSolutionForm} into the jump conditions~\eqref{eq:planeInterfaceJumps} gives
+\ba
+   a + r = \tau , \qquad
+   \kappa_L\, k_{L,x}\, ( a - r ) = \kappa_R\, k_{R,x}\, \tau ,
+\ea
+with solution
+\ba
+   r = \f{\kappa_L k_{L,x} - \kappa_R k_{R,x}}{\kappa_L k_{L,x} + \kappa_R k_{R,x}}\, a , \qquad
+   \tau = \f{2\,\kappa_L k_{L,x}}{\kappa_L k_{L,x} + \kappa_R k_{R,x}}\, a .
+   \label{eq:planeInterfaceCoefficients}
+\ea
+A real-valued solution of~\eqref{eq:planeInterfaceWave}--\eqref{eq:planeInterfaceJumps} is obtained by taking the real
+(or imaginary) part of~\eqref{eq:planeInterfaceSolutionForm}.
+
+
+% -------------------------------------------------------------------------------------------------------
+\subsection{Scattering of a dispersive plane wave from a material interface}
+\label{sec:dispersivePlaneInterface}
+
+We now extend the solution of the previous section to the case when the materials on either side of the interface
+are dispersive and described by the GDM model of Section~\ref{sec:dispersiveGDM}.
+The geometry is the same as in Figure~\ref{fig:planeWaveScatteringSketch}.
+
+\mni\textbf{Governing equations.}
+In each material, $x<0$ (with subscript $L$) and $x>0$ (with subscript $R$), the solution satisfies the GDM
+equations~\eqref{eq:DispersiveWave} (with zero forcing),
+\bse
+\label{eq:dispersivePlaneInterfaceEquations}
+\bat
+& \rho\, \p_t^2 u = \kappa\, \Delta u -  \rho\, \alphaP \,\p_t^2 P ,   \qquad && x\ne 0, \\
+& \p_t^2 P_m + b_{1,m} \p_t P_m + b_{0,m} P_m = \f{1}{\alphaP} (  a_{0,m} u + a_{1,m} \p_t u ),
+                                                         \quad m=1,2,\ldots,\Npv, \qquad && x\ne 0,
+\eat
+\ese
+where $P=\sum_m P_m$, and the material parameters $\rho$, $\kappa$, $\alphaP$, $\Npv$, $a_{0,m}$, $a_{1,m}$, $b_{0,m}$
+and $b_{1,m}$ are constant in each material but may take different values on the left and right.
+Two different sets of jump conditions at $x=0$ are considered. These are chosen to roughly correspond to the
+interface conditions for the dispersive Maxwell's equations in~\cite{adegdmi2020}, using the correspondence
+$u \leftrightarrow E$, $\rho \leftrightarrow \eps$, $\alphaP \leftrightarrow 1/\eps$ and $\kappa \leftrightarrow 1/\mu$,
+in which case $\rho\, u + \rho\,\alphaP\, P$ corresponds to the electric displacement $D=\eps E + P$.
+\begin{description}
+  \item[Tangential conditions:] corresponding to continuity of the tangential components of $E$ and $\mu^{-1}\grad\times E$,
+\bse
+\label{eq:dispersivePlaneInterfaceJumpsT}
+\ba
+   & \jumpI{u} = 0 ,                            \label{eq:dispersivePlaneInterfaceJumpU} \\
+   & \jumpI{\kappa\, \p_x u} = 0 .
+\ea
+\ese
+  \item[Normal conditions:] where the first condition corresponds to continuity of the normal component of $D$,
+\bse
+\label{eq:dispersivePlaneInterfaceJumpsN}
+\ba
+   & \jumpI{\rho\, u + \rho\,\alphaP\, P} = 0 ,  \label{eq:dispersivePlaneInterfaceJumpD} \\
+   & \jumpI{\kappa\, \p_x u} = 0 .
+\ea
+\ese
+\end{description}
+Both sets impose continuity of the flux $\kappa\,\p_x u$. In the tangential case no conditions are imposed on the $P_m$
+at the interface. The normal conditions are natural for the equation for $u$ written in the form
+$\p_t^2 (\rho\, u + \rho\,\alphaP\, P) = \kappa\,\Delta u$.
+Note that with no dispersion~\eqref{eq:dispersivePlaneInterfaceJumpD} reduces to $\jumpI{\rho\, u}=0$, rather than $\jumpI{u}=0$.
+
+\mni\textbf{Dispersion relations.}
+Following Section~\ref{sec:dispersiveGDM}, a plane wave $u=\amp\, e^{i\kv\cdot\xv} e^{s t}$ is a solution in a given material provided
+\ba
+    s^2 \big( 1 + \chiHat(s) \big) + c^2\, \kv\cdot\kv = 0 , \qquad
+    \chiHat(s) \eqdef \sum_{m=1}^{\Npv} \chiHat_m(s) , \qquad
+    \chiHat_m(s) = \f{ a_{0,m} + a_{1,m} s }{b_{0,m} +  b_{1,m} s + s^2 } ,
+    \label{eq:dispersivePlaneInterfaceDR}
+\ea
+with $c^2=\kappa/\rho$; this is the dispersion relation~\eqref{eq:gdmDispersionI} written with
+$\kv\cdot\kv$ in place of $k^2$ so that it remains valid for complex wave vectors.
+Let $\chiHat_L(s)$ and $\chiHat_R(s)$ denote $\chiHat(s)$ evaluated with the left and right material parameters, respectively.
+
+\mni\textbf{Solution form.}
+As in Section~\ref{sec:dispersiveGDM}, the incident wave is defined by a given real wave vector
+$\kv_L$ (with $k_{L,x}>0$), together with a root $s=s_r+i s_i$ of the left dispersion relation,
+\ba
+    s^2 \big( 1 + \chiHat_L(s) \big) + c_L^2\, \vert\kv_L\vert^2 = 0 .   \label{eq:dispersivePlaneInterfaceIncidentDR}
+\ea
+For the jump conditions~\eqref{eq:dispersivePlaneInterfaceJumpsT} or~\eqref{eq:dispersivePlaneInterfaceJumpsN} to hold for all $y$, $z$ and $t$, the
+reflected and transmitted waves must have the same time dependence $e^{st}$ and the same tangential wave numbers as
+the incident wave. We therefore look for a solution of the form
+\bse
+\label{eq:dispersivePlaneInterfaceSolution}
+\ba
+  u(\xv,t) &= \begin{cases}
+      \amp\, e^{i\kv_L\cdot\xv} e^{s t} + r\, e^{i\kv_L'\cdot\xv} e^{s t} , & x<0, \\[4pt]
+      \tau\, e^{i\kv_R\cdot\xv} e^{s t} ,                                    & x>0,
+  \end{cases}  \label{eq:dispersivePlaneInterfaceU} \\
+  P_m(\xv,t) &= \begin{cases}
+      \dfrac{1}{\alpha_{p,L}}\, \chiHat_{m,L}(s)\, u(\xv,t) , & x<0, \\[8pt]
+      \dfrac{1}{\alpha_{p,R}}\, \chiHat_{m,R}(s)\, u(\xv,t) , & x>0,
+  \end{cases}  \label{eq:dispersivePlaneInterfaceP}
+\ea
+\ese
+where the expression for $P_m$ follows from~\eqref{eq:Phat}, and
+\ba
+  \kv_L' = \begin{bmatrix} -k_{L,x}, & k_{L,y}, & k_{L,z} \end{bmatrix}^T , \qquad
+  \kv_R  = \begin{bmatrix}  k_{R,x}, & k_{L,y}, & k_{L,z} \end{bmatrix}^T .
+\ea
+The reflected wave automatically satisfies the left dispersion relation since $\kv_L'\cdot\kv_L' = \vert\kv_L\vert^2$.
+The transmitted wave satisfies the right dispersion relation~\eqref{eq:dispersivePlaneInterfaceDR} provided
+\ba
+   k_{R,x}^2 = - \f{s^2 \big( 1 + \chiHat_R(s) \big)}{c_R^2} - k_{L,y}^2 - k_{L,z}^2 .
+   \label{eq:dispersivePlaneInterfacekRx}
+\ea
+Since $s$ is complex, $k_{R,x}$ is in general complex, $k_{R,x}=k_{R,x,r} + i k_{R,x,i}$, and the transmitted wave
+varies in amplitude with $x$ as $e^{-k_{R,x,i}\, x}$.
+We take $k_{R,x}$ to be the principal square root of~\eqref{eq:dispersivePlaneInterfacekRx}, i.e.\ with
+$k_{R,x,r} > 0$ (a wave travelling to the right), or $k_{R,x,r}=0$ and $k_{R,x,i}\ge0$ (an evanescent wave).
+Either choice of root gives an exact solution; the principal root is chosen so that the solution reduces to
+the non-dispersive solution of the previous section, as described below.
+
+\mni\textbf{Reflection and transmission coefficients.}
+Substituting~\eqref{eq:dispersivePlaneInterfaceU} into the jump conditions~\eqref{eq:dispersivePlaneInterfaceJumpsT} or~\eqref{eq:dispersivePlaneInterfaceJumpsN}
+can be treated for both cases at once.
+For the normal conditions we need the value of $\rho\, u + \rho\,\alphaP\, P$ on each side.
+From~\eqref{eq:dispersivePlaneInterfaceP}, $\alphaP\, P = \alphaP \sum_m P_m = \chiHat(s)\, u$ on each side, and thus
+$\rho\, u + \rho\,\alphaP\, P = \rho\,\big( 1 + \chiHat(s) \big)\, u$.
+Both sets of jump conditions can therefore be written as $\jumpI{\eta\, u}=0$ and $\jumpI{\kappa\,\p_x u}=0$ where
+\ba
+   \begin{cases}
+   \eta_L = \eta_R = 1 , & \text{tangential conditions}, \\[4pt]
+   \eta_L = \rho_L\big(1+\chiHat_L(s)\big), \quad \eta_R = \rho_R\big(1+\chiHat_R(s)\big) , & \text{normal conditions}.
+   \end{cases}
+   \label{eq:dispersivePlaneInterfaceEta}
+\ea
+Note that $\alphaP$ does not appear in $\eta$.
+The jump conditions then give
+\ba
+   \eta_L\, ( \amp + r ) = \eta_R\, \tau , \qquad
+   \kappa_L\, k_{L,x}\, ( \amp - r ) = \kappa_R\, k_{R,x}\, \tau ,
+\ea
+with solution
+\ba
+   r = \f{\kappa_L k_{L,x}\, \eta_R - \kappa_R k_{R,x}\, \eta_L}{\kappa_L k_{L,x}\, \eta_R + \kappa_R k_{R,x}\, \eta_L}\, \amp , \qquad
+   \tau = \f{2\,\kappa_L k_{L,x}\, \eta_L}{\kappa_L k_{L,x}\, \eta_R + \kappa_R k_{R,x}\, \eta_L}\, \amp .
+   \label{eq:dispersivePlaneInterfaceCoefficients}
+\ea
+For the tangential conditions ($\eta_L=\eta_R=1$) these reduce to
+\ba
+   r = \f{\kappa_L k_{L,x} - \kappa_R k_{R,x}}{\kappa_L k_{L,x} + \kappa_R k_{R,x}}\, \amp , \qquad
+   \tau = \f{2\,\kappa_L k_{L,x}}{\kappa_L k_{L,x} + \kappa_R k_{R,x}}\, \amp ,
+   \label{eq:dispersivePlaneInterfaceCoefficientsT}
+\ea
+which have the same form as the non-dispersive coefficients~\eqref{eq:planeInterfaceCoefficients}.
+The coefficients $r$ and $\tau$ are complex in general since $k_{R,x}$, and (for the normal conditions) $\eta_L(s)$ and $\eta_R(s)$, are complex.
+
+\mni\textbf{Real-valued solution.}
+The equations~\eqref{eq:dispersivePlaneInterfaceEquations} and jump conditions~\eqref{eq:dispersivePlaneInterfaceJumpsT} or~\eqref{eq:dispersivePlaneInterfaceJumpsN}
+have real coefficients, and thus the real (or imaginary) part of the complex solution~\eqref{eq:dispersivePlaneInterfaceSolution}
+is also an exact solution. For example, with $\xi = k_{L,y}\, y + k_{L,z}\, z$, the transmitted wave is
+\ba
+  \tau\, e^{i\kv_R\cdot\xv} e^{s t}
+       = \tau\, e^{-k_{R,x,i}\, x}\, e^{s_r t}\, e^{i ( k_{R,x,r}\, x + \xi + s_i t )} ,
+\ea
+whose real and imaginary parts are found by writing $\tau=\tau_r + i\tau_i$ and expanding the exponential into
+sines and cosines as in Section~\ref{sec:dispersiveGDM}. The real and imaginary parts of $P_m$ follow from those of
+$u$ using the real and imaginary parts of $\chiHat_{m,L}(s)$ or $\chiHat_{m,R}(s)$ as in Section~\ref{sec:dispersiveGDM}.
+In practice it is simplest to evaluate~\eqref{eq:dispersivePlaneInterfaceSolution} using complex arithmetic and then
+take the real or imaginary part.
+
+\mni\textbf{Non-dispersive limit.}
+When there is no dispersion, $\chiHat_L=\chiHat_R=0$, the roots of~\eqref{eq:dispersivePlaneInterfaceIncidentDR} are
+$s=\mp i\omega$ with $\omega=c_L\vert\kv_L\vert$. Taking $s=-i\omega$ gives $e^{st}=e^{-i\omega t}$ and~\eqref{eq:dispersivePlaneInterfacekRx}
+becomes $k_{R,x}^2 = \omega^2/c_R^2 - k_{L,y}^2 - k_{L,z}^2$, as in~\eqref{eq:planeInterfaceWaveNumbers}.
+For the tangential conditions the solution then reduces to the non-dispersive
+solution~\eqref{eq:planeInterfaceSolutionForm}--\eqref{eq:planeInterfaceCoefficients} (with $a=\amp$), including the case
+of total internal reflection.
+For the normal conditions $\eta_L=\rho_L$ and $\eta_R=\rho_R$, and the jump condition~\eqref{eq:dispersivePlaneInterfaceJumpD} becomes
+$\jumpI{\rho\, u}=0$, which differs from the condition $\jumpI{u}=0$ used in the previous section;
+in this case the coefficients reduce to~\eqref{eq:planeInterfaceCoefficients} only when $\rho_L=\rho_R$.

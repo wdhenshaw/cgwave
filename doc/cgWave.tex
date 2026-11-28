@@ -159,7 +159,7 @@ Wave equation; overset grids.
 % -------------------------------------------------------------------------------------------------------------
 \section{Introduction}
 
-\noindent {\red \textbf{Note:} This is a work in progress. Note all features are implemented. yet. }
+\noindent {\red \textbf{Note:} This is a work in progress. Not all features are implemented. yet. }
 
 \bigskip 
 Here is the user guide and reference manual for CgWave, a composite grid wave equation solver based
@@ -185,9 +185,10 @@ for the wave equation in second-order form for $u=u(\xv,t)$,
 \bse
 \label{eq:WaveIBVP} 
 \bat
-& \p_t^2 u = c^2 \Delta u + f(\xv,t),  && \text{for $\xv\in\Omega$, $t>0$}, \\
-& B u = g                             && \text{for $\xv\in\partial\Omega$, $t>0$}, \\
-& u(x,0) = u_0(\xv), \quad \p_t u(\xv,0) = u_1(\xv),   && \text{for $\xv\in\partial\Omega$}. 
+& \rho \,\p_t^2 u = \grad\cdot( \kappa \grad u) + f(\xv,t),   \quad && \text{for $\xv\in\Omega$, $t>0$}, \\
+& B u = g                                                   \quad && \text{for $\xv\in\partial\Omega$, $t>0$}, \\
+& u(x,0) = u_0(\xv),                                        \quad && \text{for $\xv\in\partial\Omega$}, \\
+& \p_t u(\xv,0) = u_1(\xv),                                 \quad && \text{for $\xv\in\partial\Omega$}. 
 \eat
 \ese
 Here $Bu=g$ denotes some boundary conditions.
@@ -197,7 +198,7 @@ Boundary conditions include
   \item Neumann 
   \item Mixed
   \item Even symmetry
-  \item Radiation boundaries (far field) -- to-do. 
+  \item Radiation boundaries 
 \end{itemize}   
 
 % -------------------------------------------------------------------------------------------------------
@@ -233,6 +234,26 @@ where $\Delta_{ph}$ is a p-th order accurate approximation to $\Delta$.
 \clearpage
 \input tex/cornerConditions
 
+% -------------------------------------------------------------------------------------------------------
+\clearpage
+\input tex/dispersiveEquations
+
+% -------------------------------------------------------------------------------------------------------
+\clearpage
+\input tex/gdmSingleGrid
+
+% -------------------------------------------------------------------------------------------------------
+\clearpage
+\input tex/gdmInterface
+
+% -------------------------------------------------------------------------------------------------------
+\clearpage
+\input tex/implementationNotes
+
+
+% -------------------------------------------------------------------------------------------------------
+\clearpage
+\input tex/planeInterfaceExactSolution
 
 
 \input tex/numericalResults

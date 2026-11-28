@@ -1,0 +1,1054 @@
+cd ~/Dropbox/research/cgwave/doc/matlab
+
+FILES:
+  - makePlots.m : make plots for waho paper
+  - multiFreq.m : Plot convergence of the multi-frequency algorithm
+  - plotConvergence.m : plot CR results from cgWaveHoltz
+  - getMultiFrequencyConvergenceRate.m : Return the asymptotic convergence rate for the multi-frequency Wave-Holtz iteration
+  - getMultiFrequencyWaveHoltzMatrix.m : Return the INVERSE of multi-frequency Wave-Holtz matrix "A"
+
+NOTES
+   Aug 22, 2024: COPIED VERSION FROM Dropbox/overHoltzPaper/matlab
+
+
+
+plotRates -case=../results/planeWave_std_oneSidedsquareOrder2maxNorm -order=2 -title='Plane Wave Order 2' -plotName=planeWaveO2 -savePlots=1
+
+plotRates -case=../results/planeWave_std_oneSidedsquareOrder4maxNorm -order=4 -title='Plane Wave Order 4' -plotName=planeWaveO4 -savePlots=1
+
+
+*********************************************
+****** Sat Nov 21, 2026
+
+CONT.. on DISPERSIVE and MULTI-DOMAIN
+
+dispersive: TWO components
+plotRates -case=../results/planeWave_std_oneSidedsquareOrder2_GDM1maxNorm -nc=2 -order=2 -title='Dispersive Plane Wave O2' -plotName=dispersivePlaneWaveO2 -savePlots=1
+
+plotRates -case=../results/planeWave_std_oneSidedsquareOrder4_GDM1maxNorm -nc=2 -order=4 -title='Dispersive Plane Wave O4' -plotName=dispersivePlaneWaveO4 -savePlots=1
+
+
+
+
+plotRates -case=../results/planeWavestdoneSidedsquareOrder2maxNorm -order=2 -title='Plane Wave Order 2' -plotName=planeWaveO2 -savePlots=1
+
+
+*********************************************
+****** Fri Nov 20, 2026
+
+START on DISPERSIVE and MULTI-DOMAIN
+
+
+plotRates -case=../results/planeWavestdoneSidedsquareOrder2maxNorm -order=2 -title='Plane Wave Order 2'
+
+plotRates -case=../results/planeWavestdoneSidedsquareOrder4maxNorm -order=4 -title='Plane Wave Order 4' -plotName=planeWaveO4 -savePlots=1
+
+
+
+*********************************************
+****** Fri Aug 23, 2024
+
+ORDER=4
+plotConvergence -caseName=disk8O4Freq15Np2Deflate8Imp -plotBoth=2 -domain=square64 -useAdjusted=1 -yMin=1e-13 -savePlots=0
+
+ORDER=2
+plotConvergence -caseName=disk8O2Freq15Np2Deflate8Imp -plotBoth=2 -domain=square64 -useAdjusted=1 -yMin=1e-13 -savePlots=0
+
+
+*********************************************
+****** Thurs Aug 22, 2024
+
+plotConvergence -caseName=square64O4Freq15Deflate8 -plotBoth=2 -domain=square64 -useAdjusted=1 -yMin=1e-13 -savePlots=0
+
+
+
+=============================== OLD FROM overHoltzPaper =====================
+*********************************************
+****** Sat Aug 17, 2024
+
+plotConvergence -caseName=darkCornerRoomFreq40G16O4X3Y3cKrylov -plotBoth=0 -domain=none -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+
+*********************************************
+****** Tues July 26, 2024
+tipGridSmallG64O4Freq200Krylov
+
+knife edge:
+
+plotConvergence -caseName=tipGridSmallG64O4Freq149Deflate64 -plotBoth=1 -domain=knifeEdge -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=300 -savePlots=0
+
+
+plotConvergence -caseName=tipGridSmallG64O4Freq200 -plotBoth=1 -domain=knifeEdge -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=300 -savePlots=0
+
+*********************************************
+****** Tues July 26, 2024
+
+
+knife edge:
+
+plotConvergence -caseName=tipGridSmallG128O4Freq149Deflate64 -plotBoth=1 -domain=knifeEdge -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=250 -savePlots=0
+plotConvergence -caseName=tipGridSmallG128O4Freq112Deflate64 -plotBoth=1 -domain=knifeEdge -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=200 -savePlots=0
+
+plotConvergence -caseName=tipGridSmallG64O4Freq100Deflate64 -plotBoth=1 -domain=knifeEdge -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=200 -savePlots=0
+
+plotConvergence -caseName=tipGridSmallG64O4Freq100 -plotBoth=1 -domain=none -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=200 -savePlots=0
+
+
+*********************************************
+****** Fri July 19, 2024
+
+Create makeConvergencePlots.m to hold plotting commands
+
+G4 Order=4 Np=8 delfate=24 Nit=20
+plotConvergence -caseName=darkCornerRoomFreq10Np8Nit20G4Order4Deflate64 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=20 -savePlots=0
+plotConvergence -caseName=darkCornerRoomFreq15Np8Nit10G4Order4Deflate256 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+
+
+*********************************************
+****** Thurs July 18, 2024
+
+
+plotBetaCoarseAndFineEigs
+
+*********************************************
+****** Tues July 16, 2024
+
+plotBeta -Nt=5 -Np=1 -lambdaMax=3
+
+*********************************************
+****** Sat July 6, 2024
+
+DISK AND MULTIGRID
+
+plotConvergence -caseName=sice8Freq20Deflate32 -plotBoth=1 -domain=pipe -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=40 -savePlots=0
+
+
+
+*********************************************
+****** Fri July 5, 2024
+
+PIPE:
+
+
+plotConvergence -caseName=pipeFreq8p5Np4G2O4Imp -plotBoth=1 -domain=pipe -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+plotConvergence -caseName=pipeFreq8p5Np4G2O4Exp -plotBoth=1 -domain=pipe -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+plotConvergence -caseName=pipeTwoFreqNp4G2Order4Exp -plotBoth=1 -domain=pipe -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+SPHERE: 
+
+plotConvergence -caseName=sphereOneFreqNp4G2Order4Imp -plotBoth=1 -domain=sphere -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+plotConvergence -caseName=sphereOneFreqNp4G2Order4Exp -plotBoth=1 -domain=sphere -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+*********************************************
+****** Wed July 3, 2024
+
+multi-objects
+
+G4 O4 Np=2
+plotConvergence -caseName=multiObjectsFreq10Np2G4Order4Deflate128 -plotBoth=1 -domain=multiobjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G4 O4 Np=4
+plotConvergence -caseName=multiObjectsFreq10Np4G4Order4Deflate128 -plotBoth=1 -domain=multiobjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+G4 O4 Np=8
+plotConvergence -caseName=multiObjectsFreq10Np8G4Order4Deflate128 -plotBoth=1 -domain=multiobjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G8 O2
+plotConvergence -caseName=multiObjectsFreq10Np8G8Order2Deflate64 -plotBoth=1 -domain=multiobjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G4 O2
+plotConvergence -caseName=multiObjectsFreq10Np8G4Order2Deflate64 -plotBoth=1 -domain=multiobjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+*********************************************
+****** Tues July 2, 2024
+
+DISK 
+
+plotConvergence -caseName=diskG4O4Freq8p1Np1Nits10Deflate8Imp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=1
+plotConvergence -caseName=diskG4O4Freq8p1Np4Nits10Imp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=1
+plotConvergence -caseName=diskG4O4Freq8p1Np1Nits10Imp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=1
+plotConvergence -caseName=diskG4O4Freq8p1Np1Nits10Exp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=1
+plotConvergence -caseName=diskG4O2Freq8p1Np1Nits10Imp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=1
+plotConvergence -caseName=diskG4O2Freq8p1Np1Nits10Exp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=1
+
+
+*********************************************
+****** Sun June 30, 2024
+
+
+
+REDO -- implicit first step
+
+Source at (0,-2.5) 
+plotConvergence -caseName=darkCornerRoomFreq15Np8Nit10G4Order4Deflate256 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+plotConvergence -caseName=darkCornerRoomFreq10Np8Nit10G4Order4Deflate256 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+plotConvergence -caseName=darkCornerRoomFreq15Np8Nit10G4Order4Deflate100 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G2 Order=4 Np=8 delfate=24 Nit=10
+plotConvergence -caseName=darkCornerRoomFreq10Np8Nit10G4Order4Deflate64 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G4 Order=2 Np=8 delfate=24 Nit=10
+plotConvergence -caseName=darkCornerRoomFreq10Np8Nit10G4Order2Deflate64 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G2 Order=4 Np=8 delfate=24 Nit=20
+plotConvergence -caseName=darkCornerRoomFreq10Np8Nit20G4Order2Deflate64 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G4 Order=4 Np=8 delfate=24 Nit=20
+plotConvergence -caseName=darkCornerRoomFreq10Np8Nit20G4Order4Deflate64 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -lambdaMax=20 -savePlots=0
+
+*********************************************
+****** Sat June 29, 2024
+
+G4 Order=4, deflate=128
+plotConvergence -caseName=darkCornerRoomFreq10Np8G4Order4Deflate128 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+G8 Order=4:
+plotConvergence -caseName=darkCornerRoomFreq10Np8G8Order4Deflate64 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+
+*********************************************
+****** Fri June 28, 2024
+
+SHOULD BE FREQ=10 below .. files named wrong
+Order=4:
+plotConvergence -caseName=darkCornerRoomFreq5Np8G4Order4Deflate64 -plotBoth=1 -domain=darkCornerRoom  -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+plotConvergence -caseName=darkCornerRoomFreq5Np8G4Order2Deflate64 -plotBoth=1 -domain=darkCornerRoom  -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+plotConvergence -caseName=darkCornerRoomFreq5Np8G4Order2Deflate64UW -plotBoth=1 -domain=darkCornerRoom -useDiscreteBetaFunction=1 -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+plotConvergence -caseName=darkCornerRoomFreq5Np8G4Order2Deflate64Krylov -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+plotConvergence -caseName=darkCornerRoomFreq5Np8G4Order2Deflate32Krylov -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+plotConvergence -caseName=darkCornerRoomFreq5Np8G4Order2Deflate32 -plotBoth=1 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+plotConvergence -caseName=darkCornerRoomFreq5Np8G2Order2Deflate32Krylov -plotBoth=0 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+plotConvergence -caseName=darkCornerRoomFreq5Np4G2Order2Deflate32Krylov -plotBoth=0 -domain=darkCornerRoom -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+*********************************************
+****** Wed June 26, 2024
+
+COPIED VERSION FROM AMP/waho/matlab 
+
+TEST: 
+plotConvergence -caseName=multiObjectsFreq10Np8G4Order2Deflate64 -plotBoth=1 -domain=multiObjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+
+*********************************************
+****** Thurs July 20, 2023
+
+Multi-objects
+
+
+plotConvergence -caseName=multiObjectsFreq10Np8G4Order2Deflate64 -plotBoth=1 -domain=multiObjects -useAdjusted=1 -figDir=fig -yMin=1e-13 -savePlots=0
+
+
+*********************************************
+****** Wed July 19, 2023
+
+Multi-objects
+
+
+plotConvergence -caseName=multiObjectsFreq10Np8G4Order2Deflate16 -plotBoth=1 -domain=multiObjects -useAdjusted=1 -figDir=fig -savePlots=0
+
+plotConvergence -caseName=multiObjectsFreq8Np8G2Order2ImpDeflate16 -plotBoth=1 -domain=multiObjects -useAdjusted=1 -figDir=fig -savePlots=0
+
+plotConvergence -caseName=multiObjectsFreq6Np8G2Order2ImpDeflate8 -plotBoth=1 -domain=multiObjects -useAdjusted=1 -figDir=fig -savePlots=0
+
+plotConvergence -caseName=multiObjectsFreq5Np8G2Order2Imp -plotBoth=1 -domain=multiObjects -useAdjusted=1 -figDir=fig -savePlots=0
+
+*********************************************
+****** July 18, 2023
+
+RETURN TO WAVE HOLTZ -- get results for talk
+
+
+
+RE-VISIT DISK:
+
+FOUR FREQ, DEFLATE=5 ORDER=2
+plotConvergence -caseName=diskFourFreqNp8G4Order2ImpDeflate5 -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -savePlots=0
+
+DISK 4 FREQ EXP NP=8
+plotConvergence -caseName=diskFourFreqNp8G4Order4Exp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -savePlots=0
+
+DISK 4 FREQ IMP NP=8
+plotConvergence -caseName=diskFourFreqNp8G4Order4Imp -plotBoth=1 -domain=disk -useAdjusted=1 -figDir=fig -savePlots=0
+
+
+plotConvergence -caseName=diskOneFreqNp4G4Order4Imp -plotBoth=1 -domain=disk -useAdjusted=1 -yMax=.5 -yMin=1e-13 -figDir=fig -savePlots=1
+
+plotConvergence -caseName=diskOneFreqNp1G4Order4Imp -plotBoth=1 -domain=disk -useAdjusted=1 -yMax=.5 -yMin=1e-13 -figDir=fig -savePlots=1
+
+
+
+
+
+
+*********************************************
+****** June 1, 2023
+
+PLOT mu function for WaveHoltz + damping --> *NEW* THEORY
+
+
+
+*********************************************
+****** Tues Feb 28, 2023
+
+
+plotConvergence -caseName=eigSquareO4ImpEig9p9FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+plotConvergence -caseName=eigSquareO4ExpEig9p9FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+
+
+REDO SQUARE
+plotConvergence -caseName=eigSquareO4ImpEig4FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+plotConvergence -caseName=eigSquareO4ExpEig4FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+plotConvergence -caseName=eigSquareO2ImpEig4FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+plotConvergence -caseName=eigSquareO2ExpEig4FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+
+*********************************************
+****** Mon Feb 27, 2023
+
+
+ELLIPSE
+
+plotConvergence -caseName=ellipseG4O4ImpEig8p6FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=0
+
+plotConvergence -caseName=ellipseG4O4ImpEig5p2FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=0
+
+*********************************************
+****** Mon Feb 27, 2023
+
+MOVED MAIN .m files to waho/matlab
+
+plotConvergence -caseName=diskG4O4ImpEig11p8FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=0
+plotConvergence -caseName=diskG4O4ExpEig11p8FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=0
+
+plotConvergence -caseName=diskG4O4ImpEig7p6FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+
+plotConvergence -caseName=diskG4O4ExpEig7p6FP -plotBoth=0 -domain=disk -figDir=fig -savePlots=1
+
+*********************************************
+****** Sun Feb 26, 2023
+
+EIG - DISK
+
+plotConvergence -caseName=diskG4O4ImpEig7p6FP -plotBoth=0 -domain=disk -savePlots=0
+
+
+plotConvergence -caseName=diskG4O4ExpEig7p6FP -plotBoth=0 -domain=disk -savePlots=0
+
+
+*********************************************
+****** Mon Feb 20, 2023
+
+
+CONTINUE ON EIGENMODES -- plot Rayleigh-Ritz results
+
+plotConvergence -caseName=eigSquareEig7FP -plotBoth=0 -domain=square -savePlots=0
+
+plotConvergence -caseName=eigSquareEig4FP -plotBoth=0 -domain=square -savePlots=0
+
+
+*********************************************
+****** Sun Feb 19, 2023
+
+
+CONTINUE ON EIGENMODES -- plot Rayleigh-Ritz results
+
+plotConvergence -caseName=eigSquareEig7FP -plotBoth=0 -domain=square -savePlots=0
+
+*********************************************
+****** Sat Feb 18, 2023
+
+START ON EIGENMODES
+
+plotConvergence -caseName=eigSquareEig10Np2ImpFP -plotBoth=0 -domain=square  -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=eigSquareEig4Np2ImpFP -plotBoth=0 -domain=square  -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=eigSquareEig4Np1ImpFP -plotBoth=0 -domain=square  -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=eigSquareEig4Np2FP -plotBoth=0 -domain=square -savePlots=0
+
+plotConvergence -caseName=eigSquareEig4FP -plotBoth=0 -domain=square -savePlots=0
+
+
+*********************************************
+****** Tues Feb 14, 2023
+
+REDO THIS PLOTS: 
+Np=4:
+plotConvergence -caseName=square64Freq3Np4 -plotBoth=1 -domain=square -savePlots=1
+Np=2:
+plotConvergence -caseName=square64Freq3Np2 -plotBoth=1 -domain=square -savePlots=1
+Np=1:
+plotConvergence -caseName=square64Freq3Np1 -plotBoth=1 -domain=square -savePlots=1
+
+
+*********************************************
+****** Sun Feb 12, 2023
+
+
+DEFLATE ORDER=4 DISK:
+plotConvergence -caseName=diskFreq7Np2G4Order4ImpDeflate4 -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+
+DEFLATE ORDER=4 SQUARE
+
+plotConvergence -caseName=square128Order4Freq9Np2Deflate2Imp -plotBoth=1 -domain=shapes  -useAdjusted=1 -savePlots=0
+
+
+>>> SHAPES:
+
+SHAPES + DEFLATE:
+
+shapesG4O2freq30Np8Deflate20
+
+plotConvergence -caseName=shapesG4O2freq30Np8Deflate20 -plotBoth=1 -domain=shapes  -useAdjusted=1 -lambdaMax=45 -savePlots=0
+plotConvergence -caseName=shapesG4O2freq30Np8Deflate7 -plotBoth=1 -domain=shapes  -useAdjusted=1 -lambdaMax=45 -savePlots=0
+plotConvergence -caseName=shapesG4O2freq15Np8Deflate5 -plotBoth=1 -domain=shapes  -useAdjusted=1 -savePlots=0
+
+
+NF=3, NP=4
+plotConvergence -caseName=shapesG4O4ThreeFreqNp4Imp -plotBoth=1 -domain=shapes  -useAdjusted=1 -savePlots=1
+NF=3, NP=4
+plotConvergence -caseName=shapesG4O4ThreeFreqNp2Imp -plotBoth=1 -domain=shapes  -useAdjusted=1 -savePlots=1
+
+
+
+>>> PIPE:
+
+NF=2:
+plotConvergence -caseName=pipeTwoFreqNp4G2Order4Imp -plotBoth=1 -domain=pipe -useAdjusted=1 -savePlots=1
+plotConvergence -caseName=pipeTwoFreqNp4G2Order4Exp -plotBoth=1 -domain=pipe -savePlots=1
+
+PIpE, NF=1, NP=4: 
+plotConvergence -caseName=pipeOneFreqNp4G2Order4Imp -plotBoth=1 -domain=pipe -useAdjusted=1 -savePlots=0
+
+
+
+*********************************************
+****** Sat Feb 11, 2023
+
+>>> SPHERE:
+
+plotConvergence -caseName=sphereOneFreqNp4G2Order4Imp -plotBoth=1 -domain=sphere -useAdjusted=1 -savePlots=1
+
+plotConvergence -caseName=sphereOneFreqNp4G2Order4Exp -plotBoth=1 -domain=sphere -savePlots=0
+
+
+>>> BOX :
+
+BOX TWO FREQ: 
+plotConvergence -caseName=boxTwoFreqFreqNp8G2Order4Imp -plotBoth=1 -domain=box -useAdjusted=1 -savePlots=0
+plotConvergence -caseName=boxTwoFreqFreqNp4G2Order4Imp -plotBoth=1 -domain=box -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=boxOneFreqNp4G2Order4Imp -plotBoth=1 -domain=box -useAdjusted=1 -savePlots=1
+plotConvergence -caseName=boxOneFreqNp4G2Order4Exp -plotBoth=1 -domain=box -savePlots=1
+
+
+DISK:
+
+FOUR FREQ, DEFLATE=5 ORDER=2
+plotConvergence -caseName=diskFourFreqNp8G4Order2ImpDeflate5 -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+
+FOUR FREQ, DEFLATE=4 ORDER=2
+plotConvergence -caseName=diskFourFreqNp8G4Order2ImpDeflate4 -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+FOUR FREQ, DEFLATE=4 ORDER=4 !!  **CHECK ME -- NEED TO WORK ON SQUARE FIRST
+plotConvergence -caseName=diskFourFreqNp8G4Order4ImpDeflate4 -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+
+plotConvergence -caseName=diskOneFreqNp1G4Order4Imp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=1
+plotConvergence -caseName=diskOneFreqNp1G8Order4Exp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=1
+
+
+*********************************************
+****** Fri Feb 10, 2023
+
+
+RE-VISIT DISK:
+
+plotConvergence -caseName=diskOneFreqNp4G4Order4Imp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=1
+plotConvergence -caseName=diskOneFreqNp1G4Order4Imp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=1
+
+
+
+NF=12: DEFLATION
+plotConvergence -caseName=squareFreq12G128O2Np8Deflate5 -plotBoth=1 -domain=square -useAdjusted=1 -lambdaMax=45 -savePlots=1
+
+plotConvergence -caseName=squareFreq12G128O2Np8Deflate9 -plotBoth=1 -domain=square -useAdjusted=1 -lambdaMax=45 -savePlots=0
+
+
+TWELVE FREQ: 
+plotConvergence -caseName=squareFreq12G128Np8O4Imp -plotBoth=1 -domain=square -useAdjusted=1 -lambdaMax=45 -savePlots=1
+
+plotConvergence -caseName=squareFreq12G128Np8Exp -plotBoth=1 -domain=square -useAdjusted=1 -lambdaMax=45 -savePlots=1 
+
+
+
+>>>> REVISIT THREE FREQ CASE STUDY -- ORDER=2
+
+plotConvergence -caseName=square64o4ExpThreeFreqNp4 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=square128o4ExpThreeFreqNp4 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=square128o4ImpThreeFreqNp4 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+plotConvergence -caseName=square64o4ImpThreeFreqNp4 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+
+
+plotConvergence -caseName=square64o2ExpThreeFreqNp4 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+plotConvergence -caseName=square64o2ImpThreeFreqNp4 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+
+
+
+
+
+
+*********************************************
+****** Sat Feb 4, 2023
+
+
+DISK + DEFLATION
+
+IMP + deflate 9
+plotConvergence -caseName=diskG4O2Freq11Np2Deflate9Imp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+IMP + deflate 5
+plotConvergence -caseName=diskG4O2Freq11Np2Deflate5Imp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+
+IMP + deflate 3
+plotConvergence -caseName=diskG4O2Freq11Np2Deflate3Imp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+EXP deflate=3
+plotConvergence -caseName=diskG4O2Freq7Deflate3Exp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+
+EXP deflate=2
+plotConvergence -caseName=diskG4O2Freq7Deflate2Exp -plotBoth=1 -domain=disk -useAdjusted=1 -savePlots=0
+
+
+
+NEW ANALYSIS FOR IMPLICIT TS
+
+IMP + DEFLATION: 
+
+plotConvergence -caseName=square128O2Freq9Np3Deflate2Imp -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=1
+
+
+
+*********************************************
+****** Fri Feb 3, 2023
+
+NEW ANALYSIS FOR IMPLICIT TS
+
+IMP + DEFLATION: 
+
+plotConvergence -caseName=square128O2Freq9Np3Deflate2Imp -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+
+10 steps per period
+plotConvergence -caseName=square128O2Freq5Np2Imp10 -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+5 steps per period:
+plotConvergence -caseName=square128O2Freq5Np2Imp -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=0
+
+NEW PLOT-BETA CODE:
+
+plotBeta -Nt=5 -Np=2 -lambdaMax=10 -savePlots=1
+plotBeta -Nt=11 -Np=2 -lambdaMax=10 -savePlots=1
+plotBeta -Nt=21 -Np=2 -lambdaMax=10 -savePlots=1
+
+
+plotBeta -Nt=5 -Np=1 -lambdaMax=10 -savePlots=1
+plotBeta -Nt=11 -Np=1 -lambdaMax=10 -savePlots=1
+plotBeta -Nt=7 -Np=1 -lambdaMax=10 -savePlots=1
+plotBeta -Nt=21 -Np=1 -lambdaMax=10 -savePlots=1
+plotBeta -Nt=51 -Np=1 -lambdaMax=10 -savePlots=1
+
+
+MULTI-FREQ DEFLATION
+
+
+plotConvergence -caseName=square128O2TwoFreqNp3Deflate2Exp -plotBoth=1 -domain=square -useAdjusted=1 -savePlots=1
+
+
+*********************************************
+****** Tues Feb 1, 2023
+
+CONTINUE ON DEFLATION
+
+Deflate freq=7, 
+plotConvergence -caseName=square128O2Freq7Deflate3Exp -plotBoth=1 -domain=square -savePlots=1
+plotConvergence -caseName=square128O2Freq7Deflate2Exp -plotBoth=1 -domain=square -savePlots=1
+
+
+
+*********************************************
+****** Mon Jan 31, 2023
+
+START ON DEFLATION
+
+plotConvergence -caseName=square128O2Freq5Deflate1Exp -plotBoth=1 -domain=square -savePlots=0
+
+*********************************************
+****** Sat Jan 28, 2023
+
+SQUARE WITH MANY freq  NP=4 
+plotConvergence -caseName=squareFreq12G128Np4O4Imp -plotBoth=1 -domain=square -lambdaMax=45 -savePlots=1
+plotConvergence -caseName=squareFreq12G128Np4O4Exp -plotBoth=1 -domain=square -lambdaMax=45 -savePlots=1 
+
+
+*********************************************
+****** Fri Jan 27, 2023
+
+CREATE A MASTER SCRIPT:
+
+makePlots.m
+
+
+SQUARE WITH MANY freq
+plotConvergence -caseName=squareFreq12G128Np8O4Imp -plotBoth=1 -domain=square -savePlots=1
+plotConvergence -caseName=squareFreq12G128Np8O4Exp -plotBoth=1 -domain=square -lambdaMax=45 -savePlots=1 
+
+
+THREE SHAPES
+plotConvergence -caseName=shapesG4O4ThreeFreqNp10Imp -plotBoth=1 -domain=shapes -savePlots=1
+
+plotConvergence -caseName=shapesG4O4ThreeFreqNp2Exp -plotBoth=1 -domain=shapes -savePlots=1
+
+*********************************************
+****** Wed Jan 25, 2023
+
+>>> START ON PIPE
+
+TWO FREQ - NP=8: 
+plotConvergence -caseName=pipeTwoFreqNp8G2Order4Imp -plotBoth=1 -domain=pipe -savePlots=1
+plotConvergence -caseName=pipeTwoFreqNp8G2Order4Exp -plotBoth=1 -domain=pipe -savePlots=1
+
+
+
+ONE FREQ: - NP=4
+plotConvergence -caseName=pipeOneFreqNp4G2Order4Imp -plotBoth=1 -domain=pipe -savePlots=1
+plotConvergence -caseName=pipeOneFreqNp4G2Order4Exp -plotBoth=1 -domain=pipe -savePlots=1
+
+*********************************************
+****** Tues Jan 24, 2023
+
+GET EIGS FOR A SPHERE
+
+G2 O4 NP=8
+plotConvergence -caseName=sphereOneFreqNp8G2Order4Imp -plotBoth=1 -domain=sphere -savePlots=1
+
+plotConvergence -caseName=sphereOneFreqNp4G2Order4Imp -plotBoth=1 -domain=sphere -savePlots=1
+
+plotConvergence -caseName=sphereOneFreqNp4G2Order4Exp -plotBoth=1 -domain=sphere -savePlots=0
+plotConvergence -caseName=sphereOneFreqNp4G2Order2Exp -plotBoth=1 -domain=sphere -savePlots=0
+
+
+
+*********************************************
+****** Mon Jan 23, 2023
+
+>>> BOX : 
+plotConvergence -caseName=boxOneFreqNp4G2Order4Imp -plotBoth=1 -domain=box -savePlots=1
+plotConvergence -caseName=boxOneFreqNp4G2Order4Exp -plotBoth=1 -domain=box -savePlots=1
+
+
+
+*********************************************
+****** Sun Jan 22, 2023
+
+
+>>>>>>>>>>>>> NF=5
+plotConvergence -caseName=diskFiveFreqNp8G4Order4Imp -plotBoth=1 -domain=disk -savePlots=1
+
+
+
+
+>>>>>>>>>>>>>>>> NF=4:
+
+diskFourFreqNp8G4Order4Exp
+
+plotConvergence -caseName=diskFourFreqNp8G4Order4Imp -plotBoth=1 -domain=disk -savePlots=1
+plotConvergence -caseName=diskFourFreqNp8G4Order4Exp -plotBoth=1 -domain=disk -savePlots=1
+
+plotConvergence -caseName=diskFourFreqNp8G8Order4Exp -plotBoth=1 -domain=disk -savePlots=1
+
+
+plotConvergence -caseName=diskFourFreqNp8G4Order4Exp -plotBoth=1 -domain=disk -useDiscreteBetaFunction=1 -useAdjusted=1 -savePlots=0
+
+
+>>>>>>>>>>>>>>>> NF=1:
+
+NP=1, G4, Imp
+
+
+
+plotConvergence -caseName=diskOneFreqNp4G4Order4Imp -plotBoth=1 -domain=disk -savePlots=1
+plotConvergence -caseName=diskOneFreqNp1G4Order4Imp -plotBoth=1 -domain=disk -savePlots=1
+plotConvergence -caseName=diskOneFreqNp1G8Order4Imp -plotBoth=1 -domain=disk -savePlots=1
+
+
+NP=1: G8, O4
+plotConvergence -caseName=diskOneFreqNp1G8Order4Exp -plotBoth=1 -domain=disk -savePlots=1
+
+
+NP=1: G8, O2
+plotConvergence -caseName=diskOneFreqNp1G8Order2Exp -plotBoth=1 -domain=disk -savePlots=1
+
+NP=1:
+plotConvergence -caseName=diskOneFreqNp1G4Order2Exp -plotBoth=1 -domain=disk -savePlots=1
+
+NP=4:
+plotConvergence -caseName=diskOneFreqNp4G4Order2Exp -plotBoth=1 -domain=disk -savePlots=1
+
+
+*********************************************
+****** Sat Jan 21, 2023
+
+>>> DISK four freq
+
+plotConvergence -caseName=diskFourFreqNp8G4Order4 -plotBoth=1 -domain=disk -savePlots=0
+plotConvergence -caseName=diskFourFreqNp8G4Order2 -plotBoth=1 -domain=disk -savePlots=0
+
+
+>>> NF=1:
+
+plotConvergence -caseName=diskOneFreqNp4G4Order2Exp -plotBoth=1 -domain=disk -savePlots=0
+
+
+
+>>>> THREE FREQ CASE STUDY -- ORDER=4
+
+plotConvergence -caseName=square128o4ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+plotConvergence -caseName=square128o4ExpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+
+plotConvergence -caseName=square64o4ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+plotConvergence -caseName=square64o4ExpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+
+>>>> THREE FREQ CASE STUDY -- ORDER=2
+
+plotConvergence -caseName=square128o2ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+plotConvergence -caseName=square128o2ExpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+
+plotConvergence -caseName=square64o2ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=0
+
+plotConvergence -caseName=square64o2ExpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=0
+
+*********************************************
+****** Thurs Jan 19, 2023
+
+
+>>>> IMPLICIT + GAUSSIAN SOURCE
+
+plotConvergence -caseName=squareGaussianOneFreqNp2 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1 -useAdjusted=1
+
+
+plotConvergence -caseName=squareGaussianOneFreqNp1 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1 -useAdjusted=1
+
+
+----------------------------------------------------------------------------------
+
+
+IMPLICIT:
+plotConvergence -caseName=square64ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1 -useAdjusted=1
+
+plotConvergence -caseName=square64ImpTwoFreqNp1 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1 -useAdjusted=1
+
+
+IMPLICIT: USE DISCRETE BETA ***EVERYWHERE** --> better
+
+>> plotConvergence -caseName=square64ImpOneFreqNp1 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1 -useAdjusted=1
+freq=1: omega=    5.100 (adjusted=    3.031), Tbar=    1.232, Np=1.00
+>>>> Nt=5, dt= 4.14655e-01, Tmax/Nt= 4.14655e-01, erri-in-dt=9.632e-08
+Theoretical convergence rate =  1.002
+TESTING : useDiscreteBetaFunction: freq=1, dt=4.147e-01, Nt=5, Tmax= 2.073
+grid=square64.order4.ng3.hdf
+Average convergence rate CR=0.966, ECR=0.966 (theory=1.002)
+Krylov: Average convergence rate CR=0.388, ECR=0.388
+
+
+
+*********************************************
+****** Wed Jan 18, 2023
+
+ADD quad weights sigma to .m files
+
+IMPLICIT:
+plotConvergence -caseName=square64ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1 -useAdjusted=0
+
+EXPLICIT:
+plotConvergence -caseName=square64ThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=0 -useDiscreteBetaFunction=1
+
+*********************************************
+****** Tues Jan 17, 2023
+
+
+NEW:
+IMPLICIT:
+plotConvergence -caseName=square64ImpThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+EXPLICIT
+plotConvergence -caseName=square64ThreeFreqNp4 -plotBoth=1 -domain=square -savePlots=1
+
+
+OLD: 
+plotConvergence -caseName=square64Freq3Np4 -plotBoth=1 -domain=square -savePlots=0
+
+
+>>>> Plot rates for trigHelmholx results
+
+plotRates -case=pipe -yMin=1e-6 -yMax=.05 -savePlots=1
+
+plotRates -case=box -yMin=1e-6 -yMax=.2 -savePlots=0
+
+plotRates -case=disk -yMin=1e-8 -yMax=.5 -savePlots=0
+plotRates -case=square -yMin=1e-7 -yMax=.5 -savePlots=0
+
+
+
+*********************************************
+****** Thurs Jan 5, 2023
+
+REVIST FOR PAPER:
+
+plot composite beta and component bet functions
+multiFreq -numFreq=2 -omega1=5 -omega2=11-lambdaMax=30 -domain=none -plotRealBeta=1 -numPer1=3 -savePlots=1 -plotName=sswhOmega5Omega11Np3
+multiFreq -numFreq=2 -omega1=5 -omega2=11-lambdaMax=30 -domain=none -plotRealBeta=1 -numPer1=2 -savePlots=1 -plotName=sswhOmega5Omega11Np2
+multiFreq -numFreq=2 -omega1=5 -omega2=11-lambdaMax=30 -domain=none -plotRealBeta=1 -numPer1=1 -savePlots=1 -plotName=sswhOmega5Omega11Np1
+
+
+multiFreq -numFreq=2 -omega1=5 -omega2=9 -lambdaMax=30 -domain=none -plotRealBeta=1 -numPer1=3 -savePlots=1 -plotName=sswhOmega5Omega9Np3
+multiFreq -numFreq=2 -omega1=5 -omega2=9 -lambdaMax=30 -domain=none -plotRealBeta=1 -numPer1=2 -savePlots=1 -plotName=sswhOmega5Omega9Np2
+multiFreq -numFreq=2 -omega1=5 -omega2=9 -lambdaMax=30 -domain=none -plotRealBeta=1 -numPer1=1 -savePlots=1 -plotName=sswhOmega5Omega9Np1
+
+
+
+multiFreq -numFreq=2 -omega1=5 -omega2=14 -domain=none
+
+
+multiFreq -numFreq=2 -lambdaMax=80 -numPer1=1 -domain=annulus -omega1=45 -omega2=60  -savePlots=0 -numPer1=1
+
+
+
+*********************************************
+****** Tues March 1 22, 2021
+
+Plots for OverHoltz proposal
+
+multiFreq -numFreq=1 -lambdaMax=60 -numPer1=1 -domain=box -savePlots=1 -plotName=waveHoltzBetaBox -numPer1=1 -plotRealBeta=1 -omega1=15
+
+DISK:
+multiFreq -numFreq=1 -lambdaMax=80 -numPer1=1 -domain=disk  -savePlots=0 -numPer1=1 -plotRealBeta=1 -omega1=17
+
+*********************************************
+****** Tues Feb 22, 2021
+
+mu is real for IMP version -- could just plot the real part ? .. maybe not
+
+
+*********************************************
+****** Mon Feb 21, 2021
+
+Is mu real ??
+plotConvergence -caseName=square64Freq3Np4 -plotBoth=1 -domain=square -savePlots=0
+
+
+*********************************************
+****** Fri Dec 31, 2021
+
+PLOTS FOR OverHoltz proposal
+
+Combine FP and GMRES plots 
+
+Np=4:
+plotConvergence -caseName=square64Freq3Np4 -plotBoth=1 -domain=square -savePlots=1
+Np=2:
+plotConvergence -caseName=square64Freq3Np2 -plotBoth=1 -domain=square -savePlots=1
+Np=1:
+plotConvergence -caseName=square64Freq3Np1 -plotBoth=1 -domain=square -savePlots=1
+
+
+
+Np=2: 
+plotConvergence -caseName=square64Freq3Np2Krylov -domain=square -savePlots=0
+plotConvergence -caseName=square64Freq3Np2FP -domain=square -savePlots=1
+
+Np=4: 
+plotConvergence -caseName=square64Freq3Np4FP -domain=square -savePlots=0
+plotConvergence -caseName=square64Freq3Np4Krylov-domain=square -savePlots=0
+
+
+
+*********************************************
+****** Fri/Sat Nov 5/6, 2021
+
+TO DO -- ADD OPTIONS FOR EXPLICIT vs IMPLIICT projection
+
+ROUTINE TO COMPUTE EXPECTED CONVERGENCE RATE FOR SSHMS
+
+
+DISK:
+multiFreq -numFreq=5 -lambdaMax=20 -numPer1=1 -domain=disk  -savePlots=0 -numPer1=1
+
+multiFreq -numFreq=2 -lambdaMax=80 -numPer1=1 -domain=annulus -omega1=45 -omega2=60  -savePlots=0 -numPer1=1
+
+
+multiFreq -numFreq=4 -lambdaMax=30 -numPer1=1 -domain=annulus -omega1=8 -omega2=15 -omega3=21 -omega4=25  -savePlots=0 -numPer1=1
+
+multiFreq -numFreq=5 -lambdaMax=20 -numPer1=1 -domain=square -omega2=4.9 -omega3=8.5 -savePlots=0 -numPer1=2
+
+
+multiFreq -numFreq=5 -lambdaMax=35 -numPer1=1 -domain=square -omega2=4.9 -omega3=8.5 -omega5=30.1 -savePlots=0 
+
+multiFreq -numFreq=5 -lambdaMax=20 -numPer1=1 -domain=square -omega2=4.9 -omega3=8.5 -savePlots=0 
+
+
+
+*********************************************
+****** Sun Oct 31, 2021
+
+
+MULTI-FREQ -- initial results 
+
+
+plotConvergence -caseName=square64TwoFreqFixedPoint -plotName=square64TwoFreqFixedPoint -savePlots=0
+plotConvergence -caseName=square64TwoFreqKrylov -plotName=square64TwoFreqKrylov -savePlots=1
+
+
+*********************************************
+****** Thurs July 22, 2021
+
+DANIEL'S FIX FOR THE ZERO FREQUENCY
+
+kalle
+
+
+*********************************************
+****** Tues July 20, 2021
+
+multiFreq -numFreq=2 -lambdaMax=20 -numPer1=1 
+
+
+multiFreq -numFreq=5 -lambdaMax=20 -numPer1=1 -savePlots=1 -plotName=multiFreq5Np1
+multiFreq -numFreq=5 -lambdaMax=20 -numPer1=2 -savePlots=1 -plotName=multiFreq5Np2
+
+*********************************************
+****** Mon July 19, 2021
+
+make some plots
+
+multiFreq -numFreq=4 -lambdaMax=20 -numPer1=1 -savePlots=1 -plotName=multiFreq4Np1
+multiFreq -numFreq=4 -lambdaMax=20 -numPer1=2 -savePlots=1 -plotName=multiFreq4Np2
+multiFreq -numFreq=4 -lambdaMax=20 -numPer1=3 -savePlots=1 -plotName=multiFreq4Np3
+multiFreq -numFreq=4 -lambdaMax=20 -numPer1=4 -savePlots=1 -plotName=multiFreq4Np4
+
+
+multiFreq -numFreq=3 -lambdaMax=20 -numPer1=1 -savePlots=1 -plotName=multiFreq3Np1
+multiFreq -numFreq=3 -lambdaMax=20 -numPer1=2 -savePlots=1 -plotName=multiFreq3Np2
+
+multiFreq -numFreq=2 -lambdaMax=20 -numPer1=1 -savePlots=1 -plotName=multiFreq2Np1
+multiFreq -numFreq=2 -lambdaMax=20 -numPer1=2 -savePlots=1 -plotName=multiFreq2Np2
+
+
+*********************************************
+****** Sun July 18, 2021
+
+
+>> multiFreq -numFreq=4 -lambdaMax=20 -numPer1=2
+
+ --- multiFreq: numFreq=4  projectionOption=0 numPer1=2 ------
+ i=1: omega= 1.100e+00, numPer= 2, Tbar= 1.142e+01
+ i=2: omega= 5.300e+00, numPer= 8, Tbar= 9.484e+00
+ i=3: omega= 1.333e+01, numPer=24, Tbar= 1.131e+01
+ i=4: omega= 1.789e+01, numPer=32, Tbar= 1.124e+01
+
+>>> Spectral radius of multi-freq multiFreq = 1.951e+00, rho(lambda>1) = 1.004e+00
+
+
+
+>> multiFreq -numFreq=3 -lambdaMax=20 -numPer1=2
+
+ --- multiFreq: numFreq=3  projectionOption=0 numPer1=2 ------
+ i=1: omega= 1.100e+00, numPer= 2, Tbar= 1.142e+01
+ i=2: omega= 5.300e+00, numPer= 8, Tbar= 9.484e+00
+ i=3: omega= 1.333e+01, numPer=24, Tbar= 1.131e+01
+
+>>> Spectral radius of multi-freq multiFreq = 1.471e+00, rho(lambda>1) = 1.000e+00
+
+
+
+multiFreq -numFreq=2 -lambdaMax=20
+
+*********************************************
+****** Sat July 17, 2021
+
+START ON multiFreq.m
+
+
+multiFreq -numFreq=2 -lambdaMax=20
+multiFreq -numFreq=3 -lambdaMax=20
+multiFreq -numFreq=4 -lambdaMax=25
+
+
+
+*********************************************
+****** Thurs July 15, 2021
+
+
+waveHoltz -omega1=1.1 -omega2=5.3 -lambdaMax=25 -plotName=wahoOmega1p1Omega5p3Imp -projectionOption=1 
+
+*********************************************
+****** Thurs June 2, 2021
+
+Cassandra's case:
+waveHoltz -omega1=1.1 -omega2=5.3 -lambdaMax=25 -numPer2=1 -plotName=wahoOmega1p1Omega5p3Np1 -savePlot=1
+
+
+waveHoltz -omega1=1.1 -omega2=5.3 -lambdaMax=25 -plotName=wahoOmega1p1Omega5p3 -savePlot=1
+
+waveHoltz -omega1=1.1 -omega2=5.3 -lambdaMax=25 -plotName=wahoOmega1p1Omega5p3Imp -projectionOption=1 -savePlot=1 
+
+waveHoltz -omega1=9.87 -omega2=37 
+
+
+*********************************************
+****** Tues June 1, 2021
+
+Test two-frequency waveHoltz
+
+waveHoltz -omega1=9.87 -omega2=37 -savePlot=1 -plotName='wahoOmega9p87Omega37'
+
+waveHoltz -omega1=7.3 -omega2=25.7
+
+waveHoltz -omega1=3 -omega2=12
+
+waveHoltz -omega1=3 -omega2=4 -lambdaMax=40
+
+
+
+*********************************************
+****** Sat May 8, 2021
+
+START ON PLOTTING CONVERGENCE RATES
+
+plotConvergence -caseName=square256 -plotName=square256
+
+plotConvergence -caseName=square128 -plotName=square128
+
+plotConvergence -caseName=square64 -plotName=square64
+

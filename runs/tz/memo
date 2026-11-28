@@ -6,6 +6,865 @@ set testHighDerivatives = /home/henshw/Dropbox/research/cgwave/bin/testHighDeriv
 
 
 *******************************************
+********* Sat Nov 28, 2026
+
+NEED TO FIX INTERFACE ROUTINES for npv>1 -- first change tz.cmd to support npv=2
+
+FD22r : interface npv>1 
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=-1 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=2 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25 -go=go
+
+
++++++++++++ getErrors t=3.000e-02 cur=0 +++++++++++
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=2.278e-09, l2RelErr=1.705e-10
+                 : domain=0 (leftDomain) numPolarizationVectors=2 P-norm=1.001e+00 max-err = 2.834e-11
+                 : domain=1 (rightDomain) numPolarizationVectors=2 P-norm=1.819e+00 max-err = 2.359e-11
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.28e-09, ||u||= 2.81e+00, cpu= 3.69e-03(s) np=1
+
+
+---------------- npv>1 SINGLE GRIDS ------------
+FD44r SINGLE square:   looks exact degree=[4,4]
+$cgWave -noplot tz.cmd -g=box1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=-1 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=2 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25 -go=go
+
+BOX: 
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=1.132e-13, l2RelErr=7.719e-15
+                 : domain=0 (domain0) numPolarizationVectors=2 P-norm=6.774e+00 max-err = 8.527e-14
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.13e-13, ||u||= 8.85e+00, cpu= 3.34e-02(s) np=1
+
+
+$cgWave -noplot tz.cmd -g=square16.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=-1 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=2 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25 -go=go
+
+
+SQUARE:
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=1.292e-13, l2RelErr=2.330e-14
+                 : domain=0 (domain0) numPolarizationVectors=2 P-norm=3.265e+00 max-err = 7.505e-14
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.29e-13, ||u||= 4.54e+00, cpu= 6.33e-03(s) np=1
+
+
+
+
+FD44c 3D GDM -- TWO NON BOXES 
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+degree=[2,4] : exact 
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=3.553e-15, l2RelErr=1.499e-16
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.095e+00 max-err = 8.882e-16
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=2.957e+00 max-err = 2.665e-15
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 3.55e-15, ||u||= 4.20e+00, cpu= 2.97e-02(s) np=1
+
+
+FD44r 3D GDM -- TWO BOXES -- exact degree=[2,4]
+$cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go 
+
+
+degree=[4,4]
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=2.480e-11, l2RelErr=6.883e-13
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.095e+00 max-err = 4.718e-14
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=2.957e+00 max-err = 3.211e-13
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.48e-11, ||u||= 4.20e+00, cpu= 2.31e-02(s) np=1
+
+degree=[2,4]
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=3.553e-15, l2RelErr=1.499e-16
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.095e+00 max-err = 8.882e-16
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=2.957e+00 max-err = 2.665e-15
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 3.55e-15, ||u||= 4.20e+00, cpu= 2.02e-02(s) np=1
+
+
+
+FD44r SINGLE BOX:   exact degree=[4,4]
+$cgWave -noplot tz.cmd -g=box1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=-1 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=8.438e-14, l2RelErr=4.550e-15
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=6.774e+00 max-err = 7.905e-14
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 8.44e-14, ||u||= 8.85e+00, cpu= 3.00e-02(s) np=1
+
+
+
+
+FD22c 3D GDM -- TWO BOXES 
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+
+FD22r 3D GDM -- TWO BOXES 
+$cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 2.79e+00, cpu= 1.07e-02(s) np=1
+
+SINGLE BOX: exact 
+$cgWave -noplot tz.cmd -g=box1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 3.11e-15, ||u||= 4.14e+00, cpu= 1.02e-02(s) np=1
+
+
+*******************************************
+********* Thurs/Fri Nov 26/27, 2026
+
+
+>>>>> START ON DISPERSIVE VERSIONS <<<<<<<<
+
+Claude found this issue: TRIG TZ with npv=0 in both domains does not match non-dispersive
+
+POLY : Bug fixed : NOW EXACT for degree [4,4]
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=31 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=0 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=0 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go > junk.out
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 8.88e-16, ||u||= 4.54e+00, cpu= 6.17e-03(s) np=1
+
+
+No-GDM
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=trig -kx=1 -ky=1 -degreeInSpace=4 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=none -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+G1:
+cgWave:FD44 t=5.000e-01 (10 steps) dt=5.000e-02 maxErr= 5.39e-03, ||u||= 1.00e+00, cpu= 7.14e-03(s) np=1
+G2:
+cgWave:FD44 t=5.000e-01 (20 steps) dt=2.500e-02 maxErr= 1.33e-04, ||u||= 1.00e+00, cpu= 2.48e-02(s) np=1
+G4:
+cgWave:FD44 t=5.000e-01 (40 steps) dt=1.250e-02 maxErr= 5.35e-06, ||u||= 1.00e+00, cpu= 1.22e-01(s) np=1
+
+-- OLD: 
+G1:
+cgWave:FD44 t=5.000e-01 (10 steps) dt=5.000e-02 maxErr= 7.10e-03, ||u||= 1.00e+00, cpu= 6.99e-03(s) np=1
+G2:
+cgWave:FD44 t=5.000e-01 (20 steps) dt=2.500e-02 maxErr= 1.99e-04, ||u||= 1.00e+00, cpu= 2.48e-02(s) np=1
+
+GDM: npv=[1,1]
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=trig -kx=1 -ky=1 -degreeInSpace=4 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+GDM: npv=[0,0]
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=trig -kx=1 -ky=1 -degreeInSpace=4 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=0 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=0 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go > junk.out
+
+
+-npv=[0,0]
+G1:
+cgWave:FD44 t=5.000e-01 (10 steps) dt=5.000e-02 maxErr= 5.39e-03, ||u||= 1.00e+00, cpu= 7.59e-03(s) np=1
+G2:
+cgWave:FD44 t=5.000e-01 (20 steps) dt=2.500e-02 maxErr= 1.33e-04, ||u||= 1.00e+00, cpu= 2.56e-02(s) np=1
+G4:
+cgWave:FD44 t=5.000e-01 (40 steps) dt=1.250e-02 maxErr= 5.35e-06, ||u||= 1.00e+00, cpu= 1.23e-01(s) np=1
+
+>> OLD
+G1
+cgWave:FD44 t=5.000e-01 (10 steps) dt=5.000e-02 maxErr= 5.39e-03, ||u||= 1.00e+00, cpu= 7.50e-03(s) np=1
+G2
+cgWave:FD44 t=5.000e-01 (20 steps) dt=2.500e-02 maxErr= 1.42e-03, ||u||= 1.00e+00, cpu= 2.50e-02(s) np=1
+
+-npv=[1,1]
+G2:
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=  30.100, maxRelErr=4.536e-04, l2RelErr=1.031e-04
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.000e+00 max-err = 2.489e-05
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=1.000e+00 max-err = 5.944e-05
+cgWave:FD44 t=5.000e-01 (20 steps) dt=2.500e-02 maxErr= 4.54e-04, ||u||= 1.00e+00, cpu= 9.47e-02(s) np=1
+
+G1:
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=  30.100, maxRelErr=1.058e-02, l2RelErr=2.960e-03
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.000e+00 max-err = 4.202e-04
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=1.001e+00 max-err = 9.358e-04
+cgWave:FD44 t=5.000e-01 (10 steps) dt=5.000e-02 maxErr= 1.06e-02, ||u||= 1.01e+00, cpu= 1.83e-02(s) np=1
+
+FD44c -- 2D curvilinear
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+
+FD24r: Test case for GDM interface: 
+
+TRIG: might be ok
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=trig -kx=1 -ky=1 -tf=.1 -tp=0.05 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+CgWave::getErrors: t=1.000e-01, freq=  0, omega=  30.100, maxRelErr=1.187e-04, l2RelErr=4.225e-05
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=8.090e-01 max-err = 9.928e-06
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=8.090e-01 max-err = 3.473e-05
+cgWave:FD44 t=1.000e-01 (2 steps) dt=5.000e-02 maxErr= 1.19e-04, ||u||= 8.09e-01, cpu= 2.69e-03(s) np=1
+
+
+POLY: 
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+
+EXACT degree=[2,4] but not [3,4]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+
+
+
+PLANE WAVE SOLUTION SEEMS TO WORK -- see runs/known/memo
+cgWave -noplot known.cmd -g=square64.order4 -kx=1 -ky=0 -tf=.5 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -go=go 
+
+G128
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=8.027e-04, l2RelErr=2.778e-04
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.060e-03 max-err = 4.969e-06
+cgWave:FD44 t=5.000e-01 (130 steps) dt=3.846e-03 maxErr= 8.03e-04, ||u||= 9.76e-01, cpu= 5.52e-01(s) np=1
+
+G64
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=1.064e-02, l2RelErr=3.855e-03
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.069e-03 max-err = 7.269e-05
+cgWave:FD44 t=5.000e-01 (70 steps) dt=7.143e-03 maxErr= 1.06e-02, ||u||= 9.82e-01, cpu= 9.49e-02(s) np=1
+
+
+
+FD44: change a0 etc to zero **still trouble*** ... BUG FIXED**
+cgWave -noplot tz.cmd -g=square16.order4 -tz=trig -kx=1 -ky=1 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 -kappa=1 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=0 -a1=0 -b0=0 -b1=0 -go=go 
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.40e-05, ||u||= 9.82e-01, cpu= 3.62e-03(s) np=1
+
+NO GDM:
+cgWave -noplot tz.cmd -g=square16.order4 -tz=trig -kx=1 -ky=1 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 -kappa=1 -dm=none -useKnownFirstStep=1 -npv=1 -a0=0 -a1=0 -b0=0 -b1=0 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.40e-05, ||u||= 9.82e-01, cpu= 9.86e-04(s) np=1
+
+
+FD44 GDM : CHECK SINGLE GRID TZ=TRIG **trouble**
+cgWave -noplot tz.cmd -g=square16.order4 -tz=trig -kx=1 -ky=1 -tf=.2 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+
+RUN AND PLOT : errors grow in the interior
+cgWave tz.cmd -g=square16.order4 -tz=trig -kx=1 -ky=1 -tf=.2 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=halt
+
+G16
+cgWave:FD44 t=2.000e-01 (6 steps) dt=3.333e-02 maxErr= 4.34e-01, ||u||= 7.43e-01, cpu= 8.23e-03(s) np=1
+
+
+FD22: GDM -- looks OK 
+cgWave -noplot tz.cmd -g=square16.order2 -tz=trig -kx=1 -ky=1 -tf=.2 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+
+G64:
+cgWave:FD22 t=2.000e-01 (20 steps) dt=1.000e-02 maxErr= 6.21e-04, ||u||= 3.10e-01, cpu= 2.46e-01(s) np=1
+G32:
+cgWave:FD22 t=2.000e-01 (10 steps) dt=2.000e-02 maxErr= 2.38e-03, ||u||= 3.11e-01, cpu= 3.22e-02(s) np=1
+G16: 
+cgWave:FD22 t=2.000e-01 (6 steps) dt=3.333e-02 maxErr= 9.68e-03, ||u||= 3.19e-01, cpu= 5.99e-03(s) np=1
+
+
+
+GDM one grid O4 -- trouble here too ... **Bug found: initialize numberOfPolarizationVectors=0 in bcOptWave
+cgWave -noplot tz.cmd -g=square16.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+
+
+POLY: degree=[4,4]
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 2.34e-13, ||u||= 4.58e+00, cpu= 1.10e-02(s) np=1
+
+
+
+
+Exact for constants:
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=0 -degreeInSpace=0 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+>>> trouble near ends ... FIXED 
+
+ gdm22r: (i1,i2)= 10 10 f=  0.00E+00  1.39E-15 q= 1.0E+00 1.0E+00
+ gdm22r: ghost: (i1-is1,i2-is2)= 11 10 uTrue=   1.00E+00 uErr=  0.0E+00
+ gdm22r: ghost: (j1-js1,j2-js2)= -1 10 uTrue=   1.00E+00 uErr=  0.0E+00
+ **** STAGE II: ASSIGN GHOST TO 4TH ORDER RECTANGUAR INTERFACE ****
+macro: assignGDMInterfaceGhost24r : useJacobiUpdate= 1 t,dt=  0.20E-01  0.10E-01
+ gdm24r: rcond=  0.95E-05 matrix a4h:
+  6.6667E+00  2.0000E+01 -8.3333E-01 -2.5000E+00
+  1.3329E+02 -1.9987E+02 -8.3305E+00  1.2491E+01
+ -2.0723E+03 -9.4299E+03  5.0891E+02  2.3026E+03
+ -8.2848E+04  1.8840E+05  1.0173E+04 -2.3003E+04
+ gdm24r: ghost: (i1,i2)= 10  0 u1True=   1.00E+00  1.00E+00 u1Err=   9.3E-02 -7.1E-01
+ gdm24r: ghost: (j1,j2)=  0  0 u2True=   1.00E+00  1.00E+00 u2Err=   2.4E-01  2.4E+00
+ gdm24r: ghost: (i1,i2)= 10  1 u1True=   1.00E+00  1.00E+00 u1Err=  -8.9E-16 -2.9E-15
+ gdm24r: ghost: (j1,j2)=  0  1 u2True=   1.00E+00  1.00E+00 u2Err=  -6.7E-16 -2.7E-15
+ gdm24r: ghost: (i1,i2)= 10  2 u1True=   1.00E+00  1.00E+00 u1Err=  -8.9E-16 -2.9E-15
+ gdm24r: ghost: (j1,j2)=  0  2 u2True=   1.00E+00  1.00E+00 u2Err=  -6.7E-16 -2.7E-15
+
+
+
+GDM one grid O4 -- trouble here too ... **Bug found: initialize numberOfPolarizationVectors=0 in bcOptWave
+cgWave -noplot tz.cmd -g=square16.order4 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 5.33e-15, ||u||= 2.84e+00, cpu= 6.14e-03(s) np=1
+
+
+FD22c Test case for GDM interface: 
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 2 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+
+
+
+
+FD22r Test case for GDM interface: 
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 2 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+
+Turn off dispersion in domain 2 by setting npvd2=0: does this work? No .. this needs to be fixed ... FIXED 
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 2 -b1=.1 -npvd2=0 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.33e-15, ||u||= 2.81e+00, cpu= 2.47e-03(s) np=1
+
+
+Plot: 
+$cgWave tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -useKnownFirstStep=1 -go=halt
+
+-- GDM one grid: 
+
+Boundary conditions are broken ??
+
+cgWave tz.cmd -g=square16.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -go=halt
+
+
+cgWave -noplot tz.cmd -g=square16.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -useKnownFirstStep=1 -go=go
+
+**FIX NAN's ***
+
+advMxUp>>>update-dispersive_dim=2_order=2_gridType=rectangular
+ (i1,i2,i3)=(  0  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  1  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  2  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  3  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  4  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  5  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  6  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  7  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  8  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  9  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 10  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 11  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 12  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 13  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 14  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 15  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=( 16  0  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  0  1  0) tn=  2.00E-02 un=       NaN pvn=       NaN uerr=      NaN perr=      NaN
+ (i1,i2,i3)=(  1  1  0) tn=  2.00E-02 un=  1.07E+00 pvn=  5.47E-01 uerr=-2.22E-16 perr=-2.22E-16
+ (i1,i2,i3)=(  2  1  0) tn=  2.00E-02 un=  1.11E+00 pvn=  5.72E-01 uerr=-4.44E-16 perr= 0.00E+00
+ (i1,i2,i3)=(  3  1  0) tn=  2.00E-02 un=  1.15E+00 pvn=  5.99E-01 uerr=-2.22E-16 perr=-1.11E-16
+ (i1,i2,i3)=(  4  1  0) tn=  2.00E-02 un=  1.19E+00 pvn=  6.27E-01 uerr= 0.00E+00 perr=-3.33E-16
+ (i1,i2,i3)=(  5  1  0) tn=  2.00E-02 un=  1.23E+00 pvn=  6.58E-01 uerr=-4.44E-16 perr=-2.22E-16
+ (i1,i2,i3)=(  6  1  0) tn=  2.00E-02 un=  1.28E+00 pvn=  6.91E-01 uerr=-2.22E-16 perr=-2.22E-16
+
+
+
+>>>>>> START TEST O4 3D Curvilinear ... Claude generated.
+
+
+FD44c exact degree [4,4]
+cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.20e+00, cpu= 6.27e-03(s) np=1
+
+
+
+
+SINGLE nonBox -- why does this work?
+cgWave -noplot tz.cmd -g=nonBox1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.5 -tp=0.05 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+
+cgWave:FD44 t=5.000e-01 (10 steps) dt=5.000e-02 maxErr= 8.88e-15, ||u||= 1.20e+01, cpu= 2.66e-02(s) np=1
+
+
+>>>>>>>>>>>>>>>>>>
+
+**BUGS FIXED: Extrapolate in tangential directions
+** FIXED useJacobiuUpdate in assingInterfaceBC's so work space is allocated
+
+TRIG:
+
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee8.order4 -tz=trig -kx=1 -ky=1 -kz=1 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=0 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee4.order4 -tz=trig -kx=1 -ky=1 -kz=1 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=0 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee2.order4 -tz=trig -kx=1 -ky=1 -kz=1 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=0 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+
+G2:
+cgWave:FD44 t=5.000e-01 (25 steps) dt=2.000e-02 maxErr= 2.99e-04, ||u||= 1.00e+00, cpu= 1.26e-01(s) np=1
+G4:
+cgWave:FD44 t=5.000e-01 (45 steps) dt=1.111e-02 maxErr= 9.09e-06, ||u||= 1.00e+00, cpu= 1.17e+00(s) np=1
+G8:
+cgWave:FD44 t=5.000e-01 (90 steps) dt=5.556e-03 maxErr= 2.77e-07, ||u||= 1.00e+00, cpu= 1.31e+01(s) np=1
+
+FD44 3D: 
+
+RUN LONGER:
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee2.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=1 -tp=0.05 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+
+cgWave:FD44 t=1.000e+00 (60 steps) dt=1.667e-02 maxErr= 1.42e-14, ||u||= 9.44e+00, cpu= 6.17e-01(s) np=1
+
+
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.5 -tp=0.05 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+
+
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=0 -go=go
+
+
+
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=1 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.78e-15, ||u||= 4.20e+00, cpu= 9.38e-03(s) np=1
+
+
+
+FD44r TEST constant 
+cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=0 -degreeInSpace=0 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=7 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -useKnownFirstStep=1 -go=go
+
+*******************************************
+********* Wed Nov 25, 2026
+
+TESTS for interface -- eventually add to regression tests
+
+(1) FD22 twoSquares Cartesian EXACT : degree=[2,2]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.33e-15, ||u||= 2.81e+00, cpu= 1.08e-03(s) np=1
+
+(2) FD22 twoSquares curvilinear EXACT : degree=[2,2]
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.33e-15, ||u||= 2.81e+00, cpu= 1.08e-03(s) np=1
+
+(3) FD22 twoBoxes Cartesian  **TO DO** ... claude generated ...
+$cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.55e-15, ||u||= 2.79e+00, cpu= 1.63e-03(s) np=1
+
+(4) FD22 twoBoxes curvilinear
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.55e-15, ||u||= 2.79e+00, cpu= 1.65e-03(s) np=1
+
+
+(5) FD44 twoSquares Cartesian EXACT : degree=[4,4]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.54e+00, cpu= 2.45e-03(s) np=1
+
+(6) FD44 twoSquares curvilinear EXACT : degree=[4,4]
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.54e+00, cpu= 2.00e-03(s) np=1
+
+(7) FD44 twoBoxes Cartesian **TO DO* ... claude created 
+$cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+-- stage I looks OK:
+
+ 23r:ghost: (j1-js1,j2-js2,j3-js3)= -1  4  5 u-true=   1.00E+00 u-err=  0.0E+00
+ 23r:ghost: (i1-is1,i2-is2,i3-is3)= 11  5  5 u-true=   1.00E+00 u-err=  0.0E+00
+ 23r:ghost: (j1-js1,j2-js2,j3-js3)= -1  5  5 u-true=   1.00E+00 u-err=  0.0E+00
+ 
+ **** STAGE II: ASSIGN GHOST TO 4TH ORDER 3D RECTANGULAR INTERFACE ****
+macro: assignInterfaceGhost34r useJacobiUpdate= 1 t,dt=  0.10E-01  0.10E-01
+ 34r: a4h=  0.67E+01   0.20E+02  -0.83E+00  -0.25E+01
+  0.13E+03  -0.20E+03  -0.83E+01   0.12E+02
+ -0.30E+04  -0.13E+05   0.50E+03   0.22E+04
+ -0.12E+06   0.27E+06   0.10E+05  -0.22E+05
+ 34r: rcond=  0.27E-05
+ 34r:TEMP (i1,i2,i3)= 10  0  0 q=  1.00E+00  1.00E+00  1.00E+00  1.00E+00 f=  0.00E+00  0.00E+00 -5.50E+03  7.50E+04
+    w1: x,y,z,Lap=  0.00E+00  0.00E+00  0.00E+00  0.00E+00 xxx,xyy,xzz=  0.00E+00 -5.00E+02 -5.00E+02 LapSq= -6.00E+04
+    u1(i1-1:i1+2,i2+-1,i3)=  1.0000E+00  1.0000E+00  0.0000E+00  0.0000E+00
+    u1(i1-1:i1+2,i2+ 0,i3)=  1.0000E+00  1.0000E+00  1.0000E+00  1.0000E+00
+    u1(i1-1:i1+2,i2+ 1,i3)=  1.0000E+00  1.0000E+00  1.0000E+00  1.0000E+00
+ 34r:ghost: (i1,i2,i3)= 10  0  0 u1True=   1.00E+00  1.00E+00 u1Err=  -6.4E-01 -1.5E+01
+ 34r:ghost: (j1,j2,j3)=  0  0  0 u2True=   1.00E+00  1.00E+00 u2Err=   8.1E-01  9.8E+00
+ 34r:TEMP (i1,i2,i3)= 10  1  0 q=  1.00E+00  1.00E+00  1.00E+00  1.00E+00 f=  0.00E+00  0.00E+00 -1.24E+03 -2.45E+04
+    w1: x,y,z,Lap=  0.00E+00  0.00E+00  0.00E+00  0.00E+00 xxx,xyy,xzz=  0.00E+00 -3.22E+02 -5.00E+02 LapSq= -3.29E+04
+    u1(i1-1:i1+2,i2+-1,i3)=  1.0000E+00  1.0000E+00  3.5606E-01 -1.4091E+01
+    u1(i1-1:i1+2,i2+ 0,i3)=  1.0000E+00  1.0000E+00  1.0000E+00  1.0000E+00
+    u1(i1-1:i1+2,i2+ 1,i3)=  1.0000E+00  1.0000E+00  1.0000E+00  1.0000E+00
+
+
+
+
+(8) FD44 twoBoxes curvilinear **TO DO**
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+*******************************************
+********* Tues Nov 24, 2026
+
+CLEAN UP interface FD44r
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+AFTER:
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.54e+00, cpu= 1.71e-03(s) np=1
+
+BEFORE:
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.54e+00, cpu= 1.95e-03(s) np=1
+
+
+TWO-BOXES FD44: FINISH ME ...
+$cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+
+TWO-BOXES FD22: STARTS TO WORK 
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+$cgWave -noplot tz.cmd -g=twoBoxesInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD42 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.55e-15, ||u||= 2.79e+00, cpu= 2.02e-03(s) np=1
+
+
+
+EXACT : degree=[4,4]
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.54e+00, cpu= 1.84e-03(s) np=1
+
+EXACT : degree=[4,4]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=2 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -go=go
+
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.22e-15, ||u||= 4.54e+00, cpu= 1.69e-03(s) np=1
+
+
+*******************************************
+********* Mon Nov 23, 2026
+
+ADD BACK useJacobiUpdate: EXACT degree[4,2]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=3 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+
+
+EXACT degree[4,2]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 2.00e-15, ||u||= 2.84e+00, cpu= 1.72e-03(s) np=1
+
+*******************************************
+********* Sun Nov 22, 2026
+
+>>>>>> return to multi-domain ****** CLEAN UP interfaceWave.bf90 ******
+
+TEST CASES:
+
+FD44
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+FD44
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+FD22
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+
+FD22
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+
+
+
+
+
+  EXACT degree[4,2]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+ **** STAGE I: ASSIGN GHOST TO 2ND ORDER FOR 4TH ORDER RECTANGUAR INTERFACE (residuals Order=2)****
+macro: assignInterfaceGhost22r : t,dt=  0.20E-01  0.10E-01
+ **** STAGE II: ASSIGN GHOST TO 4TH ORDER RECTANGUAR INTERFACE ****
+macro: assignInterfaceGhost24r t,dt=  0.20E-01  0.10E-01
+ ghost: (i1,i2)= 10  0 u1-true=   1.06E+00  1.12E+00 u1-err=  -5.6E-15 -9.7E-14
+ ghost: (j1,j2)=  0  0 u2-true=   9.63E-01  9.23E-01 u2-err=  -8.9E-16  6.1E-15
+ ghost: (i1,i2)= 10  1 u1-true=   1.11E+00  1.17E+00 u1-err=   1.8E-15  7.8E-15
+
+*******************************************
+********* Mon NOv 16, 2026
+
+Look for getReal and getInt functions ... in Overture/hdf/dbFunctions.f --> dbAccess.bC
+
+$cgWave  tz.cmd -g=nonSquare8.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=halt
+
+*******************************************
+********* Thurs Nov 12, 2026
+
+START BUILD 3D: 
+
+FD44c **BUG FIXED** Compute v = Lap2h(u) 
+
+FD44 3D **BUG FIXED** assign corner ghost
+
+NON-BOX FD44: not good enough -- cgmx is exact ... **FIXED** Now exact 
+$cgWave -noplot tz.cmd -g=nonBox1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -npv=2 -a0=1 1.5 -a1=.1 .2  -b0=1 2 -b1=.1 .2 -go=go 
+
+
+CgWave::getErrors: t=5.000e-02, freq=  0, omega=  30.100, maxRelErr=2.753e-14, l2RelErr=5.811e-16
+                 : domain=0 (domain0) numPolarizationVectors=2 P-norm=6.844e+00 max-err = 1.066e-14
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 2.75e-14, ||u||= 8.94e+00, cpu= 1.91e-01(s) np=1
+
+
+
+BOX : FD44 -- not quite exact for [2,4] ? check cgmx ... cgmx is exact 
+$cgWave -noplot tz.cmd -g=box1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -npv=2 -a0=1 1.5 -a1=.1 .2  -b0=1 2 -b1=.1 .2 -go=go 
+
++++++++++++ getErrors t=5.000e-02 cur=2 +++++++++++
+CgWave::getErrors: t=5.000e-02, freq=  0, omega=  30.100, maxRelErr=2.753e-14, l2RelErr=5.811e-16
+                 : domain=0 (domain0) numPolarizationVectors=2 P-norm=6.844e+00 max-err = 1.066e-14
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 2.75e-14, ||u||= 8.94e+00, cpu= 1.62e-01(s) np=1
+
+
+
+
+NONBOX : FD22 EXACT 
+$cgWave -noplot tz.cmd -g=nonBox1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -npv=2 -a0=1 1.5 -a1=.1 .2  -b0=1 2 -b1=.1 .2 -go=go 
+
+
+BOX : FD22 EXACT 
+$cgWave -noplot tz.cmd -g=box1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -npv=2 -a0=1 1.5 -a1=.1 .2  -b0=1 2 -b1=.1 .2 -go=go 
+
+
+
+*******************************************
+********* Tues/Wed Nov 10/11, 2026
+
+**BUG FOUND ** getGDMForcing44(ec,pc,OGDERIV) --> change pc to pce in calls to OGDERIV ***** FIX CGMX !!!!!!!!
+
+DISPERSIVE -- Order=4
+
+
+ADd option to set GDM parameters 
+
+NPV=2
+$cgWave -noplot tz.cmd -g=square5.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -npv=2 -a0=1 1.5 -a1=.1 .2  -b0=1 2 -b1=.1 .2 -go=go 
+
+--advWave-- dispersionModel =   2 pxc =  0
+--advWave-- GDM: numberOfPolarizationVectors =   2 alphaP =1.00E+00
+--advWave-- GDM: eqn=  0 a0,a1,b0,b1 =  1.00E+00  1.00E-01  1.00E+00  1.00E-01
+--advWave-- GDM: eqn=  1 a0,a1,b0,b1 =  1.50E+00  2.00E-01  2.00E+00  2.00E-01
+ advWave: update solution dim=2 order=4 gridType=rectangular orderinTime= 4 dispersionModel=    2
+
+$cgWave -noplot tz.cmd -g=square5.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go 
+
+
+
+
+NON-SQUARE: EXACT degree=[2,4]
+$cgWave -noplot tz.cmd -g=nonSquare8.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go 
+
+>>> Cgmx:FD: t=2.00e-01 dt=5.0e-02 TS=ME GDM |div(E)|/|grad(E)|=1.86e-15 (=1.87e-14/1.00e+01) 4 steps mem=45.6(Mb) cpu=9.18e-03(s)
+--getErrors: t=2.000e-01 domain=0 (domain0) numPolarizationVectors=1 P-norm=2.227e+00 max-err = 1.998e-15
+>>> t=2.00e-01 dt=5.0e-02 max errors:[3.11e-15,8.88e-16,2.13e+00, max(u):[6.35e+00,3.26e+00,3.56e+00,] (4 steps)
+                                     max(P):[2.23e+00] (by domain)
+
+
+
+ORDER=4: exact degree=[3,4] but not [4,4]
+$cgWave -noplot tz.cmd -g=square5.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.05 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go 
+
+degree=[4,4]
++++++++++++ getErrors t=5.000e-02 cur=2 +++++++++++
+CgWave::getErrors: t=5.000e-02, freq=  0, omega=  30.100, maxRelErr=3.295e-13, l2RelErr=3.569e-14
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=3.298e+00 max-err = 4.206e-13
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 3.30e-13, ||u||= 4.58e+00, cpu= 5.16e-03(s) np=1
+
+degree=[3,4]
+CgWave::getErrors: t=5.000e-02, freq=  0, omega=  30.100, maxRelErr=5.773e-15, l2RelErr=3.801e-16
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=3.298e+00 max-err = 3.997e-15
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 5.77e-15, ||u||= 4.58e+00, cpu= 4.84e-03(s) np=1
+
+degree=[2,4]
++++++++++++ getErrors t=5.000e-02 cur=2 +++++++++++
+CgWave::getErrors: t=5.000e-02, freq=  0, omega=  30.100, maxRelErr=7.550e-15, l2RelErr=3.933e-16
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=3.298e+00 max-err = 3.997e-15
+cgWave:FD44 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 7.55e-15, ||u||= 4.58e+00, cpu= 4.62e-03(s) np=1
+
+
+exact: degree [0,2]
+not  : degree [1,0]  WHY IS EtxxStar and PtttStar non zero??
+$cgWave -noplot tz.cmd -g=square5.order4 -tz=poly -degreeInTime=1 -degreeInSpace=0 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go 
+
+Inside updateDispersive : addForcing=  1 t= 1.000E-02 fe=  0.00E+00
+ (i2,i2,m)=(  0  0 0) exxvn,Pxxn= -0.14802604E-13 -0.74018569E-14
+ (i2,i2)=(  0  0) QxxStar,exxvn,Pxxn,EtxxStar,PtttStar,EtttStar,f1= -0.37007434E-14 -0.14802604E-13 -0.74018569E-14 -0.74013018E-12  0.24497500E+00 -0.24497500E+00  0.00000000E+00
+ (i1,i2)=(  0  0) tn=  2.00E-02 un=  1.01E+00 pvn=  5.05E-01 uerr=-5.02E-05 perr= 5.02E-05
+
+
+
+$cgWave -noplot tz.cmd -g=square5.order4 -tz=poly -degreeInTime=0 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go 
+
+
+*******************************************
+********* Sun/Mon Nov 8/9, 2026
+
+BUGS FIXED ---
+SET ALPHAP = RHO
+COMPUTE FORCING 
+
+NON-SQUARE GDM : EXACT degree=[2,2]
+$cgWave -noplot tz.cmd -g=nonSquare5.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go 
+
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=1.776e-15, l2RelErr=2.484e-16
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=1.819e+00 max-err = 4.441e-16
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.78e-15, ||u||= 2.81e+00, cpu= 1.67e-03(s) np=1
+
+
+
+SQUARE GDM : EXACT degree=[2,2]
+$cgWave -noplot tz.cmd -g=square5.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go 
+
+Inside updateDispersive : addForcing=  1 t= 2.000E-02 fe=  1.86E-04
+ (i1,i2)=(  5  5) tn=  3.00E-02 un=  2.81E+00 pvn=  1.82E+00 uerr=-8.88E-16 perr=-2.22E-16
++++++++++++ getErrors t=3.000e-02 cur=0 +++++++++++
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=1.776e-15, l2RelErr=2.484e-16
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=1.819e+00 max-err = 4.441e-16
+cgWave:FD22 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.78e-15, ||u||= 2.81e+00, cpu= 1.80e-03(s) np=1
+
+
+
+*******************************************
+********* Fri/Sat Nov 6/7, 2026
+
+CONT ADD POLARIZATION
+
+ADD TIME UPDATE
+
+valgrind $cgWave -noplot tz.cmd -g=square8.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=go
+
+$cgWave tz.cmd -g=square5.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=1 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -useKnownFirstStep=1 -debug=1 -upwind=0 -bc=d -dm=gdm -go=halt
+
+CgWave::getErrors: t=1.000e-02, freq=  0, omega=  30.100, maxRelErr=0.000e+00, l2RelErr=0.000e+00
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=1.800e+00 max-err = 0.000e+00
+cgWave:FD22 t=1.000e-02 (  1 steps) dt=1.000e-02 maxErr= 0.00e+00, ||u||= 2.78e+00, cpu= 2.91e+00(s) np=1
+Call applyBoundaryConditions : explicit BC's for step=1, t(new)= 2.000e-02, dt= 1.000e-02
+
+CgWave::getErrors: t=2.000e-02, freq=  0, omega=  30.100, maxRelErr=8.882e-16, l2RelErr=9.901e-17
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=0.000e+00 max-err = 1.809e+00
+
+cgWave:FD22 t=2.000e-02 (  2 steps) dt=1.000e-02 maxErr= 8.88e-16, ||u||= 2.80e+00, cpu= 3.67e+00(s) np=1
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=1.776e-15, l2RelErr=1.852e-16
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=1.791e+00 max-err = 2.741e-02
+cgWave:FD22 t=3.000e-02 (  3 steps) dt=1.000e-02 maxErr= 1.78e-15, ||u||= 2.81e+00, cpu= 4.87e+00(s) np=1
+CgWave::getErrors: t=4.000e-02, freq=  0, omega=  30.100, maxRelErr=1.776e-15, l2RelErr=1.911e-16
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=1.800e+00 max-err = 2.776e-02
+cgWave:FD22 t=4.000e-02 (  4 steps) dt=1.000e-02 maxErr= 1.78e-15, ||u||= 2.83e+00, cpu= 6.73e+00(s) np=1
+
+
+*******************************************
+********* Thurs Nov 5, 2026
+
+
+START ADD polarization vectors etc.
+
+FIX ARG_LIST for 
+    advWave.bf90
+    advWaveME.bf90
+    advWaveStencil.bf90
+
+
+*******************************************
+********* Wed Nov 4, 2026
+
+
+Start add polarization vectors 
+
+$cgWave tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+
+*******************************************
+********* Mon Nov 2, 2026
+
+CONTINUE TEST ORDER=4
+
+VALGRIND
+
+
+CURVILINEAR FD44c  **TROUBLE** ... bugs fixed valgrind = CLEAN Now
+valgrind $cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+ ghost: (i1,i2)= 10  3 u1-true=   1.22E+00  1.29E+00 u1-err=   2.0E-15 -5.1E-15
+ ghost: (j1,j2)=  0  3 u2-true=   1.10E+00  1.05E+00 u2-err=   2.2E-16  3.6E-15
+CgWave::getErrors: t=2.000e-02, freq=  0, omega=  30.100, maxRelErr=6.661e-16, l2RelErr=1.036e-16
+cgWave:FD44 t=2.000e-02 (2 steps) dt=1.000e-02 maxErr= 6.66e-16, ||u||= 2.80e+00, cpu= 1.28e-01(s) np=1
+
+>>>> old: 
+
+==2337831== Invalid read of size 8
+==2337831==    at 0x978D17: interfacewave2dorder4c_ (interfaceWave2dOrder4c.f90:1397)
+
+aj1rxs = (rsxy1(i1,i2-2,i3,0,0)-8.*rsxy1(i1,i2-1,i3,0,0)+8.*rsxy1(i1,i2+1,i3,0,0)-rsxy1(i1,i2+2,i3,0,0))/(12.*dr1(1))
+
+==2337831== Invalid read of size 8
+==2337831==    at 0x979D51: interfacewave2dorder4c_ (interfaceWave2dOrder4c.f90:1418)
+
+aj2rxs = (rsxy2(j1,j2-2,j3,0,0)-8.*rsxy2(j1,j2-1,j3,0,0)+8.*rsxy2(j1,j2+1,j3,0,0)-rsxy2(j1,j2+2,j3,0,0))/(12.*dr2(1))
+
+CARTESIAN: FD44
+  NOT EXACT degree [4,4]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+  EXACT degree[4,2]
+valgrind $cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+
+CURVILINEAR -- FD22   .. fixed valgrind problems... CLEAN 
+valgrind $cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+
+*******************************************
+********* Sun Nov 1, 2026
+
+START TEST ORDER=4
+
+CURVILINEAR FD44c  **TROUBLE**
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+
+
+CARTESIAN: FD44
+  NOT EXACT degree [4,4]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+  EXACT degree[4,2]
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=1 -upwind=0 -bc=d -go=go
+
+
+ **** STAGE I: ASSIGN GHOST TO 2ND ORDER FOR 4TH ORDER RECTANGUAR INTERFACE (residuals Order=2)****
+
+**** STAGE II: ASSIGN GHOST TO 4TH ORDER RECTANGUAR INTERFACE ****
+
+macro: assignInterfaceGhost24r t,dt=  0.20E-01  0.10E-01
+
+
+Re-organize interfaceBCs -- add two stages, 
+
+CURVILINEAR -- FD22  -- OK 
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+cgWave:FD22 t=2.000e-02 (2 steps) dt=1.000e-02 maxErr= 8.88e-16, ||u||= 2.80e+00, cpu= 1.47e-03(s) np=1
+
+CARTESIAN: FD22 -- OK 
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.02 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+*******************************************
+********* Sat Oct 31, 2026
+
+TEST CURVILINEAR -- FD22 -- starts to work
+$cgWave -noplot tz.cmd -g=twoNonSquaresInterfacee2.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.01 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+CgWave::getErrors: t=1.000e-02, freq=  0, omega=  30.100, maxRelErr=4.441e-16, l2RelErr=6.991e-17
+cgWave:FD22 t=1.000e-02 (1 steps) dt=1.000e-02 maxErr= 4.44e-16, ||u||= 2.78e+00, cpu= 1.53e-04(s) np=1
+
+
+
+STARTS TO WORK : CARTESIAN: FD22
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee2.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.01 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee4.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+
+*******************************************
+********* Wed Oct 28, 2026
+
+>>>  START on MULTI-DOMAIN PROBLEMS
+>>> Removed "c" ... replaced by RealArray "cd"
+
+
+TEST 2 values for c
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee4.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+ domain 0: rho=1.000e+00, kappa=1.000e+00, c= 1.000e+00, name=[leftDomain]
+ domain 1: rho=2.000e+00, kappa=4.000e+00, c= 1.414e+00, name=[rightDomain]
+
+CgWave::getErrors: t=4.000e-01, freq=  0, omega=  30.100, maxRelErr=5.329e-15, l2RelErr=3.102e-16
+cgWave:FD22 t=4.000e-01 (36 steps) dt=1.111e-02 maxErr= 5.33e-15, ||u||= 3.47e+00, cpu= 4.82e-02(s) np=1
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=  30.100, maxRelErr=5.773e-15, l2RelErr=3.334e-16
+cgWave:FD22 t=5.000e-01 (45 steps) dt=1.111e-02 maxErr= 5.77e-15, ||u||= 3.69e+00, cpu= 6.05e-02(s) np=1
+
+
+$cgWave -noplot tz.cmd -g=twoSquaresInterfacee4.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.5 -tp=0.1 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=2 -debug=1 -upwind=0 -bc=d -go=go
+
+ ***** Mounting file /home/henshw/grids/twoSquaresInterfacee4.order2.hdf****
+getFromADataBase: number of CompositeGrid(s) found =1, name[0]=twoSquaresInterface
+Time to read in the grid is 1.86e-02(s)
+ >>> numberOfDomains=2
+
+CgWave::getErrors: t=0.000e+00, freq=  0, omega=  30.100, maxRelErr=0.000e+00, l2RelErr=0.000e+00
+cgWave:FD22 t=0.000e+00 ( 0 steps) dt=1.667e-02 maxErr= 0.00e+00, ||u||= 2.77e+00, cpu= 0.00e+00(s) np=1
+Call applyBoundaryConditions : explicit BC's for step=1, t(new)= 3.333e-02, dt= 1.667e-02
+CgWave::getErrors: t=1.000e-01, freq=  0, omega=  30.100, maxRelErr=2.220e-15, l2RelErr=1.445e-16
+cgWave:FD22 t=1.000e-01 ( 6 steps) dt=1.667e-02 maxErr= 2.22e-15, ||u||= 2.92e+00, cpu= 7.27e-03(s) np=1
+CgWave::getErrors: t=2.000e-01, freq=  0, omega=  30.100, maxRelErr=2.665e-15, l2RelErr=1.876e-16
+cgWave:FD22 t=2.000e-01 (12 steps) dt=1.667e-02 maxErr= 2.66e-15, ||u||= 3.08e+00, cpu= 1.57e-02(s) np=1
+
+
+*******************************************
 ********* Fri Jan 30, 2026
 
 CHECK NEUMANN ORDER 4

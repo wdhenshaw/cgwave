@@ -9,6 +9,18 @@ set testOptFilterPar = $wave/bin/testOptFilterPar
 
 
 *******************************************
+***** Sun Nov 22, 2026
+
+set testExact = $wave/bin/testExact
+alias testExact $testExact
+
+START on testExact.C for PlaneInterfaceExactSolution.bC
+
+$testExact -option=2 -dm=none
+
+
+
+*******************************************
 ***** Fri/Sat Aug 22/23, 2025
 
 We match to MATLAB (plotFilter.m)

@@ -878,7 +878,11 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
   const int & adjustOmega                 = cgWave.dbase.get<int>("adjustOmega");  // 1 : choose omega from the symbol of D+t D-t 
     
   const real & dt                         = cgWave.dbase.get<real>("dt");
-  const real & c                          = cgWave.dbase.get<real>("c");
+  // const real & c                       = cgWave.dbase.get<real>("c");
+  const RealArray & rho                   = cgWave.dbase.get<RealArray>("rho");   // density
+  const RealArray & kappa                 = cgWave.dbase.get<RealArray>("kappa"); // bulk modulus
+  const RealArray & cd                    = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain  
+
   const real & damp                       = cgWave.dbase.get<real>("damp");
   const int & orderOfAccuracy             = cgWave.dbase.get<int>("orderOfAccuracy");
 
@@ -901,13 +905,12 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
   // realCompositeGridFunction & f           = cgWave.dbase.get<realCompositeGridFunction>("f");
   CompositeGridOperators & operators      = cgWave.dbase.get<CompositeGridOperators>("operators");
 
- const CgWave::TimeSteppingMethodEnum & timeSteppingMethod = cgWave.dbase.get<CgWave::TimeSteppingMethodEnum>("timeSteppingMethod");  
+  const CgWave::TimeSteppingMethodEnum & timeSteppingMethod = cgWave.dbase.get<CgWave::TimeSteppingMethodEnum>("timeSteppingMethod");  
 
 
   const int numberOfComponents = filterTimeDerivative ? 2 : numberOfFrequencies;
 
   Real omega = frequencyArray(0);
-  const Real cSq = c*c;
   const int numberOfDimensions = cg.numberOfDimensions();
 
   if( omegaCgWave!=omega )
@@ -1010,6 +1013,11 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
     {
       MappedGrid & mg = cg[grid];
       const bool isRectangular = mg.isRectangular();
+
+      const int domain = cg.domainNumber(grid);
+      const Real & c = cd(domain);   
+      const Real cSq = c*c;
+
 
       MappedGridOperators & mgop = operators[grid];
       const IntegerArray & gid = mg.gridIndexRange();

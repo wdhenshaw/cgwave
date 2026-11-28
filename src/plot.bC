@@ -47,7 +47,9 @@ getAugmentedSolution(int current, realCompositeGridFunction & v, const real t)
   
   int numberOfComponents=1;
 
-  const Real & c                          = dbase.get<real>("c");
+  // const Real & c                          = dbase.get<real>("c");
+  const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
   const int & addForcing                  = dbase.get<int>("addForcing");
   const ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
   const aString & knownSolutionOption     = dbase.get<aString>("knownSolutionOption");
@@ -198,6 +200,7 @@ buildRunTimeDialog()
                       "plot options...",
                       //  "parameters...",
                       "plot v",
+                      "plot P...",
                       ""};
 
     numberOfPushButtons=9;  // number of entries in cmds
@@ -333,6 +336,311 @@ getTimeSteppingLabel( real dt, aString & label ) const
   // }
   
 }
+
+
+// =============================================================================================
+/// \brief Plot the polarization vectors for dispersion domains. Different domains will have
+///   potentially different numbers of polarization vectors.
+// =============================================================================================
+int CgWave::
+plotPolarization( int current, real t, real dt )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+  if( dispersionModel == noDispersion )
+  {
+    printF("There are no polarization vectors to plot. These only exist for dispersive models.\n");
+    return 0;
+  }
+
+  const int & numberOfDimensions = cg.numberOfDimensions();
+
+  GenericGraphicsInterface & ps = gi;
+  PlotStuffParameters pspPolarization;  // separate for P
+   
+  const int & maxNumberOfPolarizationComponents = dbase.get<int>("maxNumberOfPolarizationComponents");
+           
+  aString domainName="all";
+  int gdmEquation=0;
+  int pvComponent=0;
+  bool plotErrors=false;
+  
+
+  GUIState dialog;
+
+  dialog.setWindowTitle("Plot Polarization");
+  dialog.setExitCommand("exit", "exit");
+
+  // if( method==nfdtd )
+  // {
+  //   aString optionMenuCommands[] = {"Px",
+  //                                   "Py",
+  //                                   "Pz",
+  //                                   ""};
+
+  //   if( numberOfDimensions==2 )
+  //     optionMenuCommands[2]="";  // No Pz
+   
+  //   dialog.addOptionMenu("plot component:",optionMenuCommands,optionMenuCommands,pvComponent);
+  // }
+  // else
+  // {
+  //   // BAMX: polarization entries: P0,Q0, P1,Q1, ... 
+  //   aString *optionMenuCommands = new aString [2*maxNumberOfPolarizationComponents+1];
+  //   for( int m=0; m<maxNumberOfPolarizationComponents; m++ )
+  //   {
+  //     optionMenuCommands[2*m  ] = sPrintF("P%d",m);
+  //     optionMenuCommands[2*m+1] = sPrintF("Q%d",m);
+  //   }
+  //   optionMenuCommands[2*maxNumberOfPolarizationComponents]="";
+   
+  //   dialog.addOptionMenu("plot component:",optionMenuCommands,optionMenuCommands,pvComponent);
+  //   delete []  optionMenuCommands;
+  // }
+  
+  aString pushButtonCommands[] = {"plot",
+                                  "erase",
+                                  "contour",
+                                  ""};
+  int numberOfPushButtons=3;  // number of entries in pushButtonCommands
+  int numRows=1; // numberOfPushButtons; // (numberOfPushButtons+1)/2;
+  dialog.setPushButtons( pushButtonCommands, pushButtonCommands, numRows ); 
+
+  aString tbCommands[] = {"plot errors",
+                          ""};
+  int tbState[10];
+
+  tbState[0] = plotErrors;
+  int numColumns=1;
+  dialog.setToggleButtons(tbCommands, tbCommands, tbState, numColumns);
+
+
+  // ----- Text strings ------
+  const int numberOfTextStrings=10;
+  aString textCommands[numberOfTextStrings];
+  aString textLabels[numberOfTextStrings];
+  aString textStrings[numberOfTextStrings];
+
+  int nt=0;
+
+  
+  textCommands[nt] = "domain name:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%s","all"); nt++; 
+
+  textCommands[nt] = "GDM equation:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i",gdmEquation); nt++; 
+
+  // textCommands[nt] = "component:";  
+  // textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i",pvComponent); nt++; 
+
+  // null strings terminal list
+  assert( nt<numberOfTextStrings );
+  textCommands[nt]="";   textLabels[nt]="";   textStrings[nt]="";  
+  dialog.setTextBoxes(textCommands, textLabels, textStrings);
+
+  gi.pushGUI(dialog);
+  gi.appendToTheDefaultPrompt("polarization>"); // set the default prompt
+
+  std::vector<DispersiveMaterialParameters> & dmpVector = dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+
+  bool plotObject=false;
+  aString answer,buff;
+  int len=0;
+  for( int it=0;; it++ )
+  {
+    if( it==0 && plotObject )
+      answer="plotObject";
+    else
+      gi.getAnswer(answer,"");  // gi.getMenuItem(menu,answer);
+ 
+
+    if( answer == "exit" )
+    {
+      break;
+    }
+    // else if( answer=="Px" || answer=="Py" || answer=="Pz" )
+    // {
+    //   pvComponent = answer=="Px" ? 0 : answer=="Py" ? 1 : 2;
+    //   printF("Setting polarization vector component=%i\n",pvComponent);
+    // }
+    
+    // else if( len=answer.matches("P") )
+    // {
+    //   int m=0;
+    //   sScanF(answer(len,answer.length()-1),"%i",&m);
+    //   pvComponent = 2*m;
+    //   printF("Setting polarization component= P%i\n",m);
+    // }
+    // else if( len=answer.matches("Q") )
+    // {
+    //   int m=0;
+    //   sScanF(answer(len,answer.length()-1),"%i",&m);
+    //   pvComponent = 2*m+1;
+    //   printF("Setting polarization component= Q%i\n",m);
+    // }
+    
+    else if( dialog.getTextValue(answer,"domain name:","%s",domainName) )
+    {
+      printF("Setting domain name = [%s]\n",(const char*)domainName);
+    }
+    else if( dialog.getTextValue(answer,"GDM equation:","%i",gdmEquation) )
+    {
+      printF("Setting GDM equation number=%i\n",gdmEquation);
+    }
+    // else if( dialog.getTextValue(answer,"component:","%i",pvComponent) )
+    // {
+    //   pvComponent=max(0,min(numberOfDimensions,pvComponent));
+      
+    //   printF("Setting polarization vector component=%i\n",pvComponent);
+    // }
+    else if( dialog.getToggleValue(answer,"plot errors",plotErrors) )
+    {
+      printF("Setting plotErrors=%i\n",(int)plotErrors);
+    }
+
+    else if( answer=="erase" )
+    {
+      gi.erase();
+      plotObject=false;
+    }
+    
+    else if( answer=="plot" || answer=="plotObject" )
+    {
+      plotObject=true;
+    }
+    else if( answer=="contour" )
+    {
+      plotObject=true;
+    }
+    else 
+    {
+      gi.outputString( sPrintF(buff,"Unknown response=%s",(const char*)answer) );
+      gi.stopReadingCommandFile();
+    }
+
+    if( plotObject )
+    {
+      int domainStart=-1, domainEnd=-1;
+      if( domainName == "all" )
+      {
+        domainStart=0; domainEnd=cg.numberOfDomains()-1;
+      }
+      else
+      {
+        for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+        {
+          if( cg.getDomainName(domain)==domainName )
+          {
+            printF("--CgWave:PP-- will plot polarization in domain number=%i name=[%s].\n",domain,(const char*)domainName);
+            domainStart=domainEnd=domain;
+            break;
+          }
+        }
+      }
+      
+      if( domainStart<0  )
+      {
+        printF("--CgWave:PP-- WARNING: There is no domain with name =[%s].\n",(const char*)domainName);
+        printF("Valid domains are:\n");
+        for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+        {
+          DispersiveMaterialParameters & dmp = dmpVector[domain];
+          printF("  domain=%i: name=[%s] numberOfPolarizationVectors=%i.\n",domain,(const char*)cg.getDomainName(domain),dmp.numberOfPolarizationVectors);
+        }
+        continue;
+      }
+      else
+      {
+        gi.erase();
+        if( answer!="contour" )
+        {
+          pspPolarization.set(GI_PLOT_THE_OBJECT_AND_EXIT,true);
+        }
+        real pMin=REAL_MAX, pMax=-pMin; // keep track of min and max over all domains 
+        
+        for( int domain=domainStart; domain<=domainEnd; domain++ )
+        {
+
+          DispersiveMaterialParameters & dmp = dmpVector[domain];
+          if( dmp.numberOfPolarizationVectors>0 )
+          {
+            const int component = pvComponent + gdmEquation;
+            if( gdmEquation <  dmp.numberOfPolarizationVectors )
+            {
+              pspPolarization.set(GI_COMPONENT_FOR_CONTOURS,component);
+
+              realCompositeGridFunction & pv = *getDispersionModelCompositeGridFunction( domain,current );
+              if( !plotErrors )
+              {
+                real uMin,uMax;
+                PlotIt::getBounds(pv,uMin,uMax,pspPolarization,Range(component,component));
+              
+                pMin=min(pMin,uMin);
+                pMax=max(pMax,uMax);
+
+                printF("--CgWave--plot: domain=%i: (uMin,uMax=(%g,%g) (pMin,pMax=(%g,%g)\n",domain,uMin,uMax,pMin,pMax);
+              
+                pspPolarization.setMinAndMaxContourLevels( pMin,pMax,component);
+                PlotIt::contour(gi,pv,pspPolarization);
+              }
+              else
+              {
+                // --- Plot the errors in P ----
+                bool getErrorGridFunction=true;
+                realCompositeGridFunction & pvErr = 
+                  *getDispersionModelCompositeGridFunction( domain,current,getErrorGridFunction );
+
+                real uMin,uMax;
+                PlotIt::getBounds(pvErr,uMin,uMax,pspPolarization,Range(component,component));
+              
+                pMin=min(pMin,uMin);
+                pMax=max(pMax,uMax);
+
+                printF("--CgWave--plot: domain=%i: Error: (uMin,uMax=(%g,%g) (pMin,pMax=(%g,%g)\n",domain,uMin,uMax,pMin,pMax);
+              
+                pspPolarization.setMinAndMaxContourLevels( pMin,pMax,component);
+
+                PlotIt::contour(gi,pvErr,pspPolarization);
+
+                /* -- we could eval on demand 
+                   CompositeGrid & cgd = cg.domain(domain);
+                   Range Npv=dmp.numberOfPolarizationVectors;
+                   realCompositeGridFunction pvErr(cgd,all,all,all,Npv);
+              
+                   getPolarizationError( domain, current, pvErr );
+                */ 
+                // printF("plotPolarization: FINISH ME -- plot errors\n");
+
+              }
+            
+            }
+            else
+            {
+              printF("plotPolarization:INFO: Not plotting P vector in domain=%i since gdmEquation=%i but "
+                     "numberOfPolarizationVectors=%i.\n",
+                     domain,gdmEquation,dmp.numberOfPolarizationVectors);
+            }
+          
+          }
+        }
+      }
+
+      
+      pspPolarization.set(GI_PLOT_THE_OBJECT_AND_EXIT,false);
+        
+
+    } // end if plotObject 
+    
+
+  }
+
+  gi.unAppendTheDefaultPrompt();  // reset
+  gi.popGUI(); // restore the previous GUI
+
+
+  return 0;
+}
+
+
 
 
 
@@ -641,7 +949,11 @@ plot( int current, real t, real dt )
 
         }
 
-      
+        else if( answer=="plot P..." )
+        {
+          plotPolarization( current,t,dt );
+        }
+
         else if( answer=="break" )
         {
         }

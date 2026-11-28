@@ -1,0 +1,108 @@
+
+% -------------------------------------------------------------------------------------------------------------
+\section{Deflation} \label{sec:deflation} 
+
+
+% -------------------------------------------------------------------------------------------------------------
+\section{Deflation by directly removing and adding components along given eigenvectors} \label{sec:deflation} 
+
+See the overHoltz paper for a direct algorithm to deflate the solution using known eigenpairs.
+
+
+
+
+
+% -------------------------------------------------------------------------------------------------------------
+\section{Deflation for WaveHoltz using augmented GMRES (AGMRES)} \label{sec:deflation} 
+
+
+The augmented GMRES algorithm described in Section~\ref{sec:augmentedGMRES} can be used
+to perform deflation.
+This approach to deflation has several advantages.
+One advantage is that no discrete inner product is needed.
+A second advantage is that the eigenvectors used for deflation can be approximate.
+A third advantage is that the WaveHoltz algorithm will converge to the discrete solution
+of the direct Helmholtz solution (DHS).
+
+Figure~\ref{fig:deflationWithAugmentedGMRES} compares results (Matlab code waveHoltz.m) using augmented GMRES (AGMRES) to direct removal of the eigenvectors.
+Deflation with AGMRES is seen to converge in a similar manner to direct deflation with GMRES. Note that for AGMRES the first residual
+in the plot corresponds to the first real Arnoldi step (after the $4$ eigenvectors have been added to the basis).
+This explains why the first residual for AGMRES is smaller than that for GMRES.
+
+Figure~\ref{fig:compareGmresToAugmented} shows results from CgWaveHoltz.
+The AGMRES results are closely following GMRES+Deflation.
+For the disk, we see that AGMRES converges to the DHS solution:
+\begin{Verbatim}[fontsize=\scriptsize]
+solveHelmholtz: max-res=9.763e-09 (Augmented-GMRES, numIts=31, CR= 0.52 deflate=13)
+solveHelmholtz: rel-max-diff=3.43e-10, |v|_max= 7.51e-01 (between WaveHoltz and Direct Helmholtz solution, all frequencies)
+\end{Verbatim}
+
+{% -------------------
+%
+\newcommand{\figWidth}{6.5cm}% height 
+\newcommand{\trimfig}[2]{\trimw{#1}{#2}{.0}{.0}{.0}{.0}}
+\begin{figure}[htb]
+\begin{center}
+\begin{tikzpicture}[scale=1]
+  \useasboundingbox (0,0.5) rectangle (14,11.2);  % set the bounding box (so we have less surrounding white space)
+
+
+  \begin{scope}[yshift=5.75cm]
+    \draw(0.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/waveHoltzResidualsOmega10AGMRESFixPointResiduals}{\figWidth}};
+    \draw(7.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/waveHoltzImpOmega10AGMRESFixPointResiduals}{\figWidth}};
+  \end{scope}
+
+  \begin{scope}[yshift=0cm]
+    \draw(0.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/waveHoltzResidualsOmega10GMRESFixPointResiduals}{\figWidth}};
+    \draw(7.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/waveHoltzImpOmega10GMRESFixPointResiduals}{\figWidth}};
+  \end{scope}  
+
+   % grid:
+   % \draw[step=1cm,gray] (0,0) grid (14,11);
+\end{tikzpicture}
+\end{center}
+\caption{Deflation with augmented GMRES (top) compared to direct deflation (bottom).
+   Left column: explicit time-stepping. Right column implicit time-stepping.
+  }
+  \label{fig:deflationWithAugmentedGMRES}
+\end{figure}
+}
+
+
+{% -------------------
+%
+\newcommand{\figWidth}{6.5cm}% height 
+\newcommand{\trimfig}[2]{\trimw{#1}{#2}{.0}{.0}{.0}{.0}}
+\begin{figure}[htb]
+\begin{center}
+\begin{tikzpicture}[scale=1]
+  \useasboundingbox (0,0.5) rectangle (14,16);  % set the bounding box (so we have less surrounding white space)
+
+  \begin{scope}[yshift=11cm]
+   \draw(0.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/disk8O4Freq15Np2Deflate8Imp}{\figWidth}};
+   \draw(7.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/disk8O4Freq15Np2Deflate8ImpFixPointMuFunction}{\figWidth}};
+  \end{scope}
+
+  \begin{scope}[yshift=5.5cm]
+   \draw(0.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/disk8O2Freq15Np2Deflate8Imp}{\figWidth}};
+   \draw(7.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/disk8O2Freq15Np2Deflate8ImpFixPointMuFunction}{\figWidth}};
+  \end{scope}
+
+  \begin{scope}[yshift=0cm]
+    \draw(0.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/square64O4Freq15Deflate8}{\figWidth}};
+    \draw(7.0,0.0) node[anchor=south west,xshift=-15pt,yshift=-8pt] {\trimfig{fig/square64O4Freq15Deflate8FixPointMuFunction}{\figWidth}};
+  \end{scope}  
+
+   % grid:
+   % \draw[step=1cm,gray] (0,0) grid (14,10.5);
+\end{tikzpicture}
+\end{center}
+\caption{Comparing GMRES to AGMRES. 
+  Top: disk G8 order 4. 
+  Middle: disk G8 order 2. 
+  Bottom square G64 order 4.
+  }
+  \label{fig:compareGmresToAugmented}
+\end{figure}
+}
+

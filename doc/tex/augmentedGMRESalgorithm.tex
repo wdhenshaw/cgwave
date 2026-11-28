@@ -1,0 +1,35 @@
+\renewcommand{\algFontSize}{\small}
+\begin{algorithm}
+\algFontSize 
+\caption{Augmented GMRES algorithm, from  Baglama and Reichel~\cite{augmentedGMRES2007}.}
+\begin{algorithmic}[1]
+
+  \Function{$\xv_j=$augmentedGMRES}{$A$,$\bv$,$W$,$p$, $j$}  
+    \State Input $W\in\Real^{n\times p}$ : matrix of $p$ augmented vectors
+    \State Input $p$, $j$ : number of augmented vectors and number of GMRES iterations
+    \State $\vv_{p+1} = \bv$ \Comment Will hold normalized $(I-V_p V_p^T )\bv$
+    \If{$p>0$}
+      \State // $V_{1:p}$ holds columns $1:p$ of $V$.
+      \State $A W = V_{1:p} \, H_{1:p,1:p}$ \Comment Compute QR factorization of $A W$. 
+      \For{$i=1:2$} \Comment Project twice if re-orthogonalization needed
+        \State $\vv_{p+1} = \vv_{p+1} - V_p (V_p^T \vv_{p+1})$  \Comment $\vv_{p+1} = (I-V_p V_p^T )\bv$
+      \EndFor
+    \EndIf
+    \State $\vv_{p+1} = \vv_{p+1}/\| \vv_{p+1} \|$ \Comment $\vv_{p+1}$ is column $p+1$ of $V$
+    \State
+    \For{$k=p+1,p+2,\ldots,p+j$} \Comment Arnoldi iterations 
+      \State $\vv_{k+1} = A \vv_{k}$
+      \For{$i=1:k$} \Comment Make $\vv_{k+1}$ orthogonal to $\vv_i$
+         \State $h_{ik} = \vv_i^T\vv_{k+1}$; \quad $\vv_{k+1} = \vv_{k+1} - h_{ik}\vv_i$
+      \EndFor
+      \For{$i=1:k$} \Comment Re-orthogonalization (if needed)
+        \State $\alpha=\vv_i^T\vv_{k+1}$; \quad $\vv_{k+1} =\vv_{k+1} - \alpha \vv_i$; \quad  $h_{ik} = h_{ik} + \alpha$
+      \EndFor
+      \State $h_{k+1,k}= \| \vv_{k+1} \|$; \quad $\vv_{k+1}= \vv_{k+1}/\| \vv_{k+1}\|$ \Comment Column $k+1$ of $V$
+    \EndFor
+    \State $\displaystyle \yv = \argmin_{\yv \in \Real^{p+j}} \, \|  V_{p+j+1}^T \bv - H \yv \| $ \Comment Solve a least squares problem
+    \State $\xv_j = \begin{bmatrix}  W  ~\vertbar~ V_{p+1:p+j}\end{bmatrix} \yv$ \Comment Approximate solution
+ \EndFunction
+\end{algorithmic} 
+\label{alg:augmentedGMRES}
+\end{algorithm}

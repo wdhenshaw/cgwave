@@ -1,0 +1,78 @@
+# .gitignore for cgwave
+# Note: files that are already tracked are not affected by these patterns.
+
+# ---- build products ----
+*.o
+obj/*
+!obj/memo
+bin/*
+!bin/memo
+# files copied/linked from Overture/Oges by the Makefile -- do not add these
+src/PETScEquationSolver.C
+src/PETScSolver.C
+src/PETScSolver.bC
+src/buildEquationSolvers.C
+
+# ---- OS / editor files ----
+.DS_Store
+*~
+
+# ---- LaTeX build files (doc) ----
+doc/*.aux
+doc/*.bbl
+doc/*.blg
+doc/*.log
+doc/*.out
+doc/*.toc
+doc/*.spl
+doc/*.fls
+doc/*.fdb_latexmk
+doc/*.synctex.gz
+
+# ---- run-time output ----
+cgWave.check
+cgWave.cmd
+cgWave.out
+cgwh.check
+cgwh.cmd
+cgwh.out
+*.fdebug
+*.debug
+*.results
+# time-stamp files written by "make buildGrids" and compiled helper executables
+check*/buildGrids
+check*/checkCheckFiles
+check*/results/*.out
+conv/results/*
+!conv/results/memo
+# Dropbox conflict copies
+*conflicted copy*
+
+# ---- scratch / old copies ----
+junk
+junk/
+junk.f
+src/junk*
+# output in the old regression-test directory (the check files there are tracked)
+checkOld/*.out
+checkOld/*.hdf
+checkOld/*.log
+src/maxwellSave/
+# dated backup copies, e.g. advWave.bf90_2022Feb04, tz.comd_2023March21, makeGetDerivativesMacros.maple_20220204
+*_20[0-9][0-9]*
+# dated copies with the date before the suffix, e.g. advance2026Nov1.bC, interfaceWave2026Oct31.bf90
+src/*20[0-9][0-9][A-Z]*.bC
+src/*20[0-9][0-9][A-Z]*.bf90
+src/*20[0-9][0-9][A-Z]*.C
+src/*20[0-9][0-9][A-Z]*.h
+# dated copies with the date after the suffix, e.g. applyBoundaryConditions.bC2025April2025, updateTimeIntegral.C2025Sept24
+src/*.bC20[0-9][0-9]*
+src/*.C20[0-9][0-9]*
+*_old
+*_save
+*_temp
+*_new
+*_fixed
+src/advance.bC_July262021
+*.TEMP.pl
+maple/myFileName

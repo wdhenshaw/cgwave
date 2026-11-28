@@ -25,6 +25,8 @@ $fx=2.; $fy=-1; $fz=-1; $ft=-1; # -1 : set equal to fx
 $tz="poly"; $degreeInSpace=2; $degreeInTime=2; $implicitUpwind=0;
 $nTheta=1; $mr=1; $mz=1; $rad=1.; $mPhi=1; $mr=1; $mTheta=1;
 $ts="explicit"; $dtMax=1e10; $takeImplicitFirstStep=0; 
+$setKnownOnBoundaries=-1; #-1 : use default
+$useKnownFirstStep=0; 
 $orderInTime=-1;  # -1 = use default
 $upwind=0; $nuc=1; 
 $errorNorm=0; $method=""; 
@@ -32,19 +34,28 @@ $alwaysCompute=1; $saveVectorErrors=0;
 $numberOfDimensions=2; 
 $meApproach="std";   # or "ha"
 $solveri="yale"; $maxiti=2000; $rtoli=1.0e-10; $atoli=1.0e-10; # parameters for implicit time-stepping solver
+#
+$dm="none"; # dispersion model 
+$numDomains=1;
+@rho = ();  @kappa = ();
+# GDM parameters
+$npv=1; $alphaP=1.; $modeGDM=-1; 
+@a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
 # printf("here 3\n");
 #
 GetOptions( "name=s"=>\$name,"order=s"=>\$order,"ng=i"=>\$ng,"tf=f"=>\$tf,"interp=s"=>\$interp,\
             "fixed=s"=>\$fixed,"cfl=f"=>\$cfl,"alwaysCompute=i"=>\$alwaysCompute,"tp=f"=>\$tp,\
             "errorNorm=i"=>\$errorNorm,"cg=s"=>\$cg,"option=s"=>\$option,"upwind=i"=>\$upwind,\
             "kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"ts=s"=>\$ts,"dtMax=f"=>\$dtMax,"rad=f"=>\$rad,"nuc=i"=>\$nuc,"bcScat=i"=>\$bcScat,\
-            "beta2=f"=>\$beta2,"beta4=f"=>\$beta4,"beta6=f"=>\$beta6,\
+            "beta2=f"=>\$beta2,"beta4=f"=>\$beta4,"beta6=f"=>\$beta6,"useKnownFirstStep=i"=>\$useKnownFirstStep,\
             "orderInTime=i"=>\$orderInTime,"nTheta=i"=>\$nTheta,"mr=i"=>\$mr,"mz=i"=>\$mz,"mPhi=i"=>\$mPhi,"mTheta=i"=>\$mTheta,\
             "implicitUpwind=i"=>\$implicitUpwind,"takeImplicitFirstStep=i"=>\$takeImplicitFirstStep,\
             "bcApproach=s"=>\$bcApproach,"bc=s"=>\$bc,"meApproach=s"=>\$meApproach,"rectangular=s"=>\$rectangular,\
             "tz=s"=>\$tz,"degreeInSpace=i"=>\$degreeInSpace, "degreeInTime=i"=>\$degreeInTime,\
             "solveri=s"=>\$solveri,"rtoli=f"=>\$rtoli,"atoli=f"=>\$atoli,"maxiti=i"=>\$maxiti,\
-            "fx=f"=>\$fx,"fy=f"=>\$fy,"fz=f"=>\$fz,"ft=f"=>\$ft,"resStart=i"=>\$resStart );
+            "fx=f"=>\$fx,"fy=f"=>\$fy,"fz=f"=>\$fz,"ft=f"=>\$ft,"resStart=i"=>\$resStart,"setKnownOnBoundaries=s"=>\$setKnownOnBoundaries,\
+            "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
+            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa );
 # --------------------------------------------------------------------------
 $name=$option; 
 if( $option eq "tz" ){ $cmdFile="runs/tz/tz.cmd";  $known="-known=unknown"; }
@@ -58,6 +69,18 @@ if( $option eq "helmholtz" ){ $cmdFile="cmd/helmholtz.cmd";  }
 if( $fy eq -1 ){ $fy=$fx; }
 if( $fz eq -1 ){ $fz=$fx; }
 if( $ft eq -1 ){ $ft=$fx; }
+#
+# if( $dm eq "none" ){ $dm="no dispersion"; }
+# if( $dm eq "gdm"  ){ $dm="GDM"; }
+#
+# Give defaults here for array arguments: 
+if( $rho[0] eq "" ){ @rho=(1,1,1,1,1); }
+if( $kappa[0] eq "" ){ @kappa=(1,1,1,1,1); }
+#
+if( $a0[0] eq "" ){ @a0=(1,0,0,0); }
+if( $a1[0] eq "" ){ @a1=(0,0,0,0); }
+if( $b0[0] eq "" ){ @b0=(0,0,0,0); }
+if( $b1[0] eq "" ){ @b1=(0,0,0,0); }
 # 
 if( $cg =~ /nonSquarenp/ ){ $bg="square"; }
 if( $cg =~ /nonSquare/ ){ $bg="square"; }
@@ -67,35 +90,48 @@ if( $cg =~ /box*/ || $cg =~ /nonBox*/ || $cg =~ /unitBox*/ || $cg =~ /unitNonBox
 $extraLabel ="";
 if( $ts eq "implicit" && $rectangular eq "implicit" ){ $extraLabel="Implicit"; }
 if( $ts eq "implicit" && $rectangular eq "explicit" ){ $extraLabel="SPIE"; }
-if( $implicitUpwind eq "0" ){ $extraLabel .= "UWC"; }
+if( $upwind eq 1 && $implicitUpwind eq "0" ){ $extraLabel .= "UWC"; }
 if( $bcApproach eq "cbc" ){ $extraLabel .=$bcApproach; }
 if( $bc eq "n" ){ $extraLabel .= "Neumann"; }
 #
 if( $errorNorm eq 0 ){ $normName = "max"; }elsif( $errorNorm eq 1 ){ $normName = "L1";}\
    elsif( $errorNorm eq 2 ){ $normName = "L2"; }else{ $normName="UnknownNorm"; }
 # 
-$outputFile="$name$method$cg$extraLabel" . "Order$order" . $meApproach. $bcApproach . $normName . "NormConvTable.tex"; 
+# ---- NAME for OUTPUT FILES ---
+if( $dm ne "none" ){ $dmName = "_GDM$npv"; }else{ $dmName = ""; }
+$outputFile="$name$method" . "_" . $cg .  $extraLabel . "_Order$order" . "_" . $meApproach. "_" . $bcApproach . $dmName . $normName . "NormConvTable.tex"; 
 #
-$caseName="$name$method$meApproach$bcApproach$cg$extraLabel\Order$order";
+$caseName="$name$method" . "_" . $meApproach . "_" . "$bcApproach$cg$extraLabel\Order$order$dmName";
 $caseName .= $normName . "Norm";
 #
 #
-#
 $numberOfComponents=1;
-# 
 $title= "grid  \& N \&  \$ u \$ ";
+if( $dm ne "none" ){ $numberOfComponents=2; $title="grid  \& N \&  \$ u \$  \& \$ P \$";}
 #
-$labelMethod=$method;
-if( $ts eq "implicit" ){ $extraCaptions = ", beta2=$beta2, beta4=$beta4,rectangular=$rectangular, implicitUpwind=$implicitUpwind, takeImplicitFirstStep=$takeImplicitFirstStep"; }
-if( $option eq "tz" ){ $extraCaptions .= "degreeInSpace=$degreeInSpace, -degreeInTime=$degreeInTime, -fx=$fx -fy=$fy -fz=$fz -ft=$ft"; }
-$extraCaptions .=  ", mTheta=$mTheta, mPhi=$mPhi, mr=$mr";
-$caption= "\\caption\{CgWave, $name, $normName norm, order=\$$order\$, ts=$ts, orderInTime=$orderInTime, dtMax0=\$$dtMax\$, \$t=$tf\$, cfl=\$$cfl\$, upwind=$upwind, nuc=$nuc, bcScat=$bcScat, bc=$bc, bcApproach=$bcApproach, meApproach=$meApproach, $known, kx=$kx, ky=$ky, kz=$kz, nTheta=$nTheta, mr=$mr, mz=$mz, rad=$rad, tz=$tz, solveri=$solveri, rtoli=$rtoli, atoli=$atoli, maxiti=$maxiti, $extraCaptions, $date}\\label\{table:$name" . $method . "Order$order$normName}"; 
-# 
 $options = "-cfl=$cfl -tf=$tf -tp=$tp -kx=$kx -ky=$ky -kz=$kz -fx=$fx -fy=$fy -fz=$fz -ft=$ft -nTheta=$nTheta -mTheta=$mTheta -mz=$mz -mPhi=$mPhi -mr=$mr -rad=$rad -bcScat=$bcScat -ts=$ts -orderInTime=$orderInTime -upwind=$upwind -nuc=$nuc -implicitUpwind=$implicitUpwind -rectangular=$rectangular -bc=$bc -bcApproach=$bcApproach -meApproach=$meApproach $known -go=go";
 if( $option eq "tz" ){ $options .= " -tz=$tz -degreeInSpace=$degreeInSpace -degreeInTime=$degreeInTime -fx=$fx -fy=$fy -fz=$fz -ft=$ft -beta2=$beta2 -beta4=$beta4"; }
 $options .= " -solveri=$solveri -rtoli=$rtoli -atoli=$atoli -maxiti=$maxiti  -takeImplicitFirstStep=$takeImplicitFirstStep";
 if( $ts eq "implicit" ){ $options .= " -beta2=$beta2 -beta4=$beta4"; }
 #
+if( $dm ne "none" ){ $options .= " -dm=$dm -alphaP=$alphaP -npv=$npv -a0=$a0[0] $a0[1] $a0[2] -a1=$a1[0] $a1[1] $a1[2] -b0=$b0[0] $b0[1] $b0[2] -b1=$b1[0] $b1[1] $b1[2]"; }
+$options .= " -numDomains=$numDomains -rho=$rho[0] $rho[1] -kappa=$kappa[0] $kappa[1]"; 
+$options .= " -useKnownFirstStep=$useKnownFirstStep -setKnownOnBoundaries=$setKnownOnBoundaries";
+#
+# ------- Set the table caption with relevant parameters --------
+#
+$labelMethod=$method;
+if( $ts eq "implicit" ){ $extraCaptions = ", solveri=$solveri, rtoli=$rtoli, atoli=$atoli, maxiti=$maxiti, beta2=$beta2, beta4=$beta4,rectangular=$rectangular, implicitUpwind=$implicitUpwind, takeImplicitFirstStep=$takeImplicitFirstStep"; }
+if( $option eq "tz" ){ $extraCaptions .= "degreeInSpace=$degreeInSpace, -degreeInTime=$degreeInTime, -fx=$fx -fy=$fy -fz=$fz -ft=$ft"; }
+if(  $option eq "diskEig" ){ $extraCaptions .=  ", mTheta=$mTheta, mPhi=$mPhi, mr=$mr"; }
+if(  $option eq "sphereEig" ){ $extraCaptions .= ", nTheta=$nTheta, mr=$mr, mz=$mz, rad=$rad "; }
+if( $dtMax< 1 ){ $extraCaptions .= ", dtMax0=\$$dtMax\$,"; }
+if( $option eq "tz" ){ $extraCaptions .= "tz=$tz, kx=$kx, ky=$ky, kz=$kz "; }
+if( $rho[0] ne 1 || $kappa[0] ne 1 ){ $extraCaptions .= "rho=$rho[0], kappa=$kappa[0] "; }
+if( $dm ne "none" && $npv == 1 ){ $extraCaptions .= ", dm=$dm, alphaP=$alphaP, npv=$npv, a0=$a0[0], a1=$a1[0], b0=$b0[0], b1=$b1[0]"; }
+#
+$caption= "\\caption\{CgWave, $name, $normName norm, order=\$$order\$, ts=$ts, orderInTime=$orderInTime, \$t=$tf\$, cfl=\$$cfl\$, upwind=$upwind, nuc=$nuc, bcScat=$bcScat, bc=$bc, bcApproach=$bcApproach, meApproach=$meApproach, $known,   $extraCaptions, $date}\\label\{table:$name" . $method . "Order$order$normName}"; 
+# 
 $suffix="";
 if( ($upwind == 1 ) && ($order eq 4) ){ $suffix=".ng3"; }
 if( ($upwind == 1 ) && ($order eq 6) ){ $suffix=".ng4"; }

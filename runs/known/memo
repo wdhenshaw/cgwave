@@ -1,3 +1,321 @@
+
+
+***************************************************
+****** Fri Nov 27, 2026
+
+revisit dispersive plane wave after changes to interfaceWave (fixed Jacobi update) and bcOptWave.bf90
+
+NON-SQUARES:
+cgWave -noplot known.cmd -g=twoNonSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=go
+
+G4:
+cgWave:FD44 t=2.000e-01 (18 steps) dt=1.111e-02 maxErr= 7.93e-06, ||u||= 1.32e+00, cpu= 3.38e-01(s) np=1
+
+G8:
+cgWave:FD44 t=2.000e-01 (36 steps) dt=5.556e-03 maxErr= 5.00e-07, ||u||= 1.32e+00, cpu= 1.32e+00(s) np=1
+
+
+SQUARES:
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=go
+
+G4:
+cgWave:FD44 t=2.000e-01 (18 steps) dt=1.111e-02 maxErr= 6.55e-05, ||u||= 1.32e+00, cpu= 3.22e-01(s) np=1
+G8:
+cgWave:FD44 t=2.000e-01 (36 steps) dt=5.556e-03 maxErr= 4.01e-06, ||u||= 1.32e+00, cpu= 1.21e+00(s) np=1
+
+
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.01 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=go
+
+
+cgWave known.cmd -g=twoSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.05 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=halt
+
+***************************************************
+****** Tues Nov 24, 2026
+
+**BUG FIXED**
+   (1) Use Jacobi update -- is this really needed? Maybe not ..
+   (2) Eval derivs to order 4, even for 2nd-order predictor *** this is needed ***
+
+Question; why is the curvilinear case better than rectangular?
+
+
+twoBoxesInterface
+
+
+
+NON-SQUARES:
+cgWave -noplot known.cmd -g=twoNonSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=go
+
+
+
+--- JACOBI UPDATE: same 
+
+G4
+cgWave:FD44 t=2.000e-01 (18 steps) dt=1.111e-02 maxErr= 1.52e-05, ||u||= 1.32e+00, cpu= 3.27e-01(s) np=1
+G8
+cgWave:FD44 t=2.000e-01 (36 steps) dt=5.556e-03 maxErr= 8.81e-07, ||u||= 1.32e+00, cpu= 1.22e+00(s) np=1
+
+--- NO JACOBI
+G4
+cgWave:FD44 t=2.000e-01 (18 steps) dt=1.111e-02 maxErr= 1.52e-05, ||u||= 1.32e+00, cpu= 3.23e-01(s) np=1
+G8
+cgWave:FD44 t=2.000e-01 (36 steps) dt=5.556e-03 maxErr= 8.81e-07, ||u||= 1.32e+00, cpu= 1.21e+00(s) np=1
+G16
+cgWave:FD44 t=2.000e-01 (72 steps) dt=2.778e-03 maxErr= 5.59e-08, ||u||= 1.32e+00, cpu= 4.67e+00(s) np=1
+
+JUMP in rho and kappa: looks order 4
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=go
+
+G4
+cgWave:FD44 t=2.000e-01 (18 steps) dt=1.111e-02 maxErr= 2.82e-05, ||u||= 1.32e+00, cpu= 3.14e-01(s) np=1
+G8
+cgWave:FD44 t=2.000e-01 (36 steps) dt=5.556e-03 maxErr= 1.70e-06, ||u||= 1.32e+00, cpu= 1.18e+00(s) np=1
+G16
+cgWave:FD44 t=2.000e-01 (72 steps) dt=2.778e-03 maxErr= 1.05e-07, ||u||= 1.32e+00, cpu= 4.66e+00(s) np=1
+
+JUMP in rho (changes c): 
+cgWave -noplot known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=1 1 -go=go
+
+G8
+cgWave:FD44 t=2.000e-01 (26 steps) dt=7.692e-03 maxErr= 7.28e-06, ||u||= 1.27e+00, cpu= 9.60e-01(s) np=1
+G16
+cgWave:FD44 t=2.000e-01 (52 steps) dt=3.846e-03 maxErr= 4.55e-07, ||u||= 1.27e+00, cpu= 3.71e+00(s) np=1
+
+***************************************************
+****** Mon Nov 23, 2026
+
+START TEST scattering from a interface
+
+
+NOTE: USE -bc=e to set exact on boundaries
+
+
+cgWave -known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=1 1 -go=halt
+
+JUMP in rho (changes c): SECOND ORDER
+cgWave -noplot known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=1 1 -go=go
+
+cgWave:FD44 t=2.000e-01 (26 steps) dt=7.692e-03 maxErr= 1.16e-04, ||u||= 1.27e+00, cpu= 9.68e-01(s) np=1
+cgWave:FD44 t=2.000e-01 (52 steps) dt=3.846e-03 maxErr= 2.95e-05, ||u||= 1.27e+00, cpu= 3.74e+00(s) np=1
+
+
+NO JUMP in rho and kappa: looks ORDER 4:
+cgWave -noplot known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1 -go=go
+
+cgWave:FD44 t=2.000e-01 (26 steps) dt=7.692e-03 maxErr= 1.82e-07, ||u||= 1.00e+00, cpu= 9.64e-01(s) np=1
+cgWave:FD44 t=2.000e-01 (52 steps) dt=3.846e-03 maxErr= 1.14e-08, ||u||= 1.00e+00, cpu= 3.73e+00(s) np=1
+
+
+
+cgWave known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=1 -tp=0.05 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1.5 -go=halt
+
+
+FD44 -- longer:  JUMP in KAPPA ONLY SECOND ORDER
+cgWave -noplot known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=1 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1.5 -go=go
+
+G8: 
+cgWave:FD44 t=1.000e+00 (160 steps) dt=6.250e-03 maxErr= 7.41e-05, ||u||= 1.07e+00, cpu= 5.55e+00(s) np=1
+
+G16:
+cgWave:FD44 t=1.000e+00 (310 steps) dt=3.226e-03 maxErr= 1.95e-05, ||u||= 1.07e+00, cpu= 2.08e+01(s) np=1
+
+FD22 -- longer:
+cgWave -noplot known.cmd -g=twoSquaresInterfacee8.order2 -kx=1 -ky=1 -tf=1 -tp=0.1 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1.5 -go=go
+
+cgWave:FD22 t=1.000e+00 (160 steps) dt=6.250e-03 maxErr= 1.78e-03, ||u||= 1.07e+00, cpu= 4.36e+00(s) np=1
+
+
+
+FD44
+cgWave known.cmd -g=twoSquaresInterfacee8.order4 -kx=1 -ky=1 -tf=.5 -tp=.05 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1.5 -go=halt
+
+cgWave known.cmd -g=twoSquaresInterfacee16.order4 -kx=1 -ky=1 -tf=.5 -tp=.05 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1.5 -go=halt
+
+G8
+cgWave:FD44 t=2.000e-01 (32 steps) dt=6.250e-03 maxErr= 3.32e-05, ||u||= 1.07e+00, cpu= 5.38e+00(s) np=1
+cgWave:FD44 t=2.000e-01 (32 steps) dt=6.250e-03 maxErr= 3.27e-05, ||u||= 1.07e+00, cpu= 6.52e+00(s) np=1  *known first step
+
+G16
+cgWave:FD44 t=2.000e-01 ( 64 steps) dt=3.125e-03 maxErr= 8.35e-06, ||u||= 1.07e+00, cpu= 8.13e+00(s) np=1   
+cgWave:FD44 t=2.000e-01 ( 64 steps) dt=3.125e-03 maxErr= 8.29e-06, ||u||= 1.07e+00, cpu= 9.08e+00(s) np=1   *known first step
+
+
+FD22
+cgWave known.cmd -g=twoSquaresInterfacee16.order2 -kx=1 -ky=1 -tf=.5 -tp=.05 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=1 -dm=none -numDomains=2 -rho=1 1 -kappa=1 1.5 -go=halt
+
+cgWave:FD22 t=2.000e-01 ( 64 steps) dt=3.125e-03 maxErr= 2.79e-02, ||u||= 1.09e+00, cpu= 1.49e+01(s) np=1
+
+
+
+
+***************************************************
+****** Sat Nov 21, 2026
+
+Start on grid convergence: 
+
+cgWave -noplot known.cmd -g=square16.order4 -kx=1 -ky=0 -tf=.5 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -go=go 
+
+# Check file for CgWave
+ 0.00e+00 2  0  0.00e+00  1.000e+00  1  0.00e+00  6.412e-04  
+ 5.00e-02 2  0  5.65e-03  1.000e+00  1  1.27e-06  6.411e-04  
+ 1.00e-01 2  0  6.38e-03  1.002e+00  1  9.74e-06  6.440e-04  
+ 1.50e-01 2  0  5.26e-03  1.005e+00  1  1.13e-05  6.519e-04  
+ 2.00e-01 2  0  8.72e-03  1.001e+00  1  1.43e-05  6.422e-04  
+ 2.50e-01 2  0  1.07e-02  1.002e+00  1  1.73e-05  6.484e-04  
+ 3.00e-01 2  0  7.09e-03  1.002e+00  1  2.10e-05  6.487e-04  
+ 3.50e-01 2  0  1.33e-02  1.003e+00  1  2.80e-05  6.410e-04  
+ 4.00e-01 2  0  1.46e-02  1.005e+00  1  2.47e-05  6.517e-04  
+ 4.50e-01 2  0  1.23e-02  1.005e+00  1  3.25e-05  6.679e-04  
+ 5.00e-01 2  0  1.85e-02  1.005e+00  1  4.33e-05  6.537e-04  
+
+***************************************************
+****** Fri Nov 20 Nov 19, 2026
+
+CONTINUE on disperive plane wave 
+
+Check that we can take alphaP different from 1
+
+**BUG FIXED** in bcOptWave.bf90 line 568 : scale by alphaP
+
+cgWave -noplot known.cmd -g=square64.order4 -kx=1 -ky=0 -tf=.5 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -alphaP=0.1 -go=go 
+
+>>>> alphaP=1/10
+CgWave::getErrors: t=0.000e+00, freq=  0, omega=   3.000, maxRelErr=0.000e+00, l2RelErr=0.000e+00
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.111e-02 max-err = 1.900e-02
+cgWave:FD44 t=0.000e+00 ( 0 steps) dt=7.143e-03 maxErr= 0.00e+00, ||u||= 1.00e+00, cpu= 1.00e-06(s) np=1
+
+>>>> alphaP=2: *BAD*
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=0.000e+00, freq=  0, omega=   3.000, maxRelErr=0.000e+00, l2RelErr=0.000e+00
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.111e-03 max-err = 1.056e-03   ************** P norm should have changed ?
+cgWave:FD44 t=0.000e+00 ( 0 steps) dt=7.143e-03 maxErr= 0.00e+00, ||u||= 1.00e+00, cpu= 0.00e+00(s) np=1
+
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=1.064e-02, l2RelErr=3.855e-03
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.059e-03 max-err = 1.030e-03 *******
+cgWave:FD44 t=5.000e-01 (70 steps) dt=7.143e-03 maxErr= 1.06e-02, ||u||= 9.82e-01, cpu= 4.81e-02(s) np=1
+
+
+>>>>> alphaP=1
+
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=0.000e+00, freq=  0, omega=   3.000, maxRelErr=0.000e+00, l2RelErr=0.000e+00
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.111e-03 max-err = 0.000e+00
+cgWave:FD44 t=0.000e+00 ( 0 steps) dt=7.143e-03 maxErr= 0.00e+00, ||u||= 1.00e+00, cpu= 0.00e+00(s) np=1
+
+
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=1.064e-02, l2RelErr=3.855e-03
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.069e-03 max-err = 7.269e-05
+cgWave:FD44 t=5.000e-01 (70 steps) dt=7.143e-03 maxErr= 1.06e-02, ||u||= 9.82e-01, cpu= 4.88e-02(s) np=1
+
+***************************************************
+****** Thurs Nov 19, 2026
+
+CONTINUE on disperive plane wave 
+
+CHANGE rho and kappa
+
+** FIXED alphaP 
+
+FD44
+cgWave -noplot known.cmd -g=square64.order4 -kx=1 -ky=0 -tf=.5 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -go=go 
+
+>>> rho=2 kappa=3
+
+G128
++++++++++++ getErrors t=5.000e-01 cur=1 +++++++++++
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=8.027e-04, l2RelErr=2.778e-04
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.060e-03 max-err = 4.969e-06
+cgWave:FD44 t=5.000e-01 (130 steps) dt=3.846e-03 maxErr= 8.03e-04, ||u||= 9.76e-01, cpu= 2.18e-01(s) np=1
+
+G64
++++++++++++ getErrors t=5.000e-01 cur=1 +++++++++++
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=1.064e-02, l2RelErr=3.855e-03
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.069e-03 max-err = 7.269e-05
+cgWave:FD44 t=5.000e-01 (70 steps) dt=7.143e-03 maxErr= 1.06e-02, ||u||= 9.82e-01, cpu= 4.46e-02(s) np=1
+
+
+SQ128 **trouble with P-err
+
+**TROUBLE HERE: alphaP
+ dispersive plane wave: (sr,si)=( -5.01E-02, -3.95E+01) alphaP=  3.33E-01 numberOfPolarizationVectors=     1
+
+
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=8.027e-04, l2RelErr=2.778e-04
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=4.119e-03 max-err = 2.060e-03
+cgWave:FD44 t=5.000e-01 (130 steps) dt=3.846e-03 maxErr= 8.03e-04, ||u||= 9.76e-01, cpu= 2.32e-01(s) np=1
+
+SQ64
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0043e-02, -4.8361e+01)
+CgWave::getErrors: t=5.000e-01, freq=  0, omega=   3.000, maxRelErr=1.064e-02, l2RelErr=3.855e-03
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=4.138e-03 max-err = 2.059e-03
+cgWave:FD44 t=5.000e-01 (70 steps) dt=7.143e-03 maxErr= 1.06e-02, ||u||= 9.82e-01, cpu= 4.92e-02(s) np=1
+
+
+
+>>>> rho=1 kappa=1
+
+Sq64
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.968e-03 max-err = 8.054e-04
+cgWave:FD22 t=5.000e-01 (60 steps) dt=8.333e-03 maxErr= 3.74e-01, ||u||= 1.04e+00, cpu= 2.46e-02(s) np=1
+
+SQ128:
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.674e-03 max-err = 2.079e-04 
+cgWave:FD22 t=5.000e-01 (110 steps) dt=4.545e-03 maxErr= 8.43e-02, ||u||= 9.92e-01, cpu= 7.53e-02(s) np=1
+
+
+***************************************************
+****** Tues Nov 17, 2026
+
+START ON DISPERSIVE plane wave
+
+FIX getErrors 
+
+dispersion:
+
+FD44: 
+cgWave known.cmd -g=square128.order4 -kx=1 -ky=0 -tf=10 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -go=halt
+
+CgWave::getErrors: t=1.000e-01, freq=  0, omega=   3.000, maxRelErr=2.425e-04, l2RelErr=8.292e-05
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.600e-03 max-err = 1.905e-06
+cgWave:FD44 t=1.000e-01 (  22 steps) dt=4.545e-03 maxErr= 2.43e-04, ||u||= 9.95e-01, cpu= 2.27e+00(s) np=1
+
+FD44
+cgWave known.cmd -g=square64.order4 -kx=1 -ky=0 -tf=10 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -go=halt
+
+
++++++++++++ getErrors t=1.000e-01 cur=0 +++++++++++
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0064e-02, -3.9491e+01)
+CgWave::getErrors: t=1.000e-01, freq=  0, omega=   3.000, maxRelErr=6.346e-03, l2RelErr=1.924e-03
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.628e-03 max-err = 3.224e-05
+cgWave:FD44 t=1.000e-01 (  12 steps) dt=8.333e-03 maxErr= 6.35e-03, ||u||= 9.97e-01, cpu= 2.42e+01(s) np=1
+
+
+
+
+
+FD22: 
+cgWave known.cmd -g=square64.order2 -kx=1 -ky=0 -tf=10 -tp=.05 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -useKnownFirstStep=1 -dm=gdm -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -go=halt
+
+
++++++++++++ getErrors t=1.000e-01 cur=0 +++++++++++
+--CgWave--userDefinedKnownSolution: GDM: dispersion: s=( -5.0064e-02, -3.9491e+01)
+CgWave::getErrors: t=1.000e-01, freq=  0, omega=   3.000, maxRelErr=5.381e-02, l2RelErr=2.547e-02
+                 : domain=0 (domain0) numPolarizationVectors=1 P-norm=2.796e-03 max-err = 3.198e-04
+cgWave:FD22 t=1.000e-01 (  12 steps) dt=8.333e-03 maxErr= 5.38e-02, ||u||= 1.01e+00, cpu= 2.84e+00(s) np=1
+
+
+
+
+no dispersion:
+cgWave known.cmd -g=square16.order2 -kx=1 -ky=0 -tf=10 -tp=.1 -known=planeWave -bc=d -debug=1 -setKnownOnBoundaries=1 -go=halt
+
+
+***********
 mpiexec -n 2 xterm -e gdb --args $cgWave -noplot known.cmd -g=sice4.order2 -amp=4 -nTheta=1 -mr=1 -tp=0.1 -tf=1 -known=diskEig -ts=implicit -solveri=best -upwind=0 -nuc=1 -bcApproach=cbc -debug=1 -go=go
 
 

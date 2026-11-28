@@ -20,6 +20,7 @@ void bcOptWave( const int&nd,
                                 const int&nd1a,const int&nd1b,const int&nd2a,const int&nd2b,const int&nd3a,const int&nd3b,
                                 const int&gridIndexRange, const int& dimRange, const int &isPeriodic, real&u, const real&un, const int&mask,
                                 const real&rsxy, const real&xy, real &uTemp1, real & uTemp2, 
+                                real&p, const real&pn, 
                                 const int&boundaryCondition, const real & frequencyArray,
                                 const DataBase *pdb, const int&ipar, const real&rpar, int&ierr );
 
@@ -55,7 +56,9 @@ int CgWave::takeImplicitStep( Real t )
     FILE *& debugFile                    = dbase.get<FILE*>("debugFile");
     FILE *& pDebugFile                   = dbase.get<FILE*>("pDebugFile");
 
-    const Real & c                       = dbase.get<real>("c");
+  // const Real & c                       = dbase.get<real>("c");
+    const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
     const real & dt                      = dbase.get<real>("dt");
     const int & orderOfAccuracy          = dbase.get<int>("orderOfAccuracy");
 
@@ -192,7 +195,7 @@ int CgWave::takeImplicitStep( Real t )
         bool applyExplicitBoundaryConditions = false; // what should this be ? 
         bool fillImplicitBoundaryConditions  = true;
     // *fixed* Oct 1, 2024: need to pass uc for EM radiation BC
-        applyBoundaryConditions( rhs, uc, t, applyExplicitBoundaryConditions, fillImplicitBoundaryConditions ); 
+        applyBoundaryConditions( next,t, rhs, uc, applyExplicitBoundaryConditions, fillImplicitBoundaryConditions ); 
 
     // applyBoundaryConditions( rhs, rhs, t, applyExplicitBoundaryConditions, fillImplicitBoundaryConditions );
     }
@@ -272,6 +275,9 @@ int CgWave::takeImplicitStep( Real t )
         for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cg[grid];
+            const int domain = cg.domainNumber(grid);
+            const Real & c = cd(domain);  
+
             const bool isRectangular = mg.isRectangular();
 
             OV_GET_SERIAL_ARRAY(Real,uc[grid],ucLocal);
@@ -579,7 +585,11 @@ int CgWave::formImplicitTimeSteppingMatrix()
     real cpu0=getCPU();
 
     int & debug                          = dbase.get<int>("debug");
-    const Real & c                       = dbase.get<real>("c");
+  // const Real & c                       = dbase.get<real>("c");
+    const RealArray & rho             = dbase.get<RealArray>("rho");   // density
+    const RealArray & kappa           = dbase.get<RealArray>("kappa"); // bulk modulus
+    const RealArray & cd              = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
     const real & dt                      = dbase.get<real>("dt");
     const Real & damp                    = dbase.get<Real>("damp");
     const Real & dampSave                = dbase.get<Real>("dampSave");
@@ -648,6 +658,10 @@ int CgWave::formImplicitTimeSteppingMatrix()
         }
     }
 
+    int domain=0;
+    const Real & c = cd(domain);
+    assert( cg.numberOfDomains()==1 );
+    
     printF("\n ==================== FORM MATRIX FOR IMPLICIT TIME-STEPPING ===================\n");
     printF("   c=%.4g, dt=%9.3e, orderOfAccuracy=%d, orderOfAccuracyInTime=%d  bcApproach=%d\n",
               c,dt,orderOfAccuracy,orderOfAccuracyInTime,(int)bcApproach);
@@ -1007,6 +1021,8 @@ int CgWave::formImplicitTimeSteppingMatrix()
         {
             MappedGrid &mg = cg[grid];
             const bool isRectangular = mg.isRectangular();
+            const int domain = cg.domainNumber(grid);
+            const Real & c = cd(domain);      
 
             OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
 

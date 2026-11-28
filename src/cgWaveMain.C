@@ -209,6 +209,11 @@ main(int argc, char *argv[])
   const int numberOfDimensions = cg.numberOfDimensions();
 
 
+  // check for multiple domains
+  cg.update(GridCollection::THEdomain);
+  const int numberOfDomains=cg.numberOfDomains();
+  printF(" >>> numberOfDomains=%i\n",numberOfDomains);
+
   // ** TEST ***
   // cg.update( MappedGrid::THEmask | MappedGrid::THEvertex | MappedGrid::THEcenter | MappedGrid::THEinverseVertexDerivative ); // May 2, 2023
 
@@ -353,7 +358,10 @@ main(int argc, char *argv[])
         OV_GET_SERIAL_ARRAY(real,res[grid],resLocal);
 
         int numberOfTimeDerivatives=0;
-        cgWave.getUserDefinedKnownSolution(t, grid, u[grid],I1,I2,I3,numberOfTimeDerivatives);
+        int cur=0;
+        realMappedGridFunction & p = cgWave.isDispersive(grid)  ? cgWave.getDispersionModelMappedGridFunction( grid,cur ) : u[grid];
+
+        cgWave.getUserDefinedKnownSolution( t, grid, u[grid],p, I1,I2,I3,numberOfTimeDerivatives);
 
         int extra=-1; // skip boundaries -- *fix* me for Neumann BCs
         getIndex( mg.gridIndexRange(),I1,I2,I3,extra ); 

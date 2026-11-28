@@ -148,7 +148,8 @@ static PetscErrorCode MonitorError(KSP ksp, PetscInt it, PetscReal rnorm, void *
             const bool applyExplicitBoundaryConditions=true;
             const bool fillImplicitBoundaryConditions=false;
             Real t = 0.;
-            cgWave.applyBoundaryConditions( vh,vh, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
+            const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
+            cgWave.applyBoundaryConditions( current,t,vh,vh, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
         } 
     }
 
@@ -288,7 +289,8 @@ extern PetscErrorCode waveHoltzMatrixVectorMultiply(Mat m ,Vec x, Vec y)
             const bool applyExplicitBoundaryConditions=true;
             const bool fillImplicitBoundaryConditions=false;
             Real t = 0.;
-            cgWave.applyBoundaryConditions( v,v, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions ); 
+            const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
+            cgWave.applyBoundaryConditions( current,t, v,v, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions ); 
 
             const int & numberOfFrequencies = cgWave.dbase.get<int>("numberOfFrequencies");
             if( numberOfFrequencies>1 ) 
@@ -313,8 +315,8 @@ extern PetscErrorCode waveHoltzMatrixVectorMultiply(Mat m ,Vec x, Vec y)
 
           // --- apply BC's to component freq ---
           // printF("XXXXXXXXX solvePETSc : apply BCs to freq=%d after solve is complete XXXXXXXXX\n",freq);
-
-                    cgWave.applyBoundaryConditions( vOld,vOld, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
+                    const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
+                    cgWave.applyBoundaryConditions( current,t, vOld,vOld, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions );
 
           // -- copy back ---
                     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
@@ -748,7 +750,8 @@ extern PetscErrorCode waveHoltzMatrixVectorMultiplyOld(Mat m ,Vec x, Vec y)
             const bool applyExplicitBoundaryConditions=true;
             const bool fillImplicitBoundaryConditions=false;
             Real t = 0.;
-            cgWave.applyBoundaryConditions( v,v, t, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions ); 
+            const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
+            cgWave.applyBoundaryConditions( current,t, v,v, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions ); 
         }
         return 0;
     }    

@@ -38,7 +38,11 @@ takeFirstStep( int cur, real t )
     assert( t==0. );
 
     const int & debug                   = dbase.get<int>("debug");
-    const real & c                      = dbase.get<real>("c");
+  // const Real & c                      = dbase.get<real>("c");          // old way 
+    const RealArray & rho               = dbase.get<RealArray>("rho");   // density
+    const RealArray & kappa             = dbase.get<RealArray>("kappa"); // bulk modulus
+    const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
     const real & dt                     = dbase.get<real>("dt");
     const real & omega                  = dbase.get<real>("omega");
     const int & orderOfAccuracy         = dbase.get<int>("orderOfAccuracy");
@@ -70,6 +74,9 @@ takeFirstStep( int cur, real t )
     realCompositeGridFunction & uc = u[cur];     // current time 
     realCompositeGridFunction & un = u[next];    // next time
 
+    const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+    realCompositeGridFunction **& dmgf          = dbase.get<realCompositeGridFunction**>("dmgf");          // pointer to Dispersive Materials Grid functions  
+
   // forcing: 
     realCompositeGridFunction & f = dbase.get<realCompositeGridFunction>("f");
 
@@ -98,9 +105,7 @@ takeFirstStep( int cur, real t )
         else
             printF("\n $$$$$$$ CgWave:takeFirstStep: Take First Step using Taylor Series approach $$$$$$$\n\n");
       }
-    const Real c2=c*c, c3=c2*c, c4=c2*c2, c6=c4*c2;
-    const Real dt2=dt*dt, dt3=dt2*dt, dt4=dt3*dt, dt5=dt4*dt, dt6=dt5*dt; 
-    const Real cdt = c*dt, cdt2=cdt*cdt, cdt3=cdt2*cdt, cdt4=cdt3*cdt, cdt6=cdt3*cdt3; // powers of c*dt 
+
 
     Index I1,I2,I3;
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
@@ -116,6 +121,13 @@ takeFirstStep( int cur, real t )
         }
 
         MappedGrid & mg = cg[grid];
+        const int domain = cg.domainNumber(grid);
+        const Real & c = cd(domain); 
+
+        const Real c2=c*c, c3=c2*c, c4=c2*c2, c6=c4*c2;
+        const Real dt2=dt*dt, dt3=dt2*dt, dt4=dt3*dt, dt5=dt4*dt, dt6=dt5*dt; 
+        const Real cdt = c*dt, cdt2=cdt*cdt, cdt3=cdt2*cdt, cdt4=cdt3*cdt, cdt6=cdt3*cdt3; // powers of c*dt     
+
         OV_GET_SERIAL_ARRAY(Real,up[grid],upLocal);
         OV_GET_SERIAL_ARRAY(Real,uc[grid],ucLocal);
         OV_GET_SERIAL_ARRAY(Real,un[grid],unLocal);
@@ -478,7 +490,7 @@ takeFirstStep( int cur, real t )
             ::display(u[next][grid],sPrintF("\nAFTER FIRST-STEP, BEFORE BCs: u  on grid=%d t=%9.3e",grid,t+dt),debugFile,"%10.2e ");
 
         fprintf(debugFile,"\n *** ERRORS AFTER TAKE FIRST STEP, BEFORE APPLY BCs\n\n");
-        getErrors( u[next], t+dt );
+        getErrors( u[next], t+dt,next );
     }  
 
     if( debug & 4 )
@@ -489,7 +501,11 @@ takeFirstStep( int cur, real t )
 
 
     bool applyExplicitBoundaryConditions=true;
-    applyBoundaryConditions( u[next],u[cur], t+dt,applyExplicitBoundaryConditions  );
+    applyBoundaryConditions( next,t+dt, u[next],u[cur],applyExplicitBoundaryConditions  );
+
+    bool assignInterfaceValues=1;
+    bool assignInterfaceGhostValues=1;
+    assignInterfaceBoundaryConditions( cur, t+dt, dt, assignInterfaceValues,  assignInterfaceGhostValues );     
     
 
     if( debug & 8 )
@@ -498,7 +514,7 @@ takeFirstStep( int cur, real t )
             ::display(u[next][grid],sPrintF("\nAFTER FIRST-STEP: u  on grid=%d t=%9.3e",grid,t+dt),debugFile,"%10.2e ");
 
         fprintf(debugFile,"\n *** ERRORS AFTER TAKE FIRST STEP AND APPLY BCs\n\n");
-        getErrors( u[next], t+dt );
+        getErrors( u[next], t+dt,next );
     }
 
   // u[next].display(sPrintF("u[next] after first step, t=%9.3e",t+dt),"%6.2f ");
@@ -548,7 +564,11 @@ takeFirstStepHelmholtz( int cur, real t )
         fprintf(pDebugFile,"*******  CgWave::takeFirstStepHelmholtz GET SOLUTION at t=dt *************\n");
     }
     
-    const real & c                        = dbase.get<real>("c");
+  // const Real & c                        = dbase.get<real>("c");          // old way 
+    const RealArray & rho                 = dbase.get<RealArray>("rho");   // density
+    const RealArray & kappa               = dbase.get<RealArray>("kappa"); // bulk modulus
+    const RealArray & cd                  = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
     const real & dt                       = dbase.get<real>("dt");
   // const real & omega                    = dbase.get<real>("omega");
     const int & orderOfAccuracy           = dbase.get<int>("orderOfAccuracy");
@@ -652,6 +672,9 @@ takeFirstStepHelmholtz( int cur, real t )
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
     {
         MappedGrid & mg = cg[grid];
+        const int domain = cg.domainNumber(grid);
+        const Real & c = cd(domain);  
+
         OV_GET_SERIAL_ARRAY(Real,un[grid],unLocal);
 
         if( usePeriodicFirstStep )
@@ -914,7 +937,7 @@ takeFirstStepHelmholtz( int cur, real t )
             fprintf(pDebugFile,"~~~~~~~~~~~~~~ Apply boundary conditions after the EXPLICIT first step ~~~~~~~~~~~~~\n");
         }
         bool applyExplicitBoundaryConditions=true;
-        applyBoundaryConditions( u[next],u[cur], t+dt, applyExplicitBoundaryConditions );
+        applyBoundaryConditions( next,t+dt, u[next],u[cur], applyExplicitBoundaryConditions );
     }
     else
     {
@@ -947,7 +970,11 @@ takeFirstBackwardStep( int cur, real t )
     if( debug & 4 )
         printF("*******  CgWave::takeFirstBackwardStep GET SOLUTION at -dt *************\n");
     
-    const real & c              = dbase.get<real>("c");
+    const Real & c                        = dbase.get<real>("c");          // old way 
+    const RealArray & rho                 = dbase.get<RealArray>("rho");   // density
+    const RealArray & kappa               = dbase.get<RealArray>("kappa"); // bulk modulus
+    const RealArray & cd                  = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
     const real & dt             = dbase.get<real>("dt");
     const real & omega          = dbase.get<real>("omega");
     const int & orderOfAccuracy = dbase.get<int>("orderOfAccuracy");
@@ -1023,7 +1050,7 @@ takeFirstBackwardStep( int cur, real t )
     } // end for grid
 
     bool applyExplicitBoundaryConditions=true;
-    applyBoundaryConditions( u[prev],u[cur], t-dt, applyExplicitBoundaryConditions );
+    applyBoundaryConditions( prev, t-dt, u[prev],u[cur], applyExplicitBoundaryConditions );
     
 
     return 0;

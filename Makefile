@@ -22,68 +22,68 @@ LIB_ARPACK =
 
 # check for SLEPc 
 ifeq ($(SLEPC_DIR),)
-  useSLEPc := off
+	useSLEPc := off
 else
-  useSLEPc := on
+	useSLEPc := on
 endif
 
 #check for PETSc
 ifeq ($(PETSC_DIR),)
-  usePETSc := off
-  # we cannot use SLEPc if there is no PETSc
-  useSLEPc := off
+	usePETSc := off
+	# we cannot use SLEPc if there is no PETSc
+	useSLEPc := off
 else
-  usePETSc := on
+	usePETSc := on
 endif
 
 
 # usePETSc := on
 # usePETSc := off
 ifeq ($(usePETSc),on)
-  usePETSc   = on
-  petscSolver = obj/solvePETSc.o 
+	usePETSc   = on
+	petscSolver = obj/solvePETSc.o 
 
-  ifeq ($(OV_PARALLEL),parallel) 
-    OGES_PETSC = buildEquationSolvers.o PETScSolver.o
-  else
-    OGES_PETSC = buildEquationSolvers.o PETScEquationSolver.o
-  endif
+	ifeq ($(OV_PARALLEL),parallel) 
+		OGES_PETSC = buildEquationSolvers.o PETScSolver.o
+	else
+		OGES_PETSC = buildEquationSolvers.o PETScEquationSolver.o
+	endif
 
-  # PETSC_INCLUDE = -I$(PETSC_DIR)/include  -I$(PETSC_DIR)/$(PETSC_ARCH)/include -DOVERTURE_USE_PETSC -I$(PETSC_LIB)/include -I$(PETSC_DIR)/include/mpiuni
-  PETSC_INCLUDE = -DCGWAVE_USE_PETSC
-  ifeq ($(useSLEPc),on) 
-    petscSolver += obj/solveSLEPc.o
-    PETSC_INCLUDE += -DCGWAVE_USE_SLEPC
-  else
-    petscSolver += obj/solveSLEPcNull.o
-  endif
-  PETSC_INCLUDE += -I$(PETSC_DIR)/include  -I$(PETSC_DIR)/$(PETSC_ARCH)/include -DOVERTURE_USE_PETSC -I$(PETSC_LIB)/include 
-  ifeq ($(OV_PARALLEL),parallel) 
-  else
-    # serial: 
-    PETSC_INCLUDE += -I$(PETSC_DIR)/include/petsc/mpiuni
-  endif
-  PETSC_LIBS = -Wl,-rpath,$(PETSC_LIB) -L$(PETSC_LIB) -lpetsc
+	# PETSC_INCLUDE = -I$(PETSC_DIR)/include  -I$(PETSC_DIR)/$(PETSC_ARCH)/include -DOVERTURE_USE_PETSC -I$(PETSC_LIB)/include -I$(PETSC_DIR)/include/mpiuni
+	PETSC_INCLUDE = -DCGWAVE_USE_PETSC
+	ifeq ($(useSLEPc),on) 
+		petscSolver += obj/solveSLEPc.o
+		PETSC_INCLUDE += -DCGWAVE_USE_SLEPC
+	else
+		petscSolver += obj/solveSLEPcNull.o
+	endif
+	PETSC_INCLUDE += -I$(PETSC_DIR)/include  -I$(PETSC_DIR)/$(PETSC_ARCH)/include -DOVERTURE_USE_PETSC -I$(PETSC_LIB)/include 
+	ifeq ($(OV_PARALLEL),parallel) 
+	else
+		# serial: 
+		PETSC_INCLUDE += -I$(PETSC_DIR)/include/petsc/mpiuni
+	endif
+	PETSC_LIBS = -Wl,-rpath,$(PETSC_LIB) -L$(PETSC_LIB) -lpetsc
 
-  ifeq ($(useSLEPc),on) 
-    SLEPC_INCLUDE = -I$(SLEPC_DIR) -I$(SLEPC_DIR)/$(PETSC_ARCH)/include -I$(SLEPC_DIR)/include 
+	ifeq ($(useSLEPc),on) 
+		SLEPC_INCLUDE = -I$(SLEPC_DIR) -I$(SLEPC_DIR)/$(PETSC_ARCH)/include -I$(SLEPC_DIR)/include 
 
-    SLEPC_LIBS = $(LIB_ARPACK) -Wl,-rpath,$(SLEPC_DIR)/$(PETSC_ARCH)/lib -L$(SLEPC_DIR)/$(PETSC_ARCH)/lib -lslepc
-  else
-    SLEPC_INCLUDE =
-    SLEPC_LIBS = 
-  endif
+		SLEPC_LIBS = $(LIB_ARPACK) -Wl,-rpath,$(SLEPC_DIR)/$(PETSC_ARCH)/lib -L$(SLEPC_DIR)/$(PETSC_ARCH)/lib -lslepc
+	else
+		SLEPC_INCLUDE =
+		SLEPC_LIBS = 
+	endif
 
 else
-  usePETSc   = off
-  petscSolver = obj/solvePETScNull.o obj/solveSLEPcNull.o
+	usePETSc   = off
+	petscSolver = obj/solvePETScNull.o obj/solveSLEPcNull.o
 
-  OGES_PETSC = 
-  PETSC_INCLUDE = 
-  PETSC_LIBS = 
+	OGES_PETSC = 
+	PETSC_INCLUDE = 
+	PETSC_LIBS = 
 
-  SLEPC_INCLUDE =
-  SLEPC_LIBS =
+	SLEPC_INCLUDE =
+	SLEPC_LIBS =
 endif
 
 # optimization flag:
@@ -97,9 +97,9 @@ CCFLAGS = $(OV_CXX_FLAGS) -I. -I$(Overture)/include -I$(APlusPlus)/include -I$(O
 
 # Some C++ files we compile optimized by default
 ifeq ($(COMPILE),dbg)
-  CCFLAGSO = $(OV_CXX_FLAGS) -I. -I$(Overture)/include -I$(APlusPlus)/include -I$(OpenGL)/include  -g -w
+	CCFLAGSO = $(OV_CXX_FLAGS) -I. -I$(Overture)/include -I$(APlusPlus)/include -I$(OpenGL)/include  -g -w
 else
-  CCFLAGSO = $(OV_CXX_FLAGS) -I. -I$(Overture)/include -I$(APlusPlus)/include -I$(OpenGL)/include  $(OPTFLAG)
+	CCFLAGSO = $(OV_CXX_FLAGS) -I. -I$(Overture)/include -I$(APlusPlus)/include -I$(OpenGL)/include  $(OPTFLAG)
 endif
 
 # for macos 
@@ -111,8 +111,8 @@ CCFLAGSO += $(SLEPC_INCLUDE)
 CCFLAGSO += $(PETSC_INCLUDE)
 
 ifeq ($(OV_PARALLEL),parallel) 
-  CCFLAGS  += $(OV_PARALLEL_INCLUDE)
-  CCFLAGSO += $(OV_PARALLEL_INCLUDE)
+	CCFLAGS  += $(OV_PARALLEL_INCLUDE)
+	CCFLAGSO += $(OV_PARALLEL_INCLUDE)
 endif
 
 # for rtg1 which has an older compiler (Processor.h)
@@ -133,24 +133,24 @@ FFLAGSG = $(OV_FORTRAN_FLAGS) $(OV_AUTO_DOUBLE_FLAGS) -g
 FFLAGSSO = $(OV_FORTRAN_FLAGS)
 
 ifeq ($(COMPILE),opt)
-  CCFLAGS += $(OPTFLAG)
-  FFLAGS  += $(OPTFLAG)
-  FFLAGSSO += $(OPTFLAG)
+	CCFLAGS += $(OPTFLAG)
+	FFLAGS  += $(OPTFLAG)
+	FFLAGSSO += $(OPTFLAG)
 else
 	ifeq ($(COMPILE),dbg)
-    # debug:
-    CCFLAGS += -w -g -finit-real=snan
-    FFLAGS  += -g
-    FFLAGSO += -g
-    FFLAGSSO += g   
-  else
-    # default case:
-    CCFLAGS += -w -g 
-    FFLAGS  += -g 
-    FFLAGSO += $(OPTFLAG) 
-    FFLAGSG += -g
-    FFLAGSSO += $(OPTFLAG)   
-  endif
+		# debug:
+		CCFLAGS += -w -g -finit-real=snan
+		FFLAGS  += -g
+		FFLAGSO += -g
+		FFLAGSSO += g   
+	else
+		# default case:
+		CCFLAGS += -w -g 
+		FFLAGS  += -g 
+		FFLAGSO += $(OPTFLAG) 
+		FFLAGSG += -g
+		FFLAGSSO += $(OPTFLAG)   
+	endif
 endif
 
 
@@ -200,7 +200,7 @@ ogshow = $(current)/../ogshow
 
 VPATH = src:obj
 
-all = cgWave cgwh info
+all = cgWave cgwh convRate info
 # all = cgWave
 all: $(all);
 
@@ -226,7 +226,7 @@ else
 endif
 
 checkWH:
-ifeq ($(useSLEPc),on) 
+ifeq ($(usePETSc),on) 
 	$(MAKE) -C checkWaveHoltz
 else
 	@echo "Skipping WaveHoltz tests since PETSc is not used"
@@ -273,16 +273,18 @@ src/PETScSolver.C: src/PETScSolver.bC; @cd src; $(BPP) -clean -quiet -I$(Overtur
 
 
 OBJC = obj/CgWave.o obj/advance.o obj/plot.o obj/applyBoundaryConditions.o obj/userDefinedKnownSolution.o \
-       obj/outputHeader.o obj/printStatistics.o obj/userDefinedForcing.o  obj/updateTimeIntegral.o \
-       obj/getTimeStep.o obj/getHelmholtzForcing.o obj/implicit.o obj/getInitialConditions.o obj/saveShow.o obj/getErrors.o \
-       obj/takeFirstStep.o obj/deflation.o obj/eigenModes.o \
-       obj/rjbesl.o obj/rybesl.o obj/buildSuperGrid.o obj/residual.o \
-       obj/coefficientsByDelta.o  obj/getEnergyNorm.o  obj/matrixUtilities.o obj/optFilterParameters.o obj/adjustTimeStepAndFrequencies.o
-       
+			 obj/outputHeader.o obj/printStatistics.o obj/userDefinedForcing.o  obj/updateTimeIntegral.o \
+			 obj/getTimeStep.o obj/getHelmholtzForcing.o obj/implicit.o obj/getInitialConditions.o obj/saveShow.o obj/getErrors.o \
+			 obj/takeFirstStep.o obj/deflation.o obj/eigenModes.o \
+			 obj/rjbesl.o obj/rybesl.o obj/buildSuperGrid.o obj/residual.o \
+			 obj/coefficientsByDelta.o  obj/getEnergyNorm.o  obj/matrixUtilities.o obj/optFilterParameters.o obj/adjustTimeStepAndFrequencies.o \
+			 obj/assignInterfaceBoundaryConditions.o obj/DispersiveMaterialParameters.o obj/ComplexArray.o obj/PlaneInterfaceExactSolution.o \
+       obj/evalDispersionRelation.o obj/setupGridFunctions.o obj/setupDispersiveGridFunctions.o obj/PlaneWaveExactSolution.o
+			 
 # LCBC files: 
 OBJC += obj/initializeLCBC.o obj/LCBC.o obj/LCBC1.o obj/LCBC2.o obj/LCBC_data.o \
-        obj/LagrangeDerivFunctions.o obj/LCBC_updateGhost.o obj/LCBC_deriv.o \
-        obj/utility.o obj/LCBC_TzFnPointers.o obj/LCBC_annulusMap.o 
+				obj/LagrangeDerivFunctions.o obj/LCBC_updateGhost.o obj/LCBC_deriv.o \
+				obj/utility.o obj/LCBC_TzFnPointers.o obj/LCBC_annulusMap.o 
 
 # OBJC += obj/initializeLCBC.o obj/LCBC.o obj/LCBC1.o obj/LCBC2.o obj/LCBC_corner.o obj/LCBC_vertex.o obj/LCBC_data.o \
 #         obj/LCBC_newFun.o obj/LagrangeDerivFunctions.o \
@@ -290,33 +292,47 @@ OBJC += obj/initializeLCBC.o obj/LCBC.o obj/LCBC1.o obj/LCBC2.o obj/LCBC_data.o 
 
 # Fortran 90 (FN) object files: 
 FNOBJO = obj/advWave.o\
-         obj/advWave2dOrder2r.o obj/advWave3dOrder2r.o obj/advWave2dOrder2c.o obj/advWave3dOrder2c.o \
-         obj/advWave2dOrder4r.o obj/advWave3dOrder4r.o obj/advWave2dOrder4c.o obj/advWave3dOrder4c.o \
-         obj/advWave2dOrder6r.o obj/advWave3dOrder6r.o obj/advWave2dOrder6c.o obj/advWave3dOrder6c.o \
-         obj/advWave2dOrder8r.o obj/advWave3dOrder8r.o obj/advWave2dOrder8c.o obj/advWave3dOrder8c.o \
-         obj/bcOptWave.o obj/bcOptWave2dOrder2.o obj/bcOptWave2dOrder4.o obj/bcOptWave3dOrder2.o obj/bcOptWave3dOrder4.o \
-         obj/cornersWave.o obj/cornersWave2dOrder2.o obj/cornersWave2dOrder4.o obj/cornersWave3dOrder2.o obj/cornersWave3dOrder4.o \
-         obj/getWaveDerivatives.o obj/hierDeriv.o \
-         obj/abcWave.o
+				 obj/advWave2dOrder2r.o obj/advWave3dOrder2r.o obj/advWave2dOrder2c.o obj/advWave3dOrder2c.o \
+				 obj/advWave2dOrder4r.o obj/advWave3dOrder4r.o obj/advWave2dOrder4c.o obj/advWave3dOrder4c.o \
+				 obj/advWave2dOrder6r.o obj/advWave3dOrder6r.o obj/advWave2dOrder6c.o obj/advWave3dOrder6c.o \
+				 obj/advWave2dOrder8r.o obj/advWave3dOrder8r.o obj/advWave2dOrder8c.o obj/advWave3dOrder8c.o \
+				 obj/bcOptWave.o obj/bcOptWave2dOrder2.o obj/bcOptWave2dOrder4.o obj/bcOptWave3dOrder2.o obj/bcOptWave3dOrder4.o \
+				 obj/cornersWave.o obj/cornersWave2dOrder2.o obj/cornersWave2dOrder4.o obj/cornersWave3dOrder2.o obj/cornersWave3dOrder4.o \
+				 obj/getWaveDerivatives.o obj/hierDeriv.o \
+				 obj/abcWave.o
 
 # New high-order accurate modified equation versions
 FNOBJO += obj/advWaveME.o \
-          obj/advWaveME2dOrder2r.o obj/advWaveME2dOrder2c.o  obj/advWaveME3dOrder2r.o obj/advWaveME3dOrder2c.o   \
-          obj/advWaveME2dOrder4r.o obj/advWaveME2dOrder4c.o  obj/advWaveME3dOrder4r.o obj/advWaveME3dOrder4c.o   \
-          obj/advWaveME2dOrder6r.o obj/advWaveME2dOrder6c.o  obj/advWaveME3dOrder6r.o obj/advWaveME3dOrder6c.o   \
-          obj/advWaveME2dOrder8r.o obj/advWaveME2dOrder8c.o  obj/advWaveME3dOrder8r.o obj/advWaveME3dOrder8c.o     
+					obj/advWaveME2dOrder2r.o obj/advWaveME2dOrder2c.o  obj/advWaveME3dOrder2r.o obj/advWaveME3dOrder2c.o   \
+					obj/advWaveME2dOrder4r.o obj/advWaveME2dOrder4c.o  obj/advWaveME3dOrder4r.o obj/advWaveME3dOrder4c.o   \
+					obj/advWaveME2dOrder6r.o obj/advWaveME2dOrder6c.o  obj/advWaveME3dOrder6r.o obj/advWaveME3dOrder6c.o   \
+					obj/advWaveME2dOrder8r.o obj/advWaveME2dOrder8c.o  obj/advWaveME3dOrder8r.o obj/advWaveME3dOrder8c.o     
 
 # Stencil versions
 FNOBJO += obj/advWaveStencil.o \
-          obj/advWaveStencil2dOrder2r.o  obj/advWaveStencil2dOrder2c.o \
-          obj/advWaveStencil2dOrder4r.o  obj/advWaveStencil2dOrder4c.o \
-          obj/advWaveStencil2dOrder6r.o  obj/advWaveStencil2dOrder6c.o \
-          obj/advWaveStencil3dOrder2r.o  obj/advWaveStencil3dOrder2c.o \
-          obj/advWaveStencil3dOrder4r.o  obj/advWaveStencil3dOrder4c.o \
-          obj/advWaveStencil3dOrder6r.o  obj/advWaveStencil3dOrder6c.o \
-          obj/advWaveStencil2dOrder8r.o  obj/advWaveStencil2dOrder8c.o \
-          obj/advWaveStencil3dOrder8r.o 
-          
+					obj/advWaveStencil2dOrder2r.o  obj/advWaveStencil2dOrder2c.o \
+					obj/advWaveStencil2dOrder4r.o  obj/advWaveStencil2dOrder4c.o \
+					obj/advWaveStencil2dOrder6r.o  obj/advWaveStencil2dOrder6c.o \
+					obj/advWaveStencil3dOrder2r.o  obj/advWaveStencil3dOrder2c.o \
+					obj/advWaveStencil3dOrder4r.o  obj/advWaveStencil3dOrder4c.o \
+					obj/advWaveStencil3dOrder6r.o  obj/advWaveStencil3dOrder6c.o \
+					obj/advWaveStencil2dOrder8r.o  obj/advWaveStencil2dOrder8c.o \
+					obj/advWaveStencil3dOrder8r.o 
+
+# interface routines
+FNOBJO += obj/interfaceWave.o obj/interfaceWave2dOrder2r.o obj/interfaceWave2dOrder2c.o obj/interfaceWave2dOrder4r.o obj/interfaceWave2dOrder4c.o obj/interfaceWave3dOrder2c.o \
+          obj/interfaceWave3dOrder2r.o obj/interfaceWave3dOrder4r.o obj/interfaceWave3dOrder4c.o \
+          obj/interfaceWaveGDM2dOrder2r.o \
+          obj/interfaceWaveGDM2dOrder2c.o \
+          obj/interfaceWaveGDM2dOrder4r.o \
+          obj/interfaceWaveGDM2dOrder4c.o \
+          obj/interfaceWaveGDM3dOrder2r.o \
+          obj/interfaceWaveGDM3dOrder2c.o \
+          obj/interfaceWaveGDM3dOrder4r.o \
+          obj/interfaceWaveGDM3dOrder4c.o 
+
+# obj/interfaceWaveGDM2dOrder2r.o 
+					
 #          obj/advWaveStencil2dOrder8r.o  obj/advWaveStencil2dOrder8c.o 
 
 # FNOBJO += obj/advWaveStencil.o \
@@ -331,8 +347,8 @@ FNOBJO += obj/advWaveStencil.o \
 
 
 # For regression tests: (Note: the master version of checkCheckFiles is in cg/common/src --> could move to Overture)
-checkCheckFiles = obj/checkCheckFiles.o 
-checkCheckFiles: $(checkCheckFiles); $(CXX) $(CCFLAGS) -o checkWave/checkCheckFiles $(checkCheckFiles) $(LIBS)
+# checkCheckFiles = obj/checkCheckFiles.o 
+# checkCheckFiles: $(checkCheckFiles); $(CXX) $(CCFLAGS) -o checkWave/checkCheckFiles $(checkCheckFiles) $(LIBS)
 
 # --- CgWave solver ---
 # ogmgFiles = ${OvertureCheckout}/ogmg/smooth.o
@@ -342,6 +358,16 @@ checkCheckFiles: $(checkCheckFiles); $(CXX) $(CCFLAGS) -o checkWave/checkCheckFi
 cgWaveFiles = obj/cgWaveMain.o $(OBJC) $(OBJO) $(FNOBJO) $(petscSolver) $(OGES_PETSC) 
 cgWave: $(cgWaveFiles) ; $(CXX) $(CCFLAGS) -o bin/cgWave $(cgWaveFiles) $(OGMG_FILES) $(SLEPC_LIBS) $(PETSC_LIBS) $(LIBS)
 
+
+# --------- Test exact solutions ----------
+testExactFiles = obj/testExact.o obj/PlaneInterfaceExactSolution.o obj/DispersiveMaterialParameters.o obj/evalDispersionRelation.o
+testExact: $(testExactFiles); $(CXX) $(CCFLAGS) -o bin/testExact $(testExactFiles) $(LIBS)
+obj/testExact.o : src/testExact.C; $(CXX) $(CCFLAGS) -o $*.o -c $<  
+
+# ----- test convRate code used to compute convergence rate tables  -----
+convRateFiles = obj/convRate.o 
+convRate: $(convRateFiles); $(CXX) $(CCFLAGS) -o bin/convRate $(convRateFiles) $(LIBS)
+obj/convRate.o : src/convRate.C; $(CXX) $(CCFLAGS) -o $*.o -c $<  
 
 # ----- test of coeff matricies with wide stencils -----
 # tcmWideStencilFiles = obj/tcmWideStencil.o $(OBJC) $(OBJO) $(FNOBJO)
@@ -415,6 +441,7 @@ obj/testOptFilterPar.o : src/testOptFilterPar.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
 obj/optFilterParameters.o : src/optFilterParameters.C; $(CXX) $(CCFLAGS) -o $*.o -c $<  
 
 
+
 # ----- test parser for Jeff  -----
 testParserFiles = obj/testParser.o 
 testParser: $(testParserFiles); $(CXX) $(CCFLAGS) -o bin/testParser $(testParserFiles) $(LIBS)
@@ -455,7 +482,14 @@ obj/LCBC_annulusMap.o : src/LCBC_annulusMap.C; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/initializeLCBC.o : src/initializeLCBC.C; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/deflation.o : src/deflation.C; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/eigenModes.o : src/eigenModes.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
+obj/assignInterfaceBoundaryConditions.o : src/assignInterfaceBoundaryConditions.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
 
+obj/DispersiveMaterialParameters.o : src/DispersiveMaterialParameters.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
+obj/ComplexArray.o : src/ComplexArray.C; $(CXX) $(CCFLAGS) -o $*.o -c $<  
+
+obj/PlaneInterfaceExactSolution.o : src/PlaneInterfaceExactSolution.C; $(CXX) $(CCFLAGS) -o $*.o -c $<    
+
+obj/PlaneWaveExactSolution.o : src/PlaneWaveExactSolution.C; $(CXX) $(CCFLAGS) -o $*.o -c $<   
 
 obj/buildSuperGrid.o : src/buildSuperGrid.C; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 
@@ -520,9 +554,15 @@ src/matrixUtilities.C: src/matrixUtilities.bC; @cd src; $(BPP) -clean -quiet -I$
 src/deflation.C: src/deflation.bC; @cd src; $(BPP) -clean -quiet -I$(Overture)/include deflation.bC
 src/eigenModes.C: src/eigenModes.bC; @cd src; $(BPP) -clean -quiet -I$(Overture)/include eigenModes.bC
 
+src/assignInterfaceBoundaryConditions.C: src/assignInterfaceBoundaryConditions.bC; @cd src; $(BPP) -clean -quiet -I$(Overture)/include assignInterfaceBoundaryConditions.bC
+
+src/PlaneInterfaceExactSolution.C: src/PlaneInterfaceExactSolution.bC; @cd src; $(BPP) -clean -quiet -I$(Overture)/include PlaneInterfaceExactSolution.bC
+
+src/PlaneWaveExactSolution.C: src/PlaneWaveExactSolution.bC; @cd src; $(BPP) -clean -quiet -I$(Overture)/include PlaneWaveExactSolution.bC
+
 # -- optimized advance routines
 src/advWave.f90: src/advWave.bf90 
-	      @cd src; $(BPP) -clean -quiet -I$(Overture)/include advWave.bf90
+				@cd src; $(BPP) -clean -quiet -I$(Overture)/include advWave.bf90
 
 src/advWave2dOrder2r.f90 : src/advWave.f90
 src/advWave3dOrder2r.f90 : src/advWave.f90
@@ -592,7 +632,7 @@ src/advWaveStencil3dOrder8c.f90 : src/advWaveStencil.f90
 
 # -- optimized BC routine
 src/bcOptWave.f90: src/bcOptWave.bf90 src/knownSolutionMacros.h maple/defineGetDerivativesMacros.h
-	      @cd src; $(BPP) -clean -quiet -I$(Overture)/include bcOptWave.bf90	
+				@cd src; $(BPP) -clean -quiet -I$(Overture)/include bcOptWave.bf90	
 
 
 src/abcWave.f90: src/abcWave.bf90 include/planeWave.h include/bcDefineFortranInclude.h; @cd src; $(BPP) -clean -quiet -I$(Overture)/include abcWave.bf90
@@ -617,6 +657,57 @@ src/cornersWave3dOrder2.f90 : src/cornersWave.f90
 src/cornersWave3dOrder4.f90 : src/cornersWave.f90
 src/cornersWave3dOrder6.f90 : src/cornersWave.f90
 src/cornersWave3dOrder8.f90 : src/cornersWave.f90 
+
+
+# -- optimized interface routines
+src/interfaceWave.f90: src/interfaceWave.bf90 src/interfaceMacros.h src/interfaceMacros3d.h src/unifiedInterfaceMacros.h src/dispersiveInterfaceMacros.h src/dispersiveInterfaceMacros2d.h src/gdmInterfaceMacros.h 
+	@cd src; $(BPP) -clean -quiet  -I$(Overture)/include interfaceWave.bf90  
+
+#	@cd src; $(BPP) -clean -quiet -I$(Overture)/include interfaceWave.bf90  
+
+src/interfaceWave2dOrder2r.f90 : src/interfaceWave.f90
+src/interfaceWave2dOrder4r.f90 : src/interfaceWave.f90
+
+src/interfaceWaveGDM2dOrder2r.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder4r.f90 : src/interfaceWave.f90
+
+src/interfaceWave2dOrder2c.f90 : src/interfaceWave.f90
+src/interfaceWave2dOrder4c.f90 : src/interfaceWave.f90
+
+src/interfaceWave3dOrder2c.f90 : src/interfaceWave.f90
+
+src/interfaceWave3dOrder2r.f90 : src/interfaceWave.f90
+
+src/interfaceWave3dOrder4r.f90 : src/interfaceWave.f90
+
+src/interfaceWave3dOrder4c.f90 : src/interfaceWave.f90
+
+# GDM versions: 
+src/interfaceWaveGDM2dOrder2r.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder2c.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder4r.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder4c.f90 : src/interfaceWave.f90
+
+src/interfaceWaveGDM3dOrder2r.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder2c.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder4r.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder4c.f90 : src/interfaceWave.f90
+
+
+
+
+src/evalDispersionRelation.f: src/evalDispersionRelation.bf; @cd src; $(BPP) -clean -quiet -I$(Overture)/include evalDispersionRelation.bf
+
+obj/evalDispersionRelation.o : src/evalDispersionRelation.f; $(FC) $(FFLAGSO) -o $@ -c $<  
+
+# FNSRCO +=interfaceOpt.f90 \
+#          interfaceMx2dOrder2r.f90 interfaceMx2dOrder2c.f90 interfaceMx2dOrder4r.f90 interfaceMx2dOrder4c.f90 \
+#          interfaceMx3dOrder2c.f90 
+
+# # GDM versions 
+# FNSRCO += interfaceMxGDM2dOrder2r.f90 interfaceMxGDM2dOrder2c.f90 interfaceMxGDM2dOrder4r.f90 interfaceMxGDM2dOrder4c.f90 \
+#           interfaceMxGDM3dOrder2c.f90  
+
 
 
 # -- optimized derivatives evaluation
@@ -650,6 +741,10 @@ obj/getInitialConditions.o : src/getInitialConditions.C src/CgWave.h; $(CXX) $(C
 obj/saveShow.o : src/saveShow.C src/CgWave.h; $(CXX) $(CCFLAGS) -o $*.o -c $<
 
 obj/adjustTimeStepAndFrequencies.o : src/adjustTimeStepAndFrequencies.C src/CgWave.h; $(CXX) $(CCFLAGS) -o $*.o -c $<
+
+obj/setupGridFunctions.o : src/setupGridFunctions.C src/CgWave.h; $(CXX) $(CCFLAGS) -o $*.o -c $<
+obj/setupDispersiveGridFunctions.o : src/setupDispersiveGridFunctions.C src/CgWave.h; $(CXX) $(CCFLAGS) -o $*.o -c $<
+
 
 # compile these files optimized:
 obj/implicit.o : src/implicit.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<

@@ -29,7 +29,6 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
   real & dt         = dbase.get<real>("dt");
   const int & debug = dbase.get<int>("debug");
 
-  
   // enum InitialConditionOptionEnum
   // {
   //   smoothPulse,
@@ -49,7 +48,11 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
 
 
   realCompositeGridFunction *& u = dbase.get<realCompositeGridFunction*>("ucg");
-  real & c         = dbase.get<real>("c");
+  // real & c         = dbase.get<real>("c");
+  const RealArray & cd = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+  realCompositeGridFunction **& dmgf          = dbase.get<realCompositeGridFunction**>("dmgf");          // pointer to Dispersive Materials Grid functions  
 
   if( debug & 4 )
   {
@@ -68,11 +71,23 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
   {
     MappedGrid & mg = cg[grid];
+    const int domain = cg.domainNumber(grid);
+    const Real & c = cd(domain);      
     
     int cur = current;
 
     OV_GET_SERIAL_ARRAY(real,u[cur ][grid],ucLocal);
     // OV_GET_SERIAL_ARRAY(real,u[prev][grid],upLocal);
+
+    int numberOfPolarizationVectors = 0;
+    if( dispersionModel!=noDispersion )
+    {
+      const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+      numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;         
+    } 
+    const DispersionModelEnum localDispersionModel = numberOfPolarizationVectors>0 ? dispersionModel : noDispersion;
+    realMappedGridFunction & pCur = numberOfPolarizationVectors>0  ? getDispersionModelMappedGridFunction( grid,cur  ) : u[cur][grid];
+    OV_GET_SERIAL_ARRAY(Real, pCur,pLocal);
 
     getIndex(cg[grid].dimension(),I1,I2,I3); // assign all points including ghost points.
     const bool isRectangular=cg[grid].isRectangular();
@@ -81,12 +96,15 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
     {
       ucLocal = 0.;
       // upLocal = 0.;
+      if( localDispersionModel!=noDispersion )
+        pLocal=0.;
+
     }
     else if( addForcing && forcingOption==twilightZoneForcing )
     {
       // ---- Twilight Zone Initial conditions ----
 
-      printF("$$$$ Get TZ initial conditions: t=%9.3e, getTimeDerivative=%d $$$\n",t,getTimeDerivative);
+      printF("$$$$ Get TZ initial conditions: t=%9.3e, getTimeDerivative=%d cur=%d$$$\n",t,getTimeDerivative,cur);
 
       assert( dbase.get<OGFunction*>("tz")!=NULL );
       OGFunction & e = *dbase.get<OGFunction*>("tz");
@@ -99,12 +117,28 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
       if( ok )
       {
         int numberOfComponents=1;
-        Range C=numberOfComponents;
         int isRectangular=0;
         int ntd = getTimeDerivative ? 1 : 0; // number of time derivatives
-        printF("$$$$ Get TZ initial conditions: ntd=%d $$$\n",ntd);
-        e.gd( ucLocal ,xLocal,numberOfDimensions,isRectangular,ntd,0,0,0,I1,I2,I3,C,t);
+        // printF("$$$$ Get TZ initial conditions: ntd=%d $$$\n",ntd);
+        e.gd( ucLocal ,xLocal,numberOfDimensions,isRectangular,ntd,0,0,0,I1,I2,I3,0,t);
 
+
+        if( localDispersionModel!=noDispersion )
+        {
+          const int numPolarizationTerms = numberOfPolarizationVectors;
+
+          int pcStart=1, pcEnd=pcStart+numPolarizationTerms-1;  // assign using these TZ components 
+          
+          Range P(pcStart,pcEnd);  // P components in TZ solution
+          pLocal.reshape(pLocal.dimension(0),pLocal.dimension(1),pLocal.dimension(2),P); // redefine range of components for the next call:
+
+          e.gd( pLocal ,xLocal,numberOfDimensions,isRectangular,ntd,0,0,0,I1,I2,I3,P,t);
+
+          Range Pc=numPolarizationTerms; // reset
+          pLocal.reshape(pLocal.dimension(0),pLocal.dimension(1),pLocal.dimension(2),Pc);   
+
+          // ::display(pLocal,"pLocal IC","%10.4e ");       
+        }
       }
       
     }
@@ -112,7 +146,8 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
     {
       // -- User defined known solution ---
       int numberOfTimeDerivatives = getTimeDerivative ? 1 : 0;
-      getUserDefinedKnownSolution( t, grid, u[cur ][grid], I1,I2,I3, numberOfTimeDerivatives );
+      realMappedGridFunction & p = isDispersive(grid)  ? getDispersionModelMappedGridFunction( grid,cur ) : u[cur][grid];
+      getUserDefinedKnownSolution( t, grid, u[cur ][grid], p, I1,I2,I3, numberOfTimeDerivatives );
         
     }
     else if( initialConditionOption == pulseInitialCondition  )
@@ -244,7 +279,12 @@ getInitialConditions( int current, real t, bool getTimeDerivative /* = false */ 
 
     u[current][grid].updateGhostBoundaries(); // May 14, 2023
 
-  }
+    if( dispersionModel!=noDispersion )
+    {
+      pCur.updateGhostBoundaries();
+    }
+
+  } // end for grd
 
 
   // printF("CgWave: done initial conditions\n");

@@ -1,0 +1,58 @@
+
+\newcommand{\maxit}{{\rm maxit}}
+\renewcommand{\algFontSize}{\small}
+\begin{algorithm}
+\algFontSize 
+\caption{Augmented GMRES algorithm with Givens Rotations. }
+\begin{algorithmic}[1]
+
+  \Function{$\xv_j=$augmentedGMRES}{$A$, $\bv$, $\xv_0$, $W$, $p$, $\maxit$, tol}  
+    \State Input $A$,$\bv$,$\xv_0$ : matrix, right-hand-side, and initial guess
+    \State Input $W\in\Real^{n\times p}$ : matrix of $p$ augmented vectors
+    \State Input $p$, $\maxit$ : number of augmented vectors and max-number of GMRES iterations
+    \State Input tol: convergence tolerance, check for 2-norm residual less than $\rm{tol} \, \| \bv \|$
+    \State $\bv_0 = \bv - A \xv_0$ \Comment Adjusted $\bv$ for initial guess $\xv_0$
+    \State $\vv_{p+1} = \bv_0$ \Comment Will hold normalized $(I-V_p V_p^T )\bv_0$
+    \If{$p>0$}
+      \State // $V_{1:p}$ holds columns $1:p$ of $V$.
+      \State $A W = V_{1:p} \, H_{1:p,1:p}$ \Comment Compute QR factorization of $A W$. 
+      \For{$i=1:2$} \Comment Project twice if re-orthogonalization needed
+        \State $\vv_{p+1} = \vv_{p+1} - V_p (V_p^T \vv_{p+1})$  \Comment $\vv_{p+1} = (I-V_p V_p^T )\bv$
+      \EndFor
+    \EndIf
+    \State $\vv_{p+1} = \vv_{p+1}/\| \vv_{p+1} \|$ \Comment $\vv_{p+1}$ is column $p+1$ of $V$
+    \State $Q=I_{1:m,1:p+1}$ \Comment Holds product of Givens rotations
+    % \State \textbf{For}~ $k=1:p+1$ ~\textbf{do}~ $g(k) = V(:,k)^T \bv$ ~\textbf{end for}  \Comment $\gv$ is the RHS for the least squares solve
+    \For{$k=1:p+1$}
+       \State $g(k) = V(:,k)^T \bv_0$   \Comment $\gv$ is the RHS for the least squares solve
+    \EndFor
+    \State
+    \For{$k=p+1,p+2,\ldots,p+\maxit$} \Comment Arnoldi iterations 
+      \State $\vv_{k+1} = A \vv_{k}$
+      \For{$i=1:k$} \Comment Make $\vv_{k+1}$ orthogonal to $\vv_i$
+         \State $h_{ik} = \vv_i^T\vv_{k+1}$; \quad $\vv_{k+1} = \vv_{k+1} - h_{ik}\vv_i$
+      \EndFor
+      \For{$i=1:k$} \Comment Re-orthogonalization (if needed)
+        \State $\alpha=\vv_i^T\vv_{k+1}$; \quad $\vv_{k+1} =\vv_{k+1} - \alpha \vv_i$; \quad  $h_{ik} = h_{ik} + \alpha$
+      \EndFor
+      \State $h_{k+1,k}= \| \vv_{k+1} \|$; \quad $\vv_{k+1}= \vv_{k+1}/\| \vv_{k+1}\|$ \Comment Column $k+1$ of $V$
+      \State 
+      \State // Apply Givens to H (part of solving final least squares problem):
+      \State $H(1:k,k) = Q(1:k,1:k) \, H(1:k,k)$ \Comment Apply previous rotations to new column 
+      \State $\rho=H(k,k);$ ~  $H(k,k) = \sqrt{\rho^2 + H(k+1,k)^2};$ 
+      \State $c = \rho/H(k,k);$ ~$s = H(k+1,k)/H(k,k);$~ $ H(k+1,k) = 0;$
+      \State // Apply Givens rotation to Q 
+      \State $Q(k+1,:) = -s\, Q(k,:);$ ~ $Q(k,:) = c\, Q(k,:);$ ~ $Q(k+1,k+1) = c;$ ~ $Q(k,k+1) = s;$
+      \State // Apply Givens rotation to RHS g 
+      \State $g(k+1) = -s\, (k,1);$ ~ $g(k) = c\, g(k);$  \Comment $g(k+1)$ holds the current 2-norm residual
+      \State \textbf{if}~ $|g(k+1)| < \rm{tol} \, \| \bv \|$ ~\textbf{then} ~break; ~\textbf{end if}
+      \State
+    \EndFor
+    \State // Solve $\yv = \argmin_{\yv \in \Real^{k}} \, \|  V_{1:k+1}^T \bv - \bar{H} \yv \|$ 
+    % \State $\displaystyle \yv = \argmin_{\yv \in \Real^{p+j}} \, \|  V_{p+j+1}^T \bv - H \yv \| $ \Comment Solve a least squares problem
+    \State $H_{1:k,1:k} \,\yv = \gv_{1:k}$  \Comment Solve the triangular square system
+    \State $\xv = \xv_0  + \begin{bmatrix}  W  ~\vertbar~ V_{p+1:k}\end{bmatrix} \yv$ \Comment Approximate solution
+ \EndFunction
+\end{algorithmic} 
+\label{alg:augmentedGmresWithGivens}
+\end{algorithm}

@@ -1,5 +1,8 @@
 eval 'exec perl -S $0 ${1+"$@"}'
 if 0;
+use FindBin;
+use lib "$FindBin::Bin/../checkCommon";
+use checkCompare;   # tolerant comparison of check files
 #!/usr/bin/perl
 # perl program to run regression tests for WAVEHOLTZ
 # 
@@ -143,6 +146,7 @@ else
 }
 
 $numberOfErrors = 0;
+$numberOfWarnings = 0;
 
 # look for executable
 # $program = "../bin/cgins";
@@ -291,42 +295,14 @@ foreach $cmdCommand ( @cmdFiles )
 
         # $diff = system "$checkCheckFiles $checkFile $checkFileName -tol=$tol $pipeOutput";
 
-        $diff=0; 
-        open(fileNew,"$checkFile") || die print "unable to open $checkFile\n";
-        open(fileOld,"$checkFileName") || die print "unable to open $checkFileName\n";
-
-        my $fileNew = $checkFile;
-        open $infoNew, $fileNew or die "Could not open $file: $!";
-        my $fileOld = $checkFileName;
-        open $infoOld, $fileOld or die "Could not open $file: $!";
-
-        $lineNew = <$infoNew>; chop($lineNew); 
-        $lineOld = <$infoOld>; chop($lineOld);
-
-        if( $verbose ){ printf("Header new:[$lineNew]\n"); }
-        if( $verbose ){ printf("Header old:[$lineOld]\n"); }
-
-        # ------ Here is a first pass -----
-        while( $lineNew = <$infoNew> )
+        # Compare check files allowing for roundoff differences (see ../checkCommon/checkCompare.pm)
+        my ($numDiff,$numWarn,@messages) = checkCompare::compareFiles($checkFile,$checkFileName);
+        $diff = $numDiff;
+        $numberOfWarnings += $numWarn;
+        foreach my $msg ( @messages )
         {
-          chop($lineNew); 
-          $lineOld = <$infoOld>; chop($lineOld);
-          #if( 1==1 )
-          #{
-          #  printf("lineNew=[$lineNew]\n");
-          #  printf("lineOld=[$lineOld]\n"); 
-          #}          
-          if( $lineNew ne $lineOld )     
-          {
-            printf("** DIFFERENCE FOUND at line $. :\n");
-            printf("lineNew=[$lineNew]\n");
-            printf("lineOld=[$lineOld]\n"); 
-            $diff++;
-          }    
+          if( 1 ){ printf("%s  $checkFilePrefix: $msg\n", $verbose ? "" : "\n"); }
         }
-
-        close(fileNew);
-        close(fileOld);
 
         if( $diff!=0 )
         {
@@ -359,6 +335,8 @@ foreach $cmdCommand ( @cmdFiles )
   }
 }
 if( $verbose == 0 ){ printf("\n"); }
+$warnStr = $numberOfWarnings>0 ? " ($numberOfWarnings WARNINGS)" : "";
+if( $numberOfWarnings>0 ){ printf("NOTE: $numberOfWarnings WARNINGS (iteration counts changed, see above)\n"); }
 open($outfile, '>', 'checkWaveHoltz.results') or die "Cannot open checkWaveHoltz.results for writing: $!";
 
 if ( $numberOfErrors == 0 && $m>0 )
@@ -380,7 +358,7 @@ if ( $numberOfErrors == 0 && $m>0 )
   printf("============== WaveHoltz: All $numChecks tests successful =============\n");
   printf("==============================================================\n");
 
-  print $outfile "============== WaveHoltz: All $numChecks tests successful ============\n";
+  print $outfile "============== WaveHoltz: All $numChecks tests successful$warnStr ============\n";
 }
 else
 {
@@ -388,7 +366,7 @@ else
   print  "************ $solver: There were $numberOfErrors  ERRORS ****************\n";
   printf("********************************************************\n");
 
-  print $outfile "************ $solver: There were $numberOfErrors  ERRORS ****************\n";
+  print $outfile "************ $solver: There were $numberOfErrors  ERRORS ****************$warnStr\n";
 }
 
 close $outfile;

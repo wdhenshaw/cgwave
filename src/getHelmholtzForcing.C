@@ -14,6 +14,7 @@ void bcOptWave( const int&nd,
                                 const int&nd1a,const int&nd1b,const int&nd2a,const int&nd2b,const int&nd3a,const int&nd3b,
                                 const int&gridIndexRange, const int& dimRange, const int &isPeriodic, real&u, const real & un, const int&mask,
                                 const real&rsxy, const real&xy, real &uTemp1, real & uTemp2, 
+                                real &p, const real &pn, 
                                 const int&boundaryCondition, const real & frequencyArray, 
                                 const DataBase *pdb, const int&ipar, const real&rpar, int&ierr );
 
@@ -39,7 +40,8 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
     FILE *& pDebugFile                    = dbase.get<FILE*>("pDebugFile");
     const int & orderOfAccuracy           = dbase.get<int>("orderOfAccuracy");
     const int & orderOfExtrapolation      = dbase.get<int>("orderOfExtrapolation");
-    const Real & c                        = dbase.get<real>("c");
+  // const Real & c                        = dbase.get<real>("c");
+    const RealArray & cd                  = dbase.get<RealArray>("cd");    // speed of sound in the domain
     const real & dt                       = dbase.get<real>("dt");
     const int & upwind                    = dbase.get<int>("upwind");
     bool useUpwindDissipation             = upwind!=0;
@@ -60,6 +62,9 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
     const bool twilightZone = forcingOption==twilightZoneForcing; 
 
     const BoundaryConditionApproachEnum & bcApproach  = dbase.get<BoundaryConditionApproachEnum>("bcApproach");
+
+    const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+
 
     Range all; 
     f.updateToMatchGrid(cg,all,all,all,numberOfFrequencies);
@@ -115,9 +120,18 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
     const int assignCornerGhostPoints = bcApproach==useCompatibilityBoundaryConditions ||
                                                                             bcApproach==useLocalCompatibilityBoundaryConditions;
 
+    int cur=0, prev=0; // fix me for dispersion
+    if( dispersionModel!=noDispersion )
+    {
+        printF("getHelmholtzForcing:ERROR: finish me for dispersion\n");
+        OV_ABORT("error");
+    }
+
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
     {
         MappedGrid & mg = cg[grid];
+        const int domain = cg.domainNumber(grid);
+        const Real & c = cd(domain);       
     // const IntegerArray & gid = mg.gridIndexRange();
         
         OV_GET_SERIAL_ARRAY(Real,f[grid],fLocal);
@@ -130,6 +144,14 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
             real dx[3]={1.,1.,1.};
             if( isRectangular )
                 mg.getDeltaX(dx);
+            int dispersionModelThisGrid=dispersionModel;
+            if( dispersionModel!=noDispersion )
+            {
+        // --- check if this grid has dispersion ---
+                const int domain = cg.domainNumber(grid);
+                const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);  
+                dispersionModelThisGrid = dmp.isDispersiveMaterial();  
+            }
       // int assignKnownSolutionAtBoundaries = 0;  // changed below 
             DataBase *pdb = &dbase;
       // Real cfl1 = pdb->get<real>("cfl");
@@ -192,7 +214,8 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
                 bcApproach,                      // ipar(17)
                 numberOfFrequencies,             // ipar(18)
                 assignCornerGhostPoints,         // ipar(19)
-                orderOfExtrapolation             // ipar(20)
+                orderOfExtrapolation,            // ipar(20)
+                dispersionModelThisGrid
                                       };
             Real cEM2 = c;
             if( solveHelmholtz ) 
@@ -282,6 +305,31 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
                 puTemp1 = uTemp1.getDataPointer();
                 puTemp2 = uTemp2.getDataPointer();
             }
+        // polarization vectors 
+            Real *pptr,*pnptr;
+            if( dispersionModel==noDispersion )
+            {
+                pptr = pu;   // current 
+                pnptr= pun;  // previous 
+            }
+            else
+            {
+        // --- Lookup info for the dispersion model ---
+                const int domain = cg.domainNumber(grid);
+                const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+                const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;      
+                if( numberOfPolarizationVectors>0 )
+                {
+          // --- Get grid functions for the dispersive model ----
+                    realMappedGridFunction & pCur = getDispersionModelMappedGridFunction( grid,cur  );
+                    realMappedGridFunction & pPrev= getDispersionModelMappedGridFunction( grid,prev );
+                    OV_GET_SERIAL_ARRAY(real, pCur,pLocal);
+                    OV_GET_SERIAL_ARRAY(real,pPrev,pmLocal);
+                    pptr = pLocal.getDataPointer();
+                    pnptr=pmLocal.getDataPointer();  // previous 
+            // ::display(pLocal,"pLocal");
+                }      
+            }
 
         int ierr=0;
         bcOptWave(mg.numberOfDimensions(),
@@ -289,6 +337,7 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
                             fLocal.getBase(2),fLocal.getBound(2),
                             indexRangeLocal(0,0), dimLocal(0,0), mg.isPeriodic(0),
                             *pu, *pun, *pmask, *prsxy, *pxy, *puTemp1, *puTemp2,
+                              *pptr, *pnptr, 
                             bcLocal(0,0), frequencyArray(0), 
                             pdb, ipar[0],rpar[0], ierr );
 

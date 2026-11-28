@@ -1,6 +1,8 @@
 #include "CgWave.h"
 #include "GenericGraphicsInterface.h"
 #include "ParallelUtility.h"
+#include "PlaneInterfaceExactSolution.h"
+
 // #include <cmath>
 
 #Include "knownSolutionMacros.h"
@@ -99,19 +101,28 @@ OV_GET_SERIAL_ARRAY_CONST(real,mg.vertex(),x);
 /// \param t (input) : time to eval solution
 /// \param grid (input) : grid number
 /// \param ua (output) : save solution here
+/// \param pa (output) : save polarization here for dispersive problems
 /// \param I1a,I2a,I3a (input) : eval solution at these points
 /// \param numberOfTimeDerivatives (input) : evaluate this many time-derivatives of the solution.
 ///     Normally  numberOfTimeDerivatives=0, but it can be 1 when the known solution is used
 //      to define boundary conditions 
 // ==========================================================================================
 int CgWave::
-getUserDefinedKnownSolution(real t,  int grid, 
-                            realArray & ua, const Index & I1a, const Index &I2a, const Index &I3a, 
+getUserDefinedKnownSolution( Real t,  int grid, 
+                            realArray & ua, realArray & pa, const Index & I1a, const Index &I2a, const Index &I3a, 
                             int numberOfTimeDerivatives /* = 0 */ )
 {
   Real cpu0 = getCPU();
 
-  const real & c= dbase.get<real>("c");
+  // const Real & c                        = dbase.get<real>("c");          // old way 
+  const RealArray & rho                 = dbase.get<RealArray>("rho");   // density
+  const RealArray & kappa               = dbase.get<RealArray>("kappa"); // bulk modulus
+  const RealArray & cd                  = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
+
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel"); 
+  // realCompositeGridFunction **& dmgf          = dbase.get<realCompositeGridFunction**>("dmgf");          // pointer to Dispersive Materials Grid functions  
+
   const real & dt= dbase.get<real>("dt");
 
   const int & numberOfFrequencies   = dbase.get<int>("numberOfFrequencies");
@@ -123,10 +134,15 @@ getUserDefinedKnownSolution(real t,  int grid,
   MappedGrid & mg = cg[grid];
   const int numberOfDimensions = cg.numberOfDimensions();
 
+  const int & numberOfDomains = cg.numberOfDomains();
+
+  const int domain = cg.domainNumber(grid);
+  const Real & c = cd(domain);        
+
   
   if( ! dbase.has_key("userDefinedKnownSolutionData") )
   {
-    printF("--MX-- getUserDefinedKnownSolution:ERROR: sub-directory `userDefinedKnownSolutionData' not found!\n");
+    printF("--CgWave-- getUserDefinedKnownSolution:ERROR: sub-directory `userDefinedKnownSolutionData' not found!\n");
     OV_ABORT("error");
   }
   DataBase & db =  dbase.get<DataBase>("userDefinedKnownSolutionData");
@@ -172,64 +188,148 @@ getUserDefinedKnownSolution(real t,  int grid,
 
     assert( numberOfTimeDerivatives<=1 ); 
 
-    const real amp = rpar[0];
-    real kx  = rpar[1]*twoPi;
-    real ky  = rpar[2]*twoPi;
-    real kz  = rpar[3]*twoPi;
+    const Real amp = rpar[0];
+    const Real kx  = rpar[1]*twoPi;
+    const Real ky  = rpar[2]*twoPi;
+    const Real kz  = rpar[3]*twoPi;
 
-    real k;
-    if( numberOfDimensions==2 )
-      k = sqrt( kx*kx + ky*ky );
-    else      
-      k = sqrt( kx*kx + ky*ky +kz*kz );
-      
-    const real omega = c*k;
-    
-    real x,y,z;
-    if( numberOfDimensions==2 )
+    if( dispersionModel==noDispersion )
     {
-      FOR_3D(i1,i2,i3,I1,I2,I3)
+      Real k;
+      if( numberOfDimensions==2 )
+        k = sqrt( kx*kx + ky*ky );
+      else      
+        k = sqrt( kx*kx + ky*ky +kz*kz );
+
+      const Real omega = c*k;
+
+      Real x,y,z;
+      if( numberOfDimensions==2 )
       {
-        if( !isRectangular )
+        FOR_3D(i1,i2,i3,I1,I2,I3)
         {
-          x= xLocal(i1,i2,i3,0);
-          y= xLocal(i1,i2,i3,1);
+          if( !isRectangular )
+          {
+            x= xLocal(i1,i2,i3,0);
+            y= xLocal(i1,i2,i3,1);
+          }
+          else
+          {
+            x=XC(iv,0);
+            y=XC(iv,1);
+          }
+          if( numberOfTimeDerivatives==0 )
+            uLocal(i1,i2,i3,0) = amp*sin( kx*x+ky*y - omega*t );
+          else
+            uLocal(i1,i2,i3,0) = (-omega*amp)*cos( kx*x+ky*y - omega*t );
         }
-        else
+      }
+      else
+      {
+        FOR_3D(i1,i2,i3,I1,I2,I3)
         {
-          x=XC(iv,0);
-          y=XC(iv,1);
+          if( !isRectangular )
+          {
+            x= xLocal(i1,i2,i3,0);
+            y= xLocal(i1,i2,i3,1);
+            z= xLocal(i1,i2,i3,2);
+          }
+          else
+          {
+            x=XC(iv,0);
+            y=XC(iv,1);
+            z=XC(iv,2);
+          }
+          if( numberOfTimeDerivatives==0 )
+            uLocal(i1,i2,i3,0) = amp*sin( kx*x+ky*y+kz*z - omega*t );
+          else
+            uLocal(i1,i2,i3,0) = (-omega*amp)*cos( kx*x+ky*y+kz*z - omega*t );
+
         }
-        if( numberOfTimeDerivatives==0 )
-          uLocal(i1,i2,i3,0) = amp*sin( kx*x+ky*y - omega*t );
-        else
-          uLocal(i1,i2,i3,0) = (-omega*amp)*cos( kx*x+ky*y - omega*t );
       }
     }
     else
-    {
+    {  
+
+      // --------- DISPERSIVE PLANE WAVE ----------
+
+      // Dispersive material parameters
+      DispersiveMaterialParameters & dmp = getDispersiveMaterialParameters(grid);
+      const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;
+      const Real alphaP = dmp.alphaP;
+
+      OV_GET_SERIAL_ARRAY(real, pa,pLocal); 
+
+      // const Real eps = rho(grid); // ************* CHECK ME *******************
+      // const Real eps = 1.0/alphaP; // CgWave scaling 
+
+      // evaluate the dispersion relation,  exp(i(k*x-omega*t))
+      //    omega is complex 
+      const real kk = twoPi*sqrt( kx*kx+ky*ky+kz*kz);
+      real sr, si;
+
+      assert( numberOfPolarizationVectors<10 );
+      real chir[10],chii[10],chiSumr,chiSumi;
+      dmp.evaluateDispersionRelation( c,kk, sr, si, chir,chii,chiSumr,chiSumi ); 
+
+      printF("--CgWave--userDefinedKnownSolution: GDM: dispersion: s=(%12.4e,%12.4e)\n",sr,si);
+
+      real expt=exp(sr*t);
+      real ct = cos(si*t)*expt, st=sin(si*t)*expt;
+
+      Real ctp = -si*sin(si*t)*expt + cos(si*t)*sr*expt; // d(ct)/dt 
+      Real stp =  si*cos(si*t)*expt + sin(si*t)*sr*expt; // d(sc)/dt 
+
+      Real x,y,z=0.;
       FOR_3D(i1,i2,i3,I1,I2,I3)
       {
         if( !isRectangular )
         {
           x= xLocal(i1,i2,i3,0);
           y= xLocal(i1,i2,i3,1);
-          z= xLocal(i1,i2,i3,2);
+          if( numberOfDimensions==3 ) z= xLocal(i1,i2,i3,2);
         }
         else
         {
           x=XC(iv,0);
           y=XC(iv,1);
-          z=XC(iv,2);
+          if( numberOfDimensions==3 ) z=XC(iv,2);
         }
+
+        real xi = twoPi*(kx*x + ky*y + kz*z);
+        real cx=cos(xi), sx=sin(xi);
+                
+        // solution is sin( k*x + si*t)*exp(sr*t)
         if( numberOfTimeDerivatives==0 )
-          uLocal(i1,i2,i3,0) = amp*sin( kx*x+ky*y+kz*z - omega*t );
+          uLocal(i1,i2,i3,0)=amp*( sx*ct+cx*st );
         else
-          uLocal(i1,i2,i3,0) = (-omega*amp)*cos( kx*x+ky*y+kz*z - omega*t );
+          uLocal(i1,i2,i3,0)=amp*( sx*ctp+cx*stp );
+
+        // -- POLARIZATION Vectors --
+        //   P*alphaP  = Im( chi(s) * E )  = Im( [chir + i*chii]*[ Er + i*Ei ] )
+        //             = chir*Ei + chii*Er 
+        //             = chir*(sx*ct + cx*st ) + chii*(cx*ct - sx*st) 
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+        {
+          if( numberOfTimeDerivatives==0 )
+            pLocal(i1,i2,i3,iv) = amp* (1./alphaP)*( (chir[iv]*ct  -chii[iv]*st  )*sx + (chir[iv]*st  +chii[iv]*ct  )*cx );
+          else
+            pLocal(i1,i2,i3,iv) = amp* (1./alphaP)*( (chir[iv]*ctp -chii[iv]*stp )*sx + (chir[iv]*stp +chii[iv]*ctp )*cx );
+        }
 
       }
-    }
-    
+    } // end if dispersion
+
+  }
+  else if( userKnownSolution=="planeWaveInterface" )
+  {
+    // ---- Scattering of a plane wave from an interface ----
+
+    PlaneInterfaceExactSolution & pies = dbase.get<PlaneInterfaceExactSolution>("planeInterfaceExactSolution");
+
+    pies.eval( t, cg, grid, ua, pa, I1,I2,I3, numberOfTimeDerivatives );
+
+
   }
   else if( userKnownSolution=="gaussianPlaneWave" )
   {
@@ -1402,6 +1502,8 @@ updateUserDefinedKnownSolution()
      dbase.put<DataBase>("userDefinedKnownSolutionData");
   DataBase & db =  dbase.get<DataBase>("userDefinedKnownSolutionData");
 
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel"); 
+
   if( !db.has_key("userKnownSolution") )
   {
     db.put<aString>("userKnownSolution");
@@ -1450,6 +1552,7 @@ updateUserDefinedKnownSolution()
   aString pbLabels[] = {
                         "no known solution",
                         "plane wave",
+                        "plane wave interface",
                         "gaussian plane wave",
                         "box Helmholtz",
                         "poly periodic",
@@ -1517,9 +1620,13 @@ updateUserDefinedKnownSolution()
     {
       userKnownSolution="unknownSolution";
     }
-    else if( answer=="plane wave" ) 
+    else if( answer=="plane wave" || answer=="plane wave interface" ) 
     {
-      userKnownSolution="planeWave";
+      if( answer=="plane wave")
+        userKnownSolution="planeWave";
+      else
+        userKnownSolution="planeWaveInterface";
+
       dbase.get<bool>("knownSolutionIsTimeDependent")=true;  // known solution depends on time
       
       gi.inputString(answer,"Enter amp,kx,ky,kz");
@@ -1530,26 +1637,62 @@ updateUserDefinedKnownSolution()
 
       // Save parameters in dbase so we can look them up in bcOptWave
       const Real amp=rpar[0], kx=rpar[1]*twoPi, ky=rpar[2]*twoPi, kz=rpar[3]*twoPi; 
-      const Real & c= dbase.get<real>("c");
-      real k;
-      if( cg.numberOfDimensions()==2 )
-        k = sqrt( kx*kx + ky*ky );
-      else      
-        k = sqrt( kx*kx + ky*ky +kz*kz );
-      const real omega = c*k;      
+      // const Real & c= dbase.get<real>("c");
 
-      // --new way: store variables here: 
-      dbase.get<Real>("ampPlaneWave")   = amp;
-      dbase.get<Real>("kxPlaneWave")    = kx;
-      dbase.get<Real>("kyPlaneWave")    = ky;
-      dbase.get<Real>("kzPlaneWave")    = kz;
-      dbase.get<Real>("phiPlaneWave")   = 0.; 
-      dbase.get<Real>("omegaPlaneWave") = omega;
+      if( userKnownSolution=="planeWave" )
+      {
+        const RealArray & cd = dbase.get<RealArray>("cd");    // speed of sound in the domain
+        assert( cg.numberOfDomains()==1 );
+        int domain=0;
+        const Real & c = cd(domain);    
 
-      
+        real k;
+        if( cg.numberOfDimensions()==2 )
+          k = sqrt( kx*kx + ky*ky );
+        else      
+          k = sqrt( kx*kx + ky*ky +kz*kz );
+        Real omega = c*k;   
+
+        // --new way: store variables here: --
+        dbase.get<Real>("ampPlaneWave")   = amp;
+        dbase.get<Real>("kxPlaneWave")    = kx;
+        dbase.get<Real>("kyPlaneWave")    = ky;
+        dbase.get<Real>("kzPlaneWave")    = kz;
+        dbase.get<Real>("phiPlaneWave")   = 0.; 
+        dbase.get<Real>("omegaPlaneWave") = omega;              
+      }
+      else if( userKnownSolution=="planeWaveInterface" )
+      {
+        assert( cg.numberOfDomains()==2 );
+
+        PlaneInterfaceExactSolution & pies = dbase.put<PlaneInterfaceExactSolution>("planeInterfaceExactSolution");
+        PlaneInterfaceExactSolution::JumpConditionsEnum jumpConditions = PlaneInterfaceExactSolution::tangentialJumpConditions;
+
+        Real kv[3]={rpar[0],rpar[1],rpar[2]}; // NOTE: exact solution scales these by 2*Pi
+
+        const RealArray & rho               = dbase.get<RealArray>("rho");   // density
+        const RealArray & kappa             = dbase.get<RealArray>("kappa"); // bulk modulus
+        const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain        
+
+        if( dispersionModel==noDispersion )
+        {
+          pies.initialize( cg, rho(0), kappa(0), rho(1), kappa(1), kv, amp, jumpConditions );
+        }
+        else
+        {
+          DispersiveMaterialParameters & dmp1 = getDomainDispersiveMaterialParameters(0);
+          DispersiveMaterialParameters & dmp2 = getDomainDispersiveMaterialParameters(1);
+          pies.initialize( cg, dmp1,dmp2, rho(0), kappa(0), rho(1), kappa(1), kv, amp, jumpConditions );
+        }
+
+      }
+
+   
+
     }
     else if( answer=="gaussian plane wave")
     {
+      
       printF("--- Gaussian plane wave (possibly modulated at frequency k0)--- \n"
              "    u(x,y,z,t) = exp( -beta*(xi^2) )*cos( k0*xi ) \n"
              " where \n"

@@ -18,7 +18,7 @@ int CgWave::adjustTimeStepAndFrequencies( const int it, Real & nextTimeToPlot )
 
     int & plotOptions                 = dbase.get<int>("plotOptions");
 
-    Real & c                          = dbase.get<real>("c");
+  // Real & c                          = dbase.get<real>("c");
     Real & cfl                        = dbase.get<real>("cfl");
     Real & tFinal                     = dbase.get<real>("tFinal");
     Real & tPlot                      = dbase.get<real>("tPlot");
@@ -319,8 +319,8 @@ int CgWave::adjustTimeStepAndFrequencies( const int it, Real & nextTimeToPlot )
 
 
     if( (debug & 2) && solveHelmholtz )   
-        printF("CgWave::advance: c=%g, numberOfFrequencies=%d, omega=%g, Tperiod=%g, numPeriods=%d, tFinal=%g, plotOptions=%d\n",
-                      c,numberOfFrequencies,omega,Tperiod,numPeriods,tFinal,plotOptions);
+        printF("CgWave::advance: numberOfFrequencies=%d, omega=%g, Tperiod=%g, numPeriods=%d, tFinal=%g, plotOptions=%d\n",
+                      numberOfFrequencies,omega,Tperiod,numPeriods,tFinal,plotOptions);
 
 
 

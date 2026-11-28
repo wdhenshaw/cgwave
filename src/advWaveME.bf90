@@ -691,9 +691,13 @@ end if
 
 
 ! Argument list
+! #defineMacro ARGLIST() nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,\
+!                        mask,xy,rsxy,  um,u,un, f, stencilCoeff, v, vh, lapCoeff, \
+!                        etax, etay, etaz, bc, frequencyArray, pdb, ipar, rpar, ierr
+! Argument list
 #defineMacro ARGLIST() nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,\
-                       mask,xy,rsxy,  um,u,un, f, stencilCoeff, v, vh, lapCoeff, \
-                       etax, etay, etaz, bc, frequencyArray, pdb, ipar, rpar, ierr
+                       mask,xy,rsxy,  um,u,un, f, stencilCoeff, v, vh,  pm,p,pn, lapCoeff, \
+                       etax, etay, etaz, bc, frequencyArray, pdb, ipar, rpar, ierr                       
 
 ! ==================================================================
 ! ==================================================================
@@ -704,6 +708,12 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
  real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
  real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
  real f(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+
+ ! Polarization vectors
+ real pm(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+ real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+ real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+  
  ! real fa(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b,0:*)  ! forcings at different times
  real stencilCoeff(0:*)   ! holds stencil coeffs
 

@@ -698,7 +698,7 @@ int CgWave::initializeDeflation()
       Real lambda = eig(0,eigNumber);
       
       if( true || debug>2 )
-        printF("deflate ied=%3d eigeNumber=%d: lambda=%12.4e, (multiplicity=%d) beta=%12.4e\n",ied,eigNumber,lambda,eigMultiplicity(eigNumber),beta(j));       
+        printF("deflate ied=%3d eigNumber=%4d: lambda=%12.4e, (multiplicity=%d) beta=%12.4e\n",ied,eigNumber,lambda,eigMultiplicity(eigNumber),beta(j));       
 
       // normalizeEigenvector( eigNumber );
 
@@ -722,7 +722,7 @@ int CgWave::initializeDeflation()
 
           Real lambda2 =  eig(0,eigNumber);
           if( 1==1 || debug>2 )
-            printF("deflate ied=%3d eigNumber=%d: lambda=%12.4e, (multiplicity=%d) *** duplicate ***\n",ied,eigNumber,lambda2,eigMultiplicity(eigNumber)); 
+            printF("deflate ied=%3d eigNumber=%4d: lambda=%12.4e, (multiplicity=%d) *** duplicate ***\n",ied,eigNumber,lambda2,eigMultiplicity(eigNumber)); 
 
         }
 

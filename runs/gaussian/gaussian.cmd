@@ -25,6 +25,7 @@ $chooseImplicitTimeStepFromCFL=1;
 $takeImplicitFirstStep=1;
 $useSuperGrid=0; 
 $bc1=""; $bc2=""; $bc3=""; $bc4=""; $bc5=""; $bc6="";
+@rho= (); @kappa = (); # material parameters -- these must be null for GetOptions to work, defaults are given below
 GetOptions( "omega=f"=>\$omega,"x0=f"=>\$x0,"y0=f"=>\$y0,"z0=f"=>\$z0,"beta=f"=>\$beta,"numPeriods=i"=>\$numPeriods,\
             "omegaSOR=f"=>\$omegaSOR,"tol=f"=>\$tol,"ad4=f"=>\$ad4,"cfl=f"=>\$cfl,"tp=f"=>\$tp,"tf=f"=>\$tf,"iMode=i"=>\$imode,\
             "solver=s"=>\$solver,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"maxIterations=i"=>\$maxIterations,"matlab=s"=>\$matlab,\
@@ -33,7 +34,7 @@ GetOptions( "omega=f"=>\$omega,"x0=f"=>\$x0,"y0=f"=>\$y0,"z0=f"=>\$z0,"beta=f"=>
             "debug=i"=>\$debug,"bcApproach=s"=>\$bcApproach,"meApproach=s"=>\$meApproach,"rectangular=s"=>\$rectangular,\
             "bc1=s"=>\$bc1,"bc2=s"=>\$bc2,"bc3=s"=>\$bc3,"bc4=s"=>\$bc4,"bc5=s"=>\$bc5,"bc6=s"=>\$bc6,\
             ,"beta2=f"=>\$beta2,"beta4=f"=>\$beta4,"beta6=f"=>\$beta6,\
-            "flushFrequency=i"=>\$flushFrequency,"takeImplicitFirstStep=i"=>\$takeImplicitFirstStep );
+            "flushFrequency=i"=>\$flushFrequency,"takeImplicitFirstStep=i"=>\$takeImplicitFirstStep,"rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa );
 printf("gaussian.cmd: x0=$x0 debug=$debug\n");
 # pause
 # 
@@ -42,6 +43,9 @@ if( $bc eq "n" ){ $bc="neumann"; }
 if( $bc eq "e" ){ $bc="evenSymmetry"; }
 if( $bc eq "r" ){ $bc="radiation"; }
 if( $bc eq "a" ){ $bc="absorbing"; }
+# -- set defaults for material parameters
+if( $rho[0] eq "" ){ @rho=(1,1,1,1,1,1,1,1,1); }
+if( $kappa[0] eq "" ){ @kappa=(1,1,1,1,1,1,1,1,1); }
 # 
 # ------ Start cgWave setup ------
 # time-stepping : explicit/implicit
@@ -50,6 +54,11 @@ if( $orderInTime > 0 ){ $cmd="orderInTime $orderInTime"; }else{ $cmd="#"; }
 $cmd
 # $beta2=0; $beta4=0; # beta2=0 : Trapezoidal, what should beta4 be ? 
 # implicit weights $beta2 $beta4
+#
+# Set material parameters for  multi-domain problems: fix me 
+rho, kappa: 0 $rho[0] $kappa[0] (domain, rho,kappa)
+rho, kappa: 1 $rho[1] $kappa[1] (domain, rho,kappa)
+#
 dtMax $dtMax
 implicit weights $beta2 $beta4 $beta6 $beta8
 if( $rectangular eq "explicit" ){ $chooseImplicitTimeStepFromCFL=0; }

@@ -1,18 +1,50 @@
 #
 #   Compute CONVergence rates for CgWave
 #
-# FINISH ME  -- THIS VERSION FROM CgMx
 #
 common = $(CG)/common
 
 wimp = ~/Dropbox/AMP/wimp
 
 # The convergence rate script is called conv.p
-all:  
-	ln -sf $(common)/src/conv.p .
+# all:  
+# 	ln -sf $(common)/src/conv.p .
 
 cgWave:
 	@cd ..;      $(MAKE) -$(MAKEFLAGS) cgWave
+
+
+# ++++++++++++++++++++++++++++++++++++++++++++++++++++
+# +++++++++++++++ RUNS FOR CGWAVE DOC ++++++++++++++++
+# ++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+planeWave:
+	conv.p tests.conv -option=planeWave -cg=square -order=4 -tf=.5 -tp=.5 -ng=4
+	cp results/planeWave_std_oneSidedsquareOrder4maxNorm.m ../doc/results
+	cp results/planeWave_square_Order4_std_oneSidedmaxNormConvTable.tex ../doc/tables
+	conv.p tests.conv -option=planeWave -cg=square -order=2 -tf=.5 -tp=.5 -ng=4
+	cp results/planeWave_std_oneSidedsquareOrder2maxNorm.m ../doc/results
+	cp results/planeWave_square_Order2_std_oneSidedmaxNormConvTable.tex ../doc/tables
+
+dispersivePlaneWave:
+	conv.p tests.conv -option=planeWave -cg=square -order=2 -tf=.5 -tp=.5 -dm=gdm -setKnownOnBoundaries=1 -useKnownFirstStep=1 -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -alphaP=0.1 -resStart=3 -ng=6
+	cp results/planeWave_std_oneSidedsquareOrder2_GDM1maxNorm.m ../doc/results
+	cp results/planeWave_square_Order2_std_oneSided_GDM1maxNormConvTable.tex ../doc/tables	
+	conv.p tests.conv -option=planeWave -cg=square -order=4 -tf=.5 -tp=.5 -dm=gdm -setKnownOnBoundaries=1 -useKnownFirstStep=1 -npv=1 -a0=1 1.5 -a1=.1 .2 -b0=1 2 -b1=.1 .2 -rho=2 -kappa=3 -alphaP=0.1 -resStart=3 -ng=6
+	cp results/planeWave_std_oneSidedsquareOrder4_GDM1maxNorm.m ../doc/results
+	cp results/planeWave_square_Order4_std_oneSided_GDM1maxNormConvTable.tex ../doc/tables	
+
+# --- GDM single-grid twilight-zone convergence (for the GDM section of cgWave.pdf) *new* Nov 28, 2026 ---
+GDMTZ = -option=tz -tz=trig -fx=2 -tf=.5 -tp=.1 -upwind=0 -ts=explicit -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -alphaP=1 -useKnownFirstStep=1
+gdmTZ:
+	conv.p tests.conv $(GDMTZ) -cg=nonSquare -order=2 -ng=4
+	sed 's/label{table:tzOrder2max}/label{table:gdmTZnonSquareOrder2}/' results/tz_nonSquare_Order2_std_oneSided_GDM1maxNormConvTable.tex > ../doc/tables/tz_nonSquare_Order2_std_oneSided_GDM1maxNormConvTable.tex
+	conv.p tests.conv $(GDMTZ) -cg=nonSquare -order=4 -ng=4
+	sed 's/label{table:tzOrder4max}/label{table:gdmTZnonSquareOrder4}/' results/tz_nonSquare_Order4_std_oneSided_GDM1maxNormConvTable.tex > ../doc/tables/tz_nonSquare_Order4_std_oneSided_GDM1maxNormConvTable.tex
+	conv.p tests.conv $(GDMTZ) -cg=nonBox -order=2 -ng=3
+	sed 's/label{table:tzOrder2max}/label{table:gdmTZnonBoxOrder2}/' results/tz_nonBox_Order2_std_oneSided_GDM1maxNormConvTable.tex > ../doc/tables/tz_nonBox_Order2_std_oneSided_GDM1maxNormConvTable.tex
+	conv.p tests.conv $(GDMTZ) -cg=nonBox -order=4 -ng=3
+	sed 's/label{table:tzOrder4max}/label{table:gdmTZnonBoxOrder4}/' results/tz_nonBox_Order4_std_oneSided_GDM1maxNormConvTable.tex > ../doc/tables/tz_nonBox_Order4_std_oneSided_GDM1maxNormConvTable.tex
 
 # ++++++++++++++++++++++++++++++++++++++++++++++++++++
 # +++++++++++++++ RUNS FOR WIMP PAPER ++++++++++++++++
@@ -84,6 +116,10 @@ cylScatSPIE:
 	cp cylScatstdoneSidedcicFixedSPIEUWCOrder2maxNorm.m $(wimp)/matlab/	
 	conv.p tests.conv -option=cylScat -cg=cicFixed -order=4 -kx=2 -tf=.4 -tp=.4 -upwind=1 -bc=d -cfl=.9 -ts=implicit -rectangular=explicit -ng=4
 	cp cylScatstdoneSidedcicFixedSPIEUWCOrder4maxNorm.m $(wimp)/matlab/
+
+
+clean:
+	rm -f cgWave.cmd cgWave.out cgWave.cmd cgWave.check results/results* results/*.tex results/*.out results/*.check results/*.m
 
 
 

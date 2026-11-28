@@ -1,0 +1,348 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+%  GDM : interface conditions   *new* Nov 28, 2026
+% -------------------------------------------------------------------------------------------------------
+\newcommand{\jump}[1]{\big[\,#1\,\big]}
+\section{Interface conditions for the GDM equations} \label{sec:gdmInterface}
+
+This section describes the treatment of an interface between two materials, each of which may be
+dispersive (GDM) or non-dispersive. The two sides are denoted by subscripts $1$ and $2$ (domains on the
+``left'' and ``right'' of the interface) and $\nv$ is the unit normal to the interface (assumed to be the
+same on both sides). Within each domain the solution satisfies the scaled GDM equations~\eqref{eq:gdmScaled}
+with parameters $(\rho_k,\kappa_k,c_k,\alpha_{P,k})$ and GDM coefficients $(a_{0,m},a_{1,m},b_{0,m},b_{1,m})_k$;
+a non-dispersive domain is simply one with $\Npv=0$.
+The interface conditions are applied after the interior update (Section~\ref{sec:gdmSingleGrid}) has
+computed $U^{n+1}$ and $P_m^{n+1}$ at all interior and interface points; they determine the values on the interface
+and on the ghost points next to the interface.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Jump conditions and compatibility conditions} \label{sec:gdmJumpConditions}
+
+The primary interface conditions are continuity of the solution and of the normal flux,
+\ba
+   \jump{u} = 0, \qquad \jump{\kappa\, \p_\nv u} = 0 , \label{eq:gdmPrimaryJumps}
+\ea
+where $\jump{w}=w_1-w_2$. Additional \textsl{compatibility} conditions are obtained by differentiating these
+conditions in time and using the governing equations. Since $\p_t^2 u = c^2\Lap u - \alphaP \p_t^2 P + \fu$,
+\bse
+\label{eq:gdmCompatJumps}
+\ba
+  & \jump{\p_t^2 u} = \jump{ c^2\Lap u - \alphaP\, \p_t^2 P + \fu } = 0, \label{eq:gdmJumpUtt}\\
+  & \jump{\kappa\,\p_\nv \p_t^2 u} = \jump{ \kappa\big( c^2\p_\nv\Lap u - \alphaP\, \p_\nv \p_t^2 P + \p_\nv \fu \big) } = 0, \label{eq:gdmJumpUttn}\\
+  & \jump{\p_t^4 u} = \jump{ c^4\Lap^2 u - \alphaP\big( c^2\Lap \p_t^2 P + \p_t^4 P \big) + c^2\Lap\fu + \p_t^2 \fu } = 0 . \label{eq:gdmJumpUtttt}
+\ea
+\ese
+The last condition follows from $\p_t^4 u = c^2\Lap\p_t^2 u - \alphaP\p_t^4 P + \p_t^2\fu$ and substituting for $\p_t^2 u$.
+For a non-dispersive material the $P$ terms vanish and the conditions reduce to the usual ones,
+$\jump{c^2\Lap u}=0$, $\jump{\kappa c^2\p_\nv\Lap u}=0$ and $\jump{c^4\Lap^2 u}=0$.
+
+\mni
+The second-order accurate scheme uses $\jump{\kappa\p_\nv u}=0$ and~\eqref{eq:gdmJumpUtt} to determine one ghost line on
+each side. The fourth-order accurate scheme uses $\jump{\kappa\p_\nv u}=0$ and~\eqref{eq:gdmJumpUtt}--\eqref{eq:gdmJumpUtttt}
+to determine two ghost lines on each side.
+
+\mni\textbf{Values on the interface.} The condition $\jump{u}=0$ is imposed by setting the interface values on both sides
+to the impedance-weighted average $u_I=(\eta_1 u_1 + \eta_2 u_2)/(\eta_1+\eta_2)$, $\eta_k=\rho_k c_k$
+(the same as for the non-dispersive problem).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Time derivatives of the polarization vectors at the new time} \label{sec:gdmPtt}
+
+The compatibility conditions~\eqref{eq:gdmCompatJumps} involve $\p_t^2 P_m$ (and, at fourth order, $\p_t^4 P_m$,
+$\p_\nv\p_t^2 P_m$ and $\Lap\p_t^2 P_m$) at the new time $t^{n+1}$. These are expressed in terms of quantities
+at $t^{n+1}$ and $t^n$ using one-sided (in time) approximations together with the GDM equations.
+
+\mni\textbf{Second-order approximation.}
+Let $E=U^{n+1}$, $E_-=U^n$, $P_m=P_m^{n+1}$, $P_{m,-}=P_m^n$ and $L_E = c^2\Lap U^{n+1}$ (note that $L_E$ depends on the
+unknown ghost values). The second-order approximations are obtained from the Taylor expansions
+\ba
+  \p_t w(t^{n+1}) = \f{w^{n+1}-w^n}{\dt} + \half\dt\,\p_t^2 w(t^{n+1}) + O(\dt^2), \qquad w=u,~P_m, \label{eq:gdmTaylor2}
+\ea
+together with the equations for $P_m$ and
+\ba
+  \p_t^2 u = L_E - \alphaP S + \fu, \qquad S \eqdef \sum_{k=1}^{\Npv} \p_t^2 P_k . \label{eq:gdmUttS}
+\ea
+Note that all of the polarization vectors are coupled through $\p_t^2 u$.
+This gives a linear system for $\p_t u$, $\p_t P_m$ and $\p_t^2 P_m$ whose solution can be written in closed form.
+Let $Q_m$ denote the solution for $\p_t^2 P_m$ obtained if the term $\alphaP S$ in~\eqref{eq:gdmUttS} is dropped,
+\bse
+\label{eq:gdmPtt2}
+\ba
+  & Q_m = \f{2}{\hat d_m}\Big[ \half\dt\, a_{1,m} (L_E+\fu) + \big(a_{0,m} + \tfrac{a_{1,m}}{\dt}\big) E - \tfrac{a_{1,m}}{\dt} E_-
+                       - \big(b_{0,m} + \tfrac{b_{1,m}}{\dt}\big) P_m + \tfrac{b_{1,m}}{\dt} P_{m,-} + f_{P,m} \Big], \\
+  & \hat d_m = 2 + b_{1,m}\dt .
+\ea
+Since $S$ enters each equation only through the term $-\half\dt\, a_{1,m}\alphaP S$ in $\p_t u$, the solution of the
+coupled system is
+\ba
+  & \p_t^2 P_m = Q_m - q_m S, \qquad q_m = \f{\alphaP a_{1,m}\dt}{\hat d_m}, \qquad
+  S = \f{\sum_m Q_m}{1+\sum_m q_m} .
+\ea
+\ese
+The approximation is exact when $u$ and $P_m$ are quadratic in time. Writing $S = C_L\, L_E + F_P$, where
+$C_L = \big(\sum_m a_{1,m}\dt/\hat d_m\big)/\big(1+\sum_m q_m\big)$ and $F_P$ contains the remaining terms,
+and substituting into~\eqref{eq:gdmJumpUtt} gives the second-order condition
+\ba
+  \jump{ \beta\, c^2\Lap u - \alphaP F_P + \fu } = 0, \qquad \beta = 1 - \alphaP C_L . \label{eq:gdmJumpOrder2}
+\ea
+The factor $\beta$ depends only on $\dt$ and the GDM parameters.
+For a single polarization vector $C_L = a_1\dt/(2+(\alphaP a_1+b_1)\dt)$.
+In the code $Q_m$ is evaluated with the coefficients \texttt{c2PttLE}, \texttt{c2PttE}, \ldots, \texttt{c2PttfP}
+of the file \texttt{interfaceAdeGdmOrder2.h} with \texttt{alpha=0}, and then $S$ is formed as above
+(macro \texttt{getGDMForcingOrder2}).
+
+\mni\textbf{Fourth-order approximations.}
+The fourth-order scheme requires $S$ to fourth-order accuracy in~\eqref{eq:gdmJumpUtt}, and
+$\p_\nv S$, $c^2\Lap S$ and $\sum_m \p_t^4 P_m$ to second-order accuracy in~\eqref{eq:gdmJumpUttn}
+and~\eqref{eq:gdmJumpUtttt}. These are computed at each interface point in three steps (macro \texttt{getGDMForcingOrder4}):
+\begin{enumerate}
+  \item \textsl{Second-order values.} $\p_t^2 P_m$, $\p_t P_m$ and $\p_t u$ are computed from~\eqref{eq:gdmPtt2}
+     and~\eqref{eq:gdmTaylor2}. Since the coefficients of~\eqref{eq:gdmPtt2} are constant in space, applying the same
+     formulas to the Laplacians ($c^4\Lap^2 U^{n+1}$, $c^2\Lap U^{n+1}$, $c^2\Lap U^n$, $c^2\Lap P_m^{n+1}$, $c^2\Lap P_m^n$,
+     $c^2\Lap\fu$, $c^2\Lap f_{P,m}$) gives $c^2\Lap S$ and $c^2\Lap\p_t u$, and applying them to the normal derivatives
+     gives $\p_\nv S$.
+  \item \textsl{Higher time derivatives (second order).} Using the values from step 1,
+     \bas
+       & \p_t^3 P_m = -b_{1,m}\p_t^2 P_m - b_{0,m}\p_t P_m + a_{0,m}\p_t u + a_{1,m}\p_t^2 u + \p_t f_{P,m}, \\
+       & \p_t^3 u = c^2\Lap \p_t u - \alphaP\sum_m \p_t^3 P_m + \p_t \fu, \\
+       & \p_t^4 P_m = -b_{1,m}\p_t^3 P_m - b_{0,m}\p_t^2 P_m + a_{0,m}\p_t^2 u + a_{1,m}\p_t^3 u + \p_t^2 f_{P,m}, \\
+       & \p_t^4 u = c^4\Lap^2 u - \alphaP\, c^2\Lap S + c^2\Lap\fu - \alphaP\sum_m \p_t^4 P_m + \p_t^2 \fu .
+     \eas
+  \item \textsl{Fourth-order $S$.} Carrying the Taylor expansions one step further,
+     $(w^{n+1}-w^n)/\dt = \p_t w - \half\dt\,\p_t^2 w + \f{\dt^2}{6}\p_t^3 w - \f{\dt^3}{24}\p_t^4 w + O(\dt^4)$,
+     shows that a fourth-order accurate $S$ is obtained from~\eqref{eq:gdmPtt2} if $E_-$ and $P_{m,-}$ are replaced by
+     \ba
+        E_- + \f{\dt^3}{6}\p_t^3 u - \f{\dt^4}{24}\p_t^4 u , \qquad
+        P_{m,-} + \f{\dt^3}{6}\p_t^3 P_m - \f{\dt^4}{24}\p_t^4 P_m ,
+     \ea
+     with the higher derivatives from step 2.
+\end{enumerate}
+These formulas are valid for any number of polarization vectors.
+(An earlier version used maple-generated coefficients for a single polarization vector, file \texttt{interfaceAdeGdmOrder4New.h};
+for $\Npv=1$ the formulas above reproduce its $\p_t^4 P$ exactly and agree with its fourth-order $\p_t^2 P$ to $O(\dt^4)$.)
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Discrete interface conditions: second order} \label{sec:gdmInterfaceOrder2}
+
+At second order the unknowns at each interface point are the ghost values $U_1(-1)$ and $U_2(-1)$ (one ghost line on
+each side). The two equations are
+\bse
+\label{eq:gdmInterfaceDiscrete2}
+\ba
+  & \jump{\kappa\, \nv\cdot\grad_{2h} U^{n+1} } = 0, \\
+  & \jump{ \beta\, c^2\Lap_{2h} U^{n+1} - \alphaP F_P + \fu } = 0,
+\ea
+\ese
+where $\grad_{2h}$ and $\Lap_{2h}$ are the second-order accurate (mapped) approximations.
+Both equations are linear in the two unknowns:
+\begin{itemize}
+  \item Rectangular grids (routines \texttt{22r}, \texttt{32r}): the $2\times2$ matrix is the same at all points on the interface
+        and is formed and factored once.
+  \item Curvilinear grids (routines \texttt{22c}, \texttt{32c}): the normal and the coefficients of the ghost values in
+        $\nv\cdot\grad_{2h}$ and $\Lap_{2h}$ (which involve the metric terms) vary along the interface, and the $2\times2$
+        matrix is formed and solved at each point.
+\end{itemize}
+In all cases the matrix is the same as for the non-dispersive problem except that the row for~\eqref{eq:gdmJumpUtt}
+is scaled by $\beta_1$, $\beta_2$.
+Before the jump conditions are applied the ghost values of $U$ and $P_m$ are assigned by extrapolation
+(the extrapolated values of $U$ are the initial guesses that are then replaced). At second order only point values of
+$P_m$ on the interface are needed.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Discrete interface conditions: fourth order} \label{sec:gdmInterfaceOrder4}
+
+At fourth order the unknowns at each interface point are the ghost values $U_1(-1)$, $U_2(-1)$, $U_1(-2)$, $U_2(-2)$
+and the four equations are
+\bse
+\label{eq:gdmInterfaceDiscrete4}
+\ba
+  & \jump{\kappa\, \nv\cdot\grad_{4h} U^{n+1} } = 0, \\
+  & \jump{ c^2\Lap_{4h} U^{n+1} - \alphaP (\p_t^2 P)^{(4)} + \fu } = 0, \\
+  & \jump{ \kappa\big( c^2\nv\cdot\grad_{2h}\Lap_{2h} U^{n+1} - \alphaP\, (\p_\nv \p_t^2 P)^{(2)} + \p_\nv\fu \big) } = 0, \\
+  & \jump{ c^4\Lap_{2h}^2 U^{n+1} - \alphaP\big( (c^2\Lap\p_t^2 P)^{(2)} + (\p_t^4 P)^{(2)} \big) + c^2\Lap\fu + \p_t^2\fu } = 0,
+\ea
+\ese
+where the superscripts $(4)$ and $(2)$ denote the fourth and second-order approximations of
+Section~\ref{sec:gdmPtt}. The fourth-order derivatives of $P_m$ (e.g.~$\Lap_{4h}P_m$) use the ghost values of $P_m$, which
+are assigned by fifth-order extrapolation.
+The equations are solved in two stages (the same as for the non-dispersive problem):
+\begin{description}
+  \item[Stage I:] the first ghost line is assigned to second-order accuracy using the second-order
+       conditions~\eqref{eq:gdmInterfaceDiscrete2}, but with the residuals evaluated with fourth-order accurate
+       derivatives. This is done at extra points in the tangential directions so that the mixed derivatives
+       in Stage II see second-order accurate values on the first ghost line.
+  \item[Stage II:] the two ghost lines are assigned by solving~\eqref{eq:gdmInterfaceDiscrete4}.
+\end{description}
+The discrete equations~\eqref{eq:gdmInterfaceDiscrete4} are linear in the four unknowns, but the coefficients are
+tedious to write down (they involve the GDM coefficients through $(\p_t^2 P)^{(4)}$ etc.).
+The $4\times4$ matrix is therefore formed by perturbation: the residuals are evaluated, each unknown in turn is
+increased by $\delta=1$, the residuals are evaluated again and the differences give the columns of the matrix.
+Since the equations are linear this gives the exact matrix (up to round-off).
+\begin{itemize}
+  \item Rectangular grids (routines \texttt{24r}, \texttt{34r}): the matrix is the same at all points; it is formed at the
+       first interface point and factored once per call.
+  \item Curvilinear grids (routines \texttt{24c}, \texttt{34c}): the matrix is formed and factored at each point.
+       The matrices are not saved between calls since they depend on $\dt$ through the GDM coefficients.
+       The ghost values at neighbouring points that enter through the cross-derivative terms are treated explicitly;
+       an optional Jacobi update and relaxation parameter \texttt{omega} are supported.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Mixed interfaces and twilight-zone forcing} \label{sec:gdmInterfaceTZ}
+
+\mni\textbf{Mixed interfaces.} If one side is non-dispersive ($\Npv=0$) its $P$ terms are zero ($\beta=1$, $F_P=0$) and the
+same routines are used. If both sides are non-dispersive the non-dispersive interface routines are called.
+
+\mni\textbf{Twilight-zone forcing.}
+The TZ forcings $\fu$ and $f_{P,m}$ are defined separately in each domain by~\eqref{eq:gdmTZforcing} using the
+material parameters of that domain. The TZ solution $u_e$ is the same function on both sides, so it satisfies
+$\jump{u_e}=0$ and $\jump{\p_t^2 u_e}=0$; since the conditions~\eqref{eq:gdmJumpUtt} and~\eqref{eq:gdmJumpUtttt}
+are expressions for $\p_t^2 u$ and $\p_t^4 u$ (including the forcing) they are automatically consistent.
+However $\jump{\p_\nv u_e}=0$ implies $\jump{\kappa\p_\nv u_e}=(\kappa_1-\kappa_2)\p_\nv u_e \ne 0$ when $\kappa_1\ne\kappa_2$,
+and the flux conditions are therefore adjusted to
+\ba
+  \jump{\kappa\,\p_\nv u} = (\kappa_1-\kappa_2)\,\p_\nv u_e , \qquad
+  \jump{\kappa\,\p_\nv\p_t^2 u} = (\kappa_1-\kappa_2)\,\p_\nv\p_t^2 u_e .
+\ea
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Implementation} \label{sec:gdmInterfaceCode}
+
+The interface routines are generated from \texttt{src/interfaceWave.bf90}, which includes the GDM macros in
+\texttt{src/gdmInterfaceMacros.h}. Separate files are generated for each case (Table~\ref{tab:gdmInterfaceRoutines}).
+The routine \texttt{callInterfaceRoutine} calls the GDM version if either side is dispersive.
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|l|l|} \hline
+  case   & generated file            & macros (Stage I / Stage II) \\ \hline
+  2D, order 2, rectangular  & \texttt{interfaceWaveGDM2dOrder2r.f90} & \texttt{22r} \\
+  2D, order 2, curvilinear  & \texttt{interfaceWaveGDM2dOrder2c.f90} & \texttt{22c} \\
+  2D, order 4, rectangular  & \texttt{interfaceWaveGDM2dOrder4r.f90} & \texttt{22r} / \texttt{24r} \\
+  2D, order 4, curvilinear  & \texttt{interfaceWaveGDM2dOrder4c.f90} & \texttt{22c} / \texttt{24c} \\
+  3D, order 2, rectangular  & \texttt{interfaceWaveGDM3dOrder2r.f90} & \texttt{32r} \\
+  3D, order 2, curvilinear  & \texttt{interfaceWaveGDM3dOrder2c.f90} & \texttt{32c} \\
+  3D, order 4, rectangular  & \texttt{interfaceWaveGDM3dOrder4r.f90} & \texttt{32r} / \texttt{34r} \\
+  3D, order 4, curvilinear  & \texttt{interfaceWaveGDM3dOrder4c.f90} & \texttt{32c} / \texttt{34c} \\ \hline
+\end{tabular}
+\caption{Generated GDM interface routines. The macro \texttt{22r} denotes \texttt{assignGDMInterfaceGhost22r}, etc.
+In Stage I of the fourth-order schemes the second-order macros are evaluated with fourth-order accurate residuals
+(option \texttt{PREDICT\_ORDER\_4} for the rectangular case).}
+\label{tab:gdmInterfaceRoutines}
+\end{center}
+\end{table}
+Other macros in \texttt{gdmInterfaceMacros.h}: \texttt{getGDMForcingOrder2} and \texttt{getGDMForcingOrder4} evaluate
+the approximations of Section~\ref{sec:gdmPtt}; \texttt{evalGDMInterfaceEquations24} and \texttt{evalGDMInterfaceEquations34}
+evaluate the residuals of~\eqref{eq:gdmInterfaceDiscrete4}; \texttt{evalTZForcingGDM2d}, \texttt{evalTZForcingGDM3d},
+\texttt{evalTZForcingGDM2dOrder4} and \texttt{evalTZForcingGDM3dOrder4} evaluate the TZ forcings and their derivatives.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Verification} \label{sec:gdmInterfaceVerification}
+
+The results in this section use two domains with $(\rho_1,\kappa_1)=(1,1)$, $(\rho_2,\kappa_2)=(2,3)$ and GDM coefficients
+$(a_0,a_1,b_0,b_1)=(1,.1,1,.1)$ in domain 1 and $(2,.2,3,.3)$ in domain 2, $\alphaP=1$, $\Npv=1$, explicit time-stepping,
+Dirichlet boundary conditions on the outer boundaries and the known solution for the first time step, e.g.
+\begin{verbatim}
+cgWave -noplot runs/tz/tz.cmd -g=twoSquaresInterfacee2.order4 -tz=trig
+   -tf=.5 -tp=.1 -orderInTime=4 -bc=d -cfl=.95 -useKnownFirstStep=1
+   -dm=gdm -numDomains=2 -rho=1 2 -kappa=1 3
+   -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1
+   -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -go=go
+\end{verbatim}
+The grids \texttt{twoNonSquaresInterface} and \texttt{twoNonBoxesInterface} are Cartesian grids stored as curvilinear grids;
+the rotated grids are built with \texttt{twoSquaresInterface.cmd -angle=30} (2D) and
+\texttt{twoBoxesInterface.cmd -angle=30 -rotAxis=2 -angle2=20 -rotAxis2=1} (3D, so that the normal has three nonzero components).
+Note that none of these grids has a curved interface (the metric derivatives are zero).
+
+\mni\textbf{Polynomial twilight zone.} With polynomial TZ functions of degree 2 in time and degree $p$ in space the
+schemes of order $p$ are exact, for both dispersive sides, mixed (one side non-dispersive) and non-dispersive interfaces.
+Table~\ref{tab:gdmInterfacePoly} shows representative errors at $t=0.2$ (these runs are in the regression tests).
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|l|c|c|c|} \hline
+ routine & grid & degree (time,space) & error $u$ & error $P$ \\ \hline
+ 22r & twoSquaresInterfacee1.order2     & (2,2) & \num{8.9}{-16} & \num{1.1}{-15} \\
+ 22c & twoNonSquaresInterfacee1.order2  & (2,2) & \num{1.8}{-15} & \num{1.1}{-15} \\
+ 24r & twoSquaresInterfacee1.order4     & (2,4) & \num{4.4}{-15} & \num{4.0}{-15} \\
+ 24c & twoNonSquaresInterfacee1.order4  & (2,4) & \num{4.4}{-15} & \num{4.0}{-15} \\
+ 32r & twoBoxesInterfacee1.order2       & (2,2) & \num{3.6}{-15} & \num{5.8}{-15} \\
+ 32c & twoNonBoxesInterfacee1.order2    & (2,2) & \num{4.0}{-15} & \num{5.8}{-15} \\
+ 34r & twoBoxesInterfacee1.order4       & (2,4) & \num{4.9}{-15} & \num{6.7}{-15} \\
+ 34c & twoNonBoxesInterfacee1.order4    & (2,4) & \num{5.8}{-15} & \num{6.7}{-15} \\ \hline
+\end{tabular}
+\caption{GDM interfaces: max-norm errors at $t=0.2$ for polynomial twilight-zone solutions.}
+\label{tab:gdmInterfacePoly}
+\end{center}
+\end{table}
+
+\mni
+For the fourth-order schemes the results are not exact for polynomials of degree 3 or 4 in time. This is a truncation
+error from the second-order approximations of $\p_\nv\p_t^2 P$, $\Lap\p_t^2 P$ and $\p_t^4 P$, and it decreases as $\dt$ is
+reduced (Table~\ref{tab:gdmInterfaceDt}); the non-dispersive interface is exact in this case.
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|c|c|c|} \hline
+ $\dt$ & 24r (twoSquaresInterfacee1.order4) & 34r (twoBoxesInterfacee1.order4) \\ \hline
+ $1.0\times10^{-2}$   & \num{1.4}{-11} & \num{7.3}{-11} \\
+ $5.0\times10^{-3}$   & \num{6.0}{-12} & \num{3.1}{-11} \\
+ $2.5\times10^{-3}$   & \num{1.9}{-12} & \num{9.4}{-12} \\
+ $1.25\times10^{-3}$  & \num{5.7}{-13} & \num{2.6}{-12} \\ \hline
+\end{tabular}
+\caption{GDM interfaces, fourth order: max-norm error at $t=0.04$ for a polynomial TZ solution of degree 4 in space and time
+as the time step is reduced.}
+\label{tab:gdmInterfaceDt}
+\end{center}
+\end{table}
+
+\mni\textbf{Trigonometric twilight zone.} Table~\ref{tab:gdmInterfaceTrig} shows max-norm errors at $t=0.5$ for
+trigonometric TZ solutions on a sequence of grids with resolution factors $1,2,4,8$, for the GDM interface and
+for the non-dispersive interface (\texttt{-dm=none}) on the same grids. The expected second and fourth-order
+convergence is obtained. (Results for mixed interfaces, $\Npv=1$ on one side and $\Npv=0$ on the other, are similar;
+with $\Npv=0$ on both sides the GDM option reproduces the non-dispersive results exactly.)
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|l|l|c|c|c|c|} \hline
+ routine & grid & model & factor 1 & factor 2 & factor 4 & factor 8 \\ \hline
+ 24r & twoSquaresInterface.order4    & GDM  & \num{1.1}{-2} & \num{4.5}{-4} & \num{1.5}{-5} & \num{4.4}{-7} \\
+     &                               & none & \num{1.1}{-2} & \num{4.6}{-4} & \num{1.5}{-5} & \num{4.4}{-7} \\ \hline
+ 24c & twoRotSquaresInterface.order4 & GDM  & \num{2.7}{-2} & \num{1.4}{-3} & \num{6.2}{-5} & \num{3.4}{-6} \\
+     &                               & none & \num{1.7}{-2} & \num{9.5}{-4} & \num{3.3}{-5} & \num{1.3}{-6} \\ \hline
+ 32r & twoBoxesInterface.order2      & GDM  & \num{7.0}{-3} & \num{2.4}{-3} & \num{7.4}{-4} & \num{1.9}{-4} \\
+     &                               & none & \num{7.2}{-3} & \num{2.5}{-3} & \num{7.5}{-4} & \num{1.9}{-4} \\ \hline
+ 32c & twoRotBoxesInterface.order2   & GDM  & \num{1.1}{-1} & \num{2.5}{-2} & \num{6.3}{-3} & \num{1.6}{-3} \\
+     &                               & none & \num{1.1}{-1} & \num{2.6}{-2} & \num{6.5}{-3} & \num{1.6}{-3} \\ \hline
+ 34r & twoBoxesInterface.order4      & GDM  & \num{4.7}{-3} & \num{2.6}{-4} & \num{9.3}{-6} & \num{2.8}{-7} \\
+     &                               & none & \num{4.6}{-3} & \num{2.5}{-4} & \num{9.3}{-6} & \num{2.8}{-7} \\ \hline
+ 34c & twoRotBoxesInterface.order4   & GDM  & \num{1.3}{-1} & \num{6.4}{-3} & \num{2.4}{-4} &  \\
+     &                               & none & \num{1.3}{-1} & \num{6.5}{-3} & \num{2.4}{-4} &  \\ \hline
+\end{tabular}
+\caption{GDM interfaces: max-norm errors in $u$ at $t=0.5$ for trigonometric twilight-zone solutions.}
+\label{tab:gdmInterfaceTrig}
+\end{center}
+\end{table}
+
+\mni\textbf{More than one polarization vector.}
+Table~\ref{tab:gdmInterfaceNpv2} shows results with $\Npv=2$ in each domain, with GDM coefficients
+$(a_0,a_1,b_0,b_1)=(1,.1,1,.1)$, $(1.1,.15,1.5,.2)$ in domain 1 and $(2,.2,3,.3)$, $(1.5,.25,2,.25)$ in domain 2
+(\texttt{-npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=2 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25}).
+The polynomial TZ results are exact; they are also exact for $\Npv=3$ and for mixed cases ($\Npv=2$ on one side and
+$\Npv=1$ or $0$ on the other). (If the coupling of the $P_m$ through $\p_t^2 u$ is neglected the errors in these
+polynomial tests are about $10^{-9}$ at second order and $10^{-8}$ at fourth order.)
+The trigonometric TZ results converge at the expected rates with errors close to those for $\Npv=1$.
+Several of these cases are included in the regression tests (\texttt{*GDMnpv2*}).
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|l|c|c|c|c|c|} \hline
+ routine & grid & poly error $u$ & factor 1 & factor 2 & factor 4 & factor 8 \\ \hline
+ 22r & twoSquaresInterface.order2     & \num{3.1}{-15} & \num{5.3}{-2} & \num{1.3}{-2} & \num{3.4}{-3} &  \\
+ 32c & twoNonBoxesInterface.order2    & \num{2.7}{-15} & \num{6.9}{-3} & \num{2.4}{-3} & \num{7.2}{-4} &  \\
+ 32c & twoRotBoxesInterface.order2    & \num{2.7}{-15} & \num{1.1}{-1} & \num{2.4}{-2} & \num{6.0}{-3} &  \\
+ 24r & twoSquaresInterface.order4     & \num{3.6}{-15} & \num{1.1}{-2} & \num{4.5}{-4} & \num{1.5}{-5} & \num{4.4}{-7} \\
+ 24c & twoRotSquaresInterface.order4  & \num{4.9}{-15} & \num{2.8}{-2} & \num{1.4}{-3} & \num{6.3}{-5} & \num{3.4}{-6} \\
+ 34r & twoBoxesInterface.order4       & \num{4.0}{-15} & \num{4.9}{-3} & \num{2.6}{-4} & \num{9.4}{-6} &  \\
+ 34c & twoRotBoxesInterface.order4    & \num{4.9}{-15} & \num{1.2}{-1} & \num{6.2}{-3} & \num{2.3}{-4} &  \\ \hline
+\end{tabular}
+\caption{GDM interfaces with $\Npv=2$ in each domain: max-norm errors in $u$ for polynomial TZ (degree 2 in time and
+$p$ in space, factor 1, $t=0.03$) and for trigonometric TZ ($t=0.5$) on grids with resolution factors $1,2,4,8$.}
+\label{tab:gdmInterfaceNpv2}
+\end{center}
+\end{table}

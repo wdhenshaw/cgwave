@@ -12,7 +12,12 @@ outputHeader()
 
   const int & np = dbase.get<int>("np");
 
-  const real & c                            = dbase.get<real>("c");
+  // const real & c                            = dbase.get<real>("c");          // old way 
+  const RealArray & rho                     = dbase.get<RealArray>("rho");   // density
+  const RealArray & kappa                   = dbase.get<RealArray>("kappa"); // bulk modulus
+  const RealArray & cd                      = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
+
   const real & cfl                          = dbase.get<real>("cfl");
   const real & tFinal                       = dbase.get<real>("tFinal");
   const real & tPlot                        = dbase.get<real>("tPlot");
@@ -39,6 +44,9 @@ outputHeader()
   const aString & knownSolutionOption       = dbase.get<aString>("knownSolutionOption"); 
   const int & applyKnownSolutionAtBoundaries = dbase.get<int>("applyKnownSolutionAtBoundaries");
 
+  const DispersionModelEnum & dispersionModel= dbase.get<DispersionModelEnum>("dispersionModel");
+  const aString & dispersionModelName       = dbase.get<aString>("dispersionModelName");
+
   const IntegerArray & gridIsImplicit       = dbase.get<IntegerArray>("gridIsImplicit");
   const RealArray & bImp                    = dbase.get<RealArray>("bImp");
   const RealArray & cImp                    = dbase.get<RealArray>("cImp");
@@ -57,7 +65,7 @@ outputHeader()
 
   const int & solveForScatteredField        = dbase.get<int>("solveForScatteredField");
   const int & plotScatteredField            = dbase.get<int>("plotScatteredField");
-	      
+        
   const int & solveHelmholtz                = dbase.get<int>("solveHelmholtz");
   const int & computeEigenmodes             = dbase.get<int>("computeEigenmodes");
   const int & numEigsToCompute              = dbase.get<int>("numEigsToCompute"); // number of eigenpairs to compute 
@@ -114,9 +122,9 @@ outputHeader()
   {
     FILE *file = fileio==0 ? logFile : stdout; 
     fPrintF(file,"\n"
-	    "*********************************************************************************\n"
-	    "           CgWave : Wave Equation Solver                    \n"
-	    "           -----------------------------                  \n");
+      "*********************************************************************************\n"
+      "           CgWave : Wave Equation Solver                    \n"
+      "           -----------------------------                  \n");
 
     fPrintF(file," tFinal=%f, dt=%9.3e, tPlot=%9.3e cfl=%3.2f, damp=%g\n",tFinal,dt,tPlot,cfl,damp );
     fPrintF(file," modifiedEquationApproach = %s\n",
@@ -125,6 +133,12 @@ outputHeader()
            modifiedEquationApproach==stencilModifiedEquation      ? "stencil" :
                                          "unknown" ) );
     
+    fPrintF(file," dispersionModel=%s\n",(const char*)dispersionModelName);
+
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      fPrintF(file," domain %d: rho=%9.3e, kappa=%9.3e, c= %9.3e, name=[%s]\n",domain,rho(domain),kappa(domain),cd(domain),(const char*)cg.getDomainName(domain));
+    }
     fPrintF(file," orderOfAccuracy=%i, orderOfAccuracyInTime=%d \n",
         orderOfAccuracy, (orderOfAccuracyInTime==-1 ? orderOfAccuracy : orderOfAccuracyInTime) );
 
@@ -248,7 +262,45 @@ outputHeader()
     fPrintF(file," computeErrors=%d, computeEnergy=%d.\n",computeErrors,computeEnergy);
 
     if( forcingOption==twilightZoneForcing )
-      fPrintF(file," Twilightzone flow is on.");
+      fPrintF(file," Twilightzone flow is on.\n");
+
+
+    // --- output dispersive material parameters ---
+    if( dispersionModel!=noDispersion )
+    { 
+      if( cg.numberOfDomains()==1 )
+      {
+        const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(0);
+        const RealArray & mp = dmp.modelParameters;
+        const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;
+        
+        fPrintF(file," Material %s, GDM parameters: alphaP=%9.3e, number of polarization vectors=%i\n",
+               (const char*)dmp.getMaterialName(),dmp.alphaP,numberOfPolarizationVectors);
+        for( int npv=0; npv<numberOfPolarizationVectors; npv++ )
+          fPrintF(file,"   Polarization vector P(%i) : a0=%9.3e, a1=%9.3e, b0=%9.3e, b1=%9.3e\n",
+                  npv,mp(0,npv),mp(1,npv),mp(2,npv),mp(3,npv));
+      }
+      else
+      {
+        for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+        {
+          const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+          const RealArray & mp = dmp.modelParameters;
+          const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;
+
+          if( numberOfPolarizationVectors>0 )
+          {
+            fPrintF(file," Domain %i (%s) Material %s, GDM parameters: epsInf=%9.3e, muInf=%9.3e, alphaP=%9.3e  number of polarization vectors=%i\n",
+                    domain,(const char*)cg.getDomainName(domain),(const char*)dmp.getMaterialName(),
+                    dmp.getEpsInf(),dmp.getMuInf(),dmp.alphaP,numberOfPolarizationVectors);
+            for( int npv=0; npv<numberOfPolarizationVectors; npv++ )
+              fPrintF(file,"   Polarization vector P(%i) : a0=%9.3e, a1=%9.3e, b0=%9.3e, b1=%9.3e\n",
+                      npv,mp(0,npv),mp(1,npv),mp(2,npv),mp(3,npv));
+          }
+                
+        }
+      }
+    }
 
 
     fPrintF(file," number of processors=%d\n",np);
@@ -262,9 +314,9 @@ outputHeader()
     fPrintF(file," Grid: %s \n",(const char*)nameOfGridFile);
     aString blanks="                                                                           ";
     fPrintF(file,"               Grid Data\n"
-	    "               ---------\n"
-	    "grid     name%s  gridIndexRange(0:1,0:2)           gridPoints        hmx      hmn   time-stepping\n",
-	    (const char *)blanks(0,min(maxNameLength-3,blanks.length()-1)));
+      "               ---------\n"
+      "grid     name%s  gridIndexRange(0:1,0:2)           gridPoints        hmx      hmn   time-stepping\n",
+      (const char *)blanks(0,min(maxNameLength-3,blanks.length()-1)));
     char buff[180];
     sPrintF(buff,"%%4i: %%%is   ([%%2i:%%5i],[%%2i:%%5i],[%%2i:%%5i])  %%12g   %%8.2e %%8.2e    %%s\n",maxNameLength);
     real maxMax=0.,maxMin=0.,minMin=REAL_MAX;
@@ -285,14 +337,14 @@ outputHeader()
     
       // fPrintF(file,"%4i: %20s ([%2i:%5i],[%2i:%5i],[%2i:%5i])  %8i   %8.2e %8.2e \n",
       fPrintF(file,buff,grid, (const char *)cg[grid].getName(),
-	      mg.gridIndexRange(Start,axis1),mg.gridIndexRange(End,axis1),
-	      mg.gridIndexRange(Start,axis2),mg.gridIndexRange(End,axis2),
-	      mg.gridIndexRange(Start,axis3),mg.gridIndexRange(End,axis3),
-	      numGridPoints,hMax,hMin, (gridIsImplicit(grid) ? "implicit" : "explicit") );
+        mg.gridIndexRange(Start,axis1),mg.gridIndexRange(End,axis1),
+        mg.gridIndexRange(Start,axis2),mg.gridIndexRange(End,axis2),
+        mg.gridIndexRange(Start,axis3),mg.gridIndexRange(End,axis3),
+        numGridPoints,hMax,hMin, (gridIsImplicit(grid) ? "implicit" : "explicit") );
       // numberOfGridPoints+=numGridPoints;
     }
     fPrintF(file," total number of grid points =%g, min(hmn)=%6.2e, max(hmn)=%6.2e, max(hmx)=%6.2e,  \n\n",
-	    numberOfGridPoints,minMin,maxMin,maxMax);
+      numberOfGridPoints,minMin,maxMin,maxMax);
 
     displayBoundaryConditions(file);
 

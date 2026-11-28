@@ -223,7 +223,7 @@ $p=1;        # power in exponent
 $cmd =  "user defined forcing...\n" \
       . " gaussian sources\n";
 for( $i=0; $i<$numberOfFrequencies; $i++ ){\
-   $cmd .= "$numTerms\n $amp[$i] $beta[$i] $omega $p $x0[$i] $y0[$i] $z0[$i] $t0\n";\
+   $cmd .= "$numTerms\n $amp[$i] $beta[$i] $freq[$i] $p $x0[$i] $y0[$i] $z0[$i] $t0\n";\
 }
 $cmd .= "exit";
 # 

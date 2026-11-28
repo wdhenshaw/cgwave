@@ -112,6 +112,8 @@
 ! ! Argument list
 ! #defineMacro ARGLIST() nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,!                        mask,xy,rsxy,  um,u,un, f, sc, v, vh, lapCoeff, bc, frequencyArray, ipar, rpar, ierr
 ! Argument list
+! #defineMacro ARGLIST() nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,!                        mask,xy,rsxy,  um,u,un, f, sc, v, vh, lapCoeff, !                        etax, etay, etaz, bc, frequencyArray, pdb, ipar, rpar, ierr
+! Argument list
 
 ! ==================================================================
 ! ==================================================================
@@ -139,7 +141,7 @@
 
 
 
-      subroutine advWaveStencil( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,sc,v,vh,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+      subroutine advWaveStencil( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,sc,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
 !======================================================================
 !   Advance a time step for Maxwells eqution
 !     OPTIMIZED MODIFIED EQUATION VERSIONS
@@ -155,6 +157,10 @@
    real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
    real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
    real f(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+   ! Polarization vectors
+   real pm(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+   real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+   real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
    ! real stencilCoeff(0:*)   ! holds stencil coeffs
    real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1) 
    real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
@@ -216,7 +222,7 @@
   if( orderOfAccuracy.eq.2 )then
 
     if( nd.eq.2 .and. gridType.eq.rectangular ) then
-      call advWaveStencil2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,sc,v,vh,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+      call advWaveStencil2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,sc,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
 
     ! else if( nd.eq.2 .and. gridType.eq.curvilinear ) then
     !   call advWaveStencil2dOrder2c( ARGLIST() )

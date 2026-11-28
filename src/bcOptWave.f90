@@ -144,6 +144,14 @@
 ! ===================================================================================================
 
 
+! --------------------------------------------------------------------
+! Macro: Evaluate the dispersive plane wave 
+! 
+!  x,y,z,t       (input) : point to evaluate at. 
+!  ubv           (output) : u 
+!  pbv(0,1,...)  (output) : polarization vectors for dispersive models
+! --------------------------------------------------------------------
+
 ! ============================================================================================
 ! Macro: evaluate the solution on the boundary for Dirichlet BCs
 ! ============================================================================================
@@ -335,12 +343,11 @@
 ! ****************************************************************
 
 
-
 ! buildFile(bcOptWave2dOrder4,2,6)
 ! buildFile(bcOptWave3dOrder4,3,6)
 
 
-subroutine bcOptWave( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr ) 
+subroutine bcOptWave( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,p,pn,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr ) 
 ! ===================================================================================
 !  Boundary conditions for CgWave
 !
@@ -351,53 +358,56 @@ subroutine bcOptWave( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,i
 ! which is defined below. 
 ! ===================================================================================
 
-  implicit none
+    implicit none
 
-  integer nd, nd1a,nd1b,nd2a,nd2b,nd3a,nd3b, ndb, ierr
+    integer nd, nd1a,nd1b,nd2a,nd2b,nd3a,nd3b, ndb, ierr
 
-  real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
-  real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
-  integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
-  real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
-  real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1)
+    real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+    real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+    real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)  
+    real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)  
 
-  real uTemp(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
-  real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
+    integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
+    real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
+    real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1)
 
-  integer gridIndexRange(0:1,0:2),boundaryCondition(0:1,0:2), dimRange(0:1,0:2), isPeriodic(0:*)
-  real frequencyArray(0:*)
+    real uTemp(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
+    real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
 
-  double precision pdb  ! pointer to data base
+    integer gridIndexRange(0:1,0:2),boundaryCondition(0:1,0:2), dimRange(0:1,0:2), isPeriodic(0:*)
+    real frequencyArray(0:*)
+
+    double precision pdb  ! pointer to data base
 
 
-  integer ipar(0:*)
-  real rpar(0:*)
+    integer ipar(0:*)
+    real rpar(0:*)
 
-  integer orderOfAccuracy
+    integer orderOfAccuracy
 
   ! extract parameters we need: 
-  orderOfAccuracy  = ipar( 4)
+    orderOfAccuracy  = ipar( 4)
 
-  if( nd.eq.2 )then
-    if( orderOfAccuracy.eq.2 )then
-      call bcOptWave2dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-    elseif( orderOfAccuracy.eq.4 )then
-      call bcOptWave2dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+    if( nd.eq.2 )then
+        if( orderOfAccuracy.eq.2 )then
+            call bcOptWave2dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,p,pn,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+        elseif( orderOfAccuracy.eq.4 )then
+            call bcOptWave2dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,p,pn,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+        else
+            stop 6666
+        end if
     else
-      stop 6666
+        if( orderOfAccuracy.eq.2 )then
+            call bcOptWave3dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,p,pn,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+        elseif( orderOfAccuracy.eq.4 )then
+            call bcOptWave3dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,p,pn,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+        else
+            stop 7777
+        end if    
+
     end if
-  else
-    if( orderOfAccuracy.eq.2 )then
-      call bcOptWave3dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-    elseif( orderOfAccuracy.eq.4 )then
-      call bcOptWave3dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-    else
-      stop 7777
-    end if    
-
-  end if
 
 
-  return
-  end
+    return
+    end
 

@@ -1,5 +1,5 @@
 ! This file automatically generated from advWaveStencil.bf90 with bpp.
-  subroutine advWaveStencil2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,sc,v,vh,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+  subroutine advWaveStencil2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,sc,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
  !======================================================================
  !   Advance a time step for Waves equations
  !
@@ -16,6 +16,10 @@
    real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
    real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
    real f(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+   ! Polarization vectors
+   real pm(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+   real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+   real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
    ! real stencilCoeff(0:*)   ! holds stencil coeffs
    real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1) 
    real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)

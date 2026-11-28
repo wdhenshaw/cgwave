@@ -2,14 +2,24 @@
 *********************** SAMPLE RUNS ***************************
 ***************************************************************
 
-set cgwh = /home/henshw/research/cgwave/bin/cgwh
+CSH OR TCSH: (add to your .cshrc)
+setenv CGWAVE /home/henshw/cgwave    
+set cgwh = /home/henshw/research/cgwave/bin/cgwh   (cg66)
+set cgwh = /home/henshw/cgwave/bin/cgwh            (cgpc)
 alias /home/henshw/Overture.g/bin/ogen ogen
 alias /home/henshw/Overture.g/bin/plotStuff plotStuff
+
+BASH: (add these to .bashrc)
+export CGWAVE="/home/henshw/cgwave"  
+export cgwh='/home/henshw/cgwave/bin/cgwh'
+alias ogen='/home/henshw/Overture.g/bin/ogen'
+alias plotStuff='/home/henshw/Overture.g/bin/plotStuff'
 
 ++++++++++++++++++++++++++++++++++++++++++++++++=+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 Scattering from a disk
 
 make the grid:
+  cp /home/henshw/Overture.g/sampleGrids/cicArg.cmd .
   ogen -noplot cicArg -order=2 -interp=e -factor=4   ( creates cice4.order2.hdf )
 
 Run: 

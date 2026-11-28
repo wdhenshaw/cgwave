@@ -4,6 +4,7 @@
 // ====================== Composite Grid Wave Equation Solver Class =====================
 
 #include "Overture.h"
+#include "DispersiveMaterialParameters.h"
 
 #define KK_DEBUG
 #include "DBase.hh"
@@ -21,16 +22,17 @@ public:
 
 enum BoundaryConditionEnum
 {
-  periodic       =-1,
-  interpolation  = 0,
-  dirichlet      = 1,
-  neumann        = 2,
-  evenSymmetry   = 3,
-  radiation      = 4,
-  exactBC        = 5,  // Set exact values on boundary and ghost
-  abcEM2         = 6,  // absorbing BC, Engquist-Majda order 2  
-  characteristic = 7,  // characteristic BC
-  absorbing      = 8,   // for SuperGrid
+  periodic                   =-1,
+  interpolation              = 0,
+  dirichlet                  = 1,
+  neumann                    = 2,
+  evenSymmetry               = 3,
+  radiation                  = 4,
+  exactBC                    = 5,  // Set exact values on boundary and ghost
+  abcEM2                     = 6,  // absorbing BC, Engquist-Majda order 2  
+  characteristic             = 7,  // characteristic BC
+  absorbing                  = 8,   // for SuperGrid
+  interfaceBoundaryCondition = 9 // material interface
 };
 
 enum InitialConditionOptionEnum
@@ -120,6 +122,13 @@ enum EigenSolverInitialConditionEnum
   sumOfEigenvectorsInitialCondition
 };
 
+enum DispersionModelEnum
+{
+  noDispersion=0,
+  drude,
+  GDM,
+};
+
 CgWave(CompositeGrid & cg, GenericGraphicsInterface & gi);
 ~CgWave();
 
@@ -136,7 +145,8 @@ int advance( int it );
 // advance the solution -- old version --
 int advanceOld( int it );
 
-int applyBoundaryConditions( realCompositeGridFunction & u,  realCompositeGridFunction & un,  real t, 
+int applyBoundaryConditions( int cur, Real t, realCompositeGridFunction & u,  
+                             realCompositeGridFunction & un,  
                              bool applyExplicitBoundaryConditions = false,
                              bool fillImplicitBoundaryConditions = false );
 
@@ -151,11 +161,17 @@ static Real betaWaveHoltz( Real lambda, Real omega, Real T );
 // Evaluate the discrete WaveHoltz beta function (single frequency)
 static Real betaDiscreteWaveHoltz( Real lambda, Real omega, Real T, Real dt );
 
+int buildDispersionParametersDialog(DialogData & dialog );
+
 int buildRunTimeDialog();
 
 int buildSuperGrid( );
 
 bool adjustBoundsForAbsorbingLayer( MappedGrid & mg, Index Iv[3], int extra =0 );
+
+int assignInterfaceBoundaryConditions( int cur, real t, real dt, 
+                                       bool assignInterfaceValues = true ,
+                                       bool assignInterfaceGhostValues = true );
 
 int checkDeflation();
 
@@ -171,6 +187,7 @@ static Real coscdPrime( Real x, Real T, Real dt );
 Real cosFilter( int freq, Real lam );
 Real cosFilterPrime( int freq, Real lam );
 
+int editDispersionParameters( const aString & domainName );
 
 // deflate the WaveHoltz solution (or forcing)
 int deflateSolution( int deflateOption= 0 );
@@ -188,13 +205,21 @@ realCompositeGridFunction& getAugmentedSolution(int current, realCompositeGridFu
 Real getAverageNumberOfIterationsPerImplicitSolve() const;
 
 realCompositeGridFunction& getCurrentSolution();
+
+DispersiveMaterialParameters & getDispersiveMaterialParameters( const int grid );
+
+DispersiveMaterialParameters & getDomainDispersiveMaterialParameters( const int domain );
+
+realMappedGridFunction & getDispersionModelMappedGridFunction( const int grid, const int timeLevel, const bool getErrorGridFunction =false );
+
+realCompositeGridFunction* getDispersionModelCompositeGridFunction( const int domain, const int timeLevel, const bool getErrorGridFunction =false );
   
 // Compute the residual in the eigenvalue equation:  || L v + lambda^2 v ||/lambda^2 
 Real getEigenPairResidual( Real lambda, realCompositeGridFunction & v, realCompositeGridFunction & res, int component /* =0 */ );
 
 Real getEnergyNorm( int cur, Real t );
 
-real getErrors( realCompositeGridFunction & u, real t );
+real getErrors( realCompositeGridFunction & u, real t, int cur );
 
 // compute errors in the eigenvalues/eigenvectors (when the true values are known)
 int getErrorsInEigenmodes( Real & relErrEigenvalue, Real & relErrEigenvector, bool checkRayleighRitz=false );
@@ -221,6 +246,8 @@ aString getMethodName() const;
 
 int getMultiFrequencyWaveHoltzMatrix( RealArray & A, bool useAdjusted = true  );
 
+int getNumberOfPolarizationVectors( int grid );
+
 Real getRayleighQuotient( realCompositeGridFunction & v, int component =0 );
 
 
@@ -230,7 +257,7 @@ void getTimeSteppingLabel( real dt, aString & label ) const;
 
 Real getUpwindDissipationCoefficient( int grid, Real dtUpwind = -1., bool adjustForTimeStep = true );
 
-int getUserDefinedKnownSolution(real t,  int grid, realArray & ua, const Index & I1a, const Index &I2a, const Index &I3a, 
+int getUserDefinedKnownSolution( real t, int grid, realArray & ua, realArray & pa, const Index & I1a, const Index &I2a, const Index &I3a, 
 				int numberOfTimeDerivatives = 0 );
 
 int getWaveHoltzIterationEigenvalue( RealArray & lambda, RealArray & mu, bool useAdjusted = true  );
@@ -250,6 +277,10 @@ int initialize();
 // Initialize deflation for WaveHoltz
 int initializeDeflation();
 
+int initializeDispersionParameters( const aString & domainName );
+
+// initialize interfaces
+int initializeInterfaces();
 
 // Initialize local compatbility boundart conditions
 int initializeLCBC();
@@ -259,6 +290,9 @@ int initializePETSc( int argc = 0 , char **args = NULL );
 
 // Initialize the time integral used by WaveHoltz
 int initializeTimeIntegral( Real dt );
+
+// return true if this grid is a dispersive material
+bool isDispersive( const int grid );
 
 // Assign parameters 
 int interactiveUpdate();
@@ -278,6 +312,8 @@ int plot( int current, real t, real dt );
 // plot the WaveHoltz filter beta and any eigenvalues 
 int plotFilter( RealArray & eigenValues );
 
+int plotPolarization( int current, real t, real dt );
+
 int adjustFrequencyArrays();
 
 int resetFrequencyArrays();
@@ -292,11 +328,19 @@ int readCheckPoint( int solution, RealCompositeGridFunction & v );
 
 int saveCheckPoint( int solution, RealCompositeGridFunction & v );
 
+int readDispersionParameters( const aString & domainName, const aString & materialFile, int numberOfPolarizationVectors, int modeGDM );
+
 int saveSequenceInfo( real t0, RealArray & sequenceData );
 
 int saveSequencesToShowFile();
 
 int saveShow( int current, Real t, Real dt );
+
+int setDispersionParameters( const aString & domainName, int modeGDM );
+
+int setDispersionParameters( const aString & domainName, real alphaP );
+
+int setDispersionParameters( const aString & domainName, int numberOfPolarizationVectors, int eqn, real a0, real a1, real b0, real b1, int modeGDM );
 
 int setNameOfGridFile( aString & nameOfOGFile );
 
@@ -335,6 +379,8 @@ int updateUserDefinedKnownSolution();
 
 int userDefinedForcing( realArray & f, int iparam[], real rparam[] );
 
+int writeDispersionParameters( const aString & domainName, const aString & materialFile );
+
 // ---- functions for matrix free routines ----
 int getActivePointIndex( MappedGrid & mg, Index *Iv );
 int initializeGlobalIndexing( bool checkMask = true );
@@ -353,6 +399,7 @@ int vectorToGridFunction( const Real *v, realCompositeGridFunction & u, int iSta
     timeForImplicitSolve,
     timeForDissipation,
     timeForBoundaryConditions,
+    timeForInterfaceBC,
     timeForInterpolate,
     timeForUpdateGhostBoundaries,
     timeForForcing,
@@ -377,13 +424,18 @@ GenericGraphicsInterface & gi;
 
 protected:
 
+  int buildDomainOptionsDialog(DialogData & dialog );
   int buildBoundaryConditionOptionsDialog(DialogData & dialog );
   int buildEigenWaveOptionsDialog(DialogData & dialog );
   int buildWaveHoltzOptionsDialog(DialogData & dialog );
 
+  int getDomainOption(const aString & answer, DialogData & dialog );
   int getBoundaryConditionOption(const aString & answer, DialogData & dialog,IntegerArray & bcOrig );
   int getEigenWaveOption(const aString & answer, DialogData & dialog );
   int getWaveHoltzOption(const aString & answer, DialogData & dialog );
+
+  int setupGridFunctions();
+  int setupDispersiveGridFunctions();
 
 
 };

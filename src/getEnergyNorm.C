@@ -19,8 +19,9 @@ getEnergyNorm( int cur, Real t )
 
   Real energyNorm=0.;
 
-  const Real & dt = dbase.get<real>("dt");
-  const Real & c  = dbase.get<real>("c");
+  const Real & dt      = dbase.get<real>("dt");
+  // const Real & c  = dbase.get<real>("c");
+  const RealArray & cd = dbase.get<RealArray>("cd");    // speed of sound in the domain
 
   const int numberOfDimensions = cg.numberOfDimensions();
 
@@ -48,6 +49,9 @@ getEnergyNorm( int cur, Real t )
   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
   {
     MappedGrid & mg = cg[grid];
+    const int domain = cg.domainNumber(grid);
+    const Real & c = cd(domain);    
+
     const bool isRectangular = mg.isRectangular();
 
     Real dx[3]={1.,1.,1.};

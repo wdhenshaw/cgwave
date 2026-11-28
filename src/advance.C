@@ -21,6 +21,9 @@
 #define ogf EXTERN_C_NAME(ogf)
 #define ogderiv EXTERN_C_NAME(ogderiv)
 
+#define getGDMParameters EXTERN_C_NAME(getgdmparameters)
+#define getMultilevelAtomicParameters EXTERN_C_NAME(getmultilevelatomicparameters)
+
 extern "C"
 {
 
@@ -43,7 +46,8 @@ extern "C"
 
 }
 
-// #defineMacro ARGLIST() nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,//                        mask,xy,rsxy,  um,u,un, f, stencilCoeff, v, vh, lapCoeff, //                        etax, etay, etaz, bc, frequencyArray, pdb, ipar, rpar, ierr
+
+// #defineMacro ARGLIST() nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,//                        mask,xy,rsxy,  um,u,un, f, stencilCoeff, v, vh,  pm,p,pn, lapCoeff, //                        etax, etay, etaz, bc, frequencyArray, pdb, ipar, rpar, ierr
 extern "C"
 {
     /*  Optimized Advance Routine  */
@@ -53,11 +57,131 @@ extern "C"
             const int&nd4a,const int&nd4b,
             const int&mask,const real&xy, const real&rx,    
             const real&um, const real&u, real&un, const real&f, 
-            const real&stencilCoeff, const real& v, const real& vh, real & lapCoeffPtr,
+            const real&stencilCoeff, const real& v, const real& vh, 
+            const real&pm, const real&p, real&pn, 
+            real & lapCoeffPtr,
             const real & etax, const real & etay, const real & etaz, 
             const int&bc, const real & frequencyArray, const DataBase *pdb, const int&ipar, const real&rpar,  int&ierr );
 
 }
+
+
+static CgWave *cgWavePointer=NULL; // for getGDMParameters
+
+extern "C"
+{
+
+// ================================================================================
+///  \brief Return the gdm parameters (called by advOpt)
+/// \param grid (input) : return parameters for this grid 
+/// \param numberOfPolarizationVectors (output) : 
+/// \param alphaP
+/// \param gdm(0:maxNumberOfParameters-1, 0:maxNumberOfPolarizationVectors) : output
+///           return gdm(0:3,iv) = (a0,a1,b0,b1) iv=0,1,2...,numberOfPolarizationVectors-1
+/// \param maxNumberOfParameters, maxNumberOfPolarizationVectors (input) : specifies the
+//      max number of entries that has been allocated in the gdmPar array.
+/// \param gdmParOption (input) : 1=scale a0 and a1 parameters by 1/alphaP 
+// ================================================================================
+void getGDMParameters( int & grid, real & alphaP, real *gdmPar, 
+                                              int & numberOfPolarizationVectors,
+                                              const int & maxNumberOfParameters, 
+                                              const int & maxNumberOfPolarizationVectors,
+                                              const int & gdmParOption )
+{
+#define gdmVar(m,iv) gdmPar[(m)+maxNumberOfParameters*(iv)]
+
+    assert( cgWavePointer != NULL );
+    CompositeGrid & cg= (*cgWavePointer).cg;
+
+    const int domain = cg.domainNumber(grid);
+    const DispersiveMaterialParameters & dmp =  cgWavePointer->getDomainDispersiveMaterialParameters(domain);
+    
+    assert( dmp.numberOfPolarizationVectors>=0 );
+    assert( dmp.numberOfPolarizationVectors<= maxNumberOfPolarizationVectors );
+    assert( dmp.numberOfModelParameters <= maxNumberOfParameters );
+
+    alphaP=dmp.alphaP;
+  // printF("getGDMParameters: alphaP=%9.2e\n",alphaP);
+    
+    numberOfPolarizationVectors=dmp.numberOfPolarizationVectors;
+    for( int iv=0; iv<dmp.numberOfPolarizationVectors; iv++ )
+    {
+        for( int m=0; m<dmp.numberOfModelParameters; m++ )
+        {
+            gdmVar(m,iv) = dmp.modelParameters(m,iv);
+        
+        }
+        if( gdmParOption==1 && alphaP>0 )
+        {
+      // scale a0 and a1 by eps here (new way, June 14, 2018)
+            const real eps=1./alphaP;  // assumes alphaP=1/eps
+            gdmVar(0,iv) = gdmVar(0,iv)*eps; 
+            gdmVar(1,iv) = gdmVar(1,iv)*eps;
+        }
+
+    }
+
+#undef gdmVar  
+}
+
+
+// ================================================================================
+///  \brief Return the parameters for nonlinear models (called by advOpt)
+/// \param grid (input) : return parameters for this grid 
+/// \param pnlPar : pointer to a 3d array "nlPar" that on output holds three matrices:
+/// \param nda,nd2 (input) : leading dimensions of the array nlPar(0:nd-1,0:nd-1,0:*) 
+/// \param numberOfPolarizationVectors (output) : np 
+/// \param numberOfAtomicLevels (output) : na 
+///    nlPar(0:*,0:*,0) = polarizationNECoefficients(0:np-1,0:na-1) : coefficient tensors in multilevelAtomic model:
+///    nlPar(0:*,0:*,1) = populationRelaxationCoefficients(0:na-1,0:na-1) : coefficient tensors in multilevelAtomic model:
+///    nlPar(0:*,0:*,2) = populationEPtCoefficients(0:na-1,0:np-1) : coefficient tensors in multilevelAtomic model:
+//       
+// ===========================================================================================
+void getMultilevelAtomicParameters( int & grid,
+                                                                        real *pnlPar, int & nd1, int & nd2, 
+                                                                        int & numberOfPolarizationVectors,
+                                                                        int & numberOfAtomicLevels )
+{
+#define nlPar(m1,m2,iv) pnlPar[(m1)+nd1*( (m2) + nd2*( iv ) )]
+
+    assert( cgWavePointer != NULL );
+    CompositeGrid & cg= (*cgWavePointer).cg;
+
+/* ---- comment out for now : Oct 30, 2026
+    const int domain = cg.domainNumber(grid);
+    const DispersiveMaterialParameters & dmp =  cgWavePointer->getDomainDispersiveMaterialParameters(domain);
+    
+    numberOfPolarizationVectors = dmp.getNumberOfPolarizationVectors();
+    
+    RealArray multilevelAtomicParams;
+    dmp.getNonlinearParameters( numberOfAtomicLevels, multilevelAtomicParams );
+    if( false )
+    {
+        printF("getMultilevelAtomicParameters: grid=%d, nd1=%d, nd2=%d, numberOfPolarizationVectors=%d, numberOfAtomicLevels=%d\n",
+                      grid,nd1,nd2,numberOfPolarizationVectors,numberOfAtomicLevels);
+    }
+    
+    const int numberOfCoefficientTensors=3;
+
+  // Pv_{m1,tt} + b_{1,m1} Pv_{m1,t}  + b_{0,m1} Pv_{m1}  = a_{m1,m2} N_{m2} Ev 
+    for( int m1=0; m1<numberOfPolarizationVectors; m1++ )
+        for( int m2=0; m2<numberOfAtomicLevels; m2++ )
+            nlPar(m1,m2,0) = multilevelAtomicParams(m1,m2,0);  // a_{m1,m2}  = polarizationNECoefficients
+
+  // N_{m1, t} = SUM_m2 alpha_{m1,m2} N_{m2} + beta_{m1,m2} \Ev dot \Pv_{m2, t}  
+    for( int m1=0; m1<numberOfAtomicLevels; m1++ )
+        for( int m2=0; m2<numberOfAtomicLevels; m2++ )
+            nlPar(m1,m2,1) = multilevelAtomicParams(m1,m2,1); // alpha = populationRelaxationCoefficients(0:na-1,0:na-1)
+  
+    for( int m1=0; m1<numberOfAtomicLevels; m1++ )
+        for( int m2=0; m2<numberOfPolarizationVectors; m2++ )
+          nlPar(m1,m2,2) = multilevelAtomicParams(m1,m2,2); // beta = populationEPtCoefficients(0:na-1,0:np-1) 
+  
+---- */
+#undef nlVar  
+}
+
+} // end extern "C"
 
 
 // ==============================================================================================
@@ -66,6 +190,7 @@ extern "C"
 
 // ==============================================================================================
 // Macro: Plot solution, compute errors, output results
+//   OPTION: PLOT_AND_OUTPUT, PLOT
 // ==============================================================================================
 
 
@@ -108,6 +233,9 @@ int CgWave::
 advance( int it )
 {
     real time0=getCPU();
+
+    cgWavePointer = this; // used by routines called from Fortran
+
     const int & myid = dbase.get<int>("myid");
     const int & np = dbase.get<int>("np");
 
@@ -121,7 +249,12 @@ advance( int it )
     GenericGraphicsInterface & ps = gi;
     PlotStuffParameters psp;
 
-    Real & c                          = dbase.get<real>("c");
+  // const Real & c                    = dbase.get<real>("c");          // old way 
+    const RealArray & rho             = dbase.get<RealArray>("rho");   // density
+    const RealArray & kappa           = dbase.get<RealArray>("kappa"); // bulk modulus
+    const RealArray & cd              = dbase.get<RealArray>("cd");    // speed of sound in the domain
+
+
     Real & cfl                        = dbase.get<real>("cfl");
     Real & tFinal                     = dbase.get<real>("tFinal");
     Real & tPlot                      = dbase.get<real>("tPlot");
@@ -213,6 +346,9 @@ advance( int it )
 
   // vh : used when adjusting WaveHoltz solution for upwinding, current best guess at the solution
     realCompositeGridFunction & vh = dbase.get<realCompositeGridFunction>("vh");
+
+    const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");  
+    realCompositeGridFunction **& dmgf          = dbase.get<realCompositeGridFunction**>("dmgf");          // pointer to Dispersive Materials Grid functions  
     
     BoundaryConditionParameters bcParams;
     
@@ -289,7 +425,7 @@ advance( int it )
 
     real t=0.;
   // real dtSquared = SQR(dt);
-    real cSquared=c*c;
+  // real cSquared=c*c;
         
     
     if( !(plotOptions==noPlotting || plotOptions==plotAndWait || plotOptions==plotNoWait) )
@@ -384,7 +520,7 @@ advance( int it )
             if( debug & 16 )
             {
                 fprintf(debugFile,"AFTER getInitialConditions, BEFORE applyBoundaryConditions\n");
-                getErrors( u[cur], t );
+                getErrors( u[cur], t, cur );
             }    
             if( true )
             { 
@@ -395,7 +531,7 @@ advance( int it )
                 Real cpuBC = getCPU();
                 bool applyExplicitBoundaryConditions=true;
         // applyBoundaryConditions( u1,u1, t, applyExplicitBoundaryConditions );  
-                applyBoundaryConditions( u[cur],u[cur], t, applyExplicitBoundaryConditions );  
+                applyBoundaryConditions( cur,t, u[cur],u[cur], applyExplicitBoundaryConditions );  
                 cpuBC = getCPU()-cpuBC;
                 timing(timeForInitializeBCs)      += cpuBC;  // add to initBC cpu
                 timing(timeForBoundaryConditions) -= cpuBC;  // remove from BC cpu
@@ -409,7 +545,7 @@ advance( int it )
                     ::display(u[cur][grid],sPrintF("Initial conditions: grid=%d t   =%9.3e",grid,t),debugFile,"%11.3e ");
                 }
                 fprintf(debugFile,"AFTER getInitialConditions, AFTER applyBoundaryConditions\n");
-                getErrors( u[cur], t );
+                getErrors( u[cur], t, cur );
             }    
         }
         else
@@ -421,7 +557,7 @@ advance( int it )
         // *wdh* March 22, 2023
         // Appy BC's to v -- important when we use Slepc ??
                 bool applyExplicitBoundaryConditions=true;
-                applyBoundaryConditions( v,v, t, applyExplicitBoundaryConditions );  // **TRY THIS** -- not sure it is needed??
+                applyBoundaryConditions( cur, t, v,v, applyExplicitBoundaryConditions );  // **TRY THIS** -- not sure it is needed??
             }
       // u1=v;
       // ---- u1 : sum of solutions for each frequency ----
@@ -445,7 +581,7 @@ advance( int it )
             {
         // We cannot do this with radiation BCs since they use previous solutions
                 bool applyExplicitBoundaryConditions=true;
-                applyBoundaryConditions( u1, u1, t, applyExplicitBoundaryConditions );  // *wdh* Mar 6, 2020 -- try this 
+                applyBoundaryConditions( cur, t, u1, u1, applyExplicitBoundaryConditions );  // *wdh* Mar 6, 2020 -- try this 
             }
             if( computeEigenmodes )
             {
@@ -469,6 +605,85 @@ advance( int it )
                 }  
             }
         }
+
+    bool plotInitialConditions=false;
+    if( plotInitialConditions )
+    {
+        Real cpua=getCPU();
+        for( int i=0; i<1; i++ )
+        {    
+            if( debug & 1 )
+                printF("Plot initial conditions\n");
+        // if( (i % plotSteps) == 0 || (t >tFinal-.5*dt) )  // plot solution every 'plotSteps' steps
+                if( i==0 || (t >nextTimeToPlot-.5*dt) || (i % plotFrequency)==0 )  // plot solution every 'plotSteps' steps
+                {
+           // ---- plot first step and last step and every plotSteps ---
+                    if( debug & 4 )
+                        printF("it=%d: completed step %i, t=%8.2e, nextTimeToPlot=%9.3e\n",it,i,t,nextTimeToPlot);
+          // getErrors( u2, t-dt );
+          // ** fix this: 
+          // estimated number of time steps: (for output)
+                    int numberOfTimeSteps=int( tFinal/dt+.5);
+          // -- output with a nice format ---
+          // sPrintF(buff,"%%4i: %%%is   ([%%2i:%%5i],[%%2i:%%5i],[%%2i:%%5i])  %%12g   %%8.2e %%8.2e    %%s\n",maxNameLength);
+                    const Real cpuTime = getCPU()- cpua;
+                    const int numDigits = ceil( log10(numberOfTimeSteps+1) );
+                    char myFormat[180];
+                    aString upwindChar="";
+                    if( upwind ) upwindChar="u";
+                    if( computeErrors && !solveHelmholtz )
+                    {
+                        real maxErr = getErrors( u[cur], t, cur );
+                        sPrintF(myFormat,"cgWave:FD%i%i%s t=%%9.3e (%%%ii steps) dt=%%9.3e maxErr=%%9.2e, ||u||=%%9.2e, cpu=%%9.2e(s) np=%%d\n",orderOfAccuracyInTime,orderOfAccuracy,(const char*)upwindChar,numDigits);
+                        printF(myFormat,t,step,dt,maxErr,solutionNorm,cpuTime,np);
+                    }
+                    else
+                    {
+            // compute the solution norm
+                        solutionNorm = maxNorm(u[cur]);
+                        sPrintF(myFormat,"cgWave:FD%i%i%s t=%%9.3e (%%%ii steps) dt=%%9.3e ||u||=%%9.2e, cpu=%%9.2e(s) np=%%d\n",orderOfAccuracyInTime,orderOfAccuracy,(const char*)upwindChar,numDigits);
+                        printF(myFormat,t,step,dt,solutionNorm,cpuTime,np);
+                    }
+          // output results (e.g. print errors to the check file)
+          // Optionally save results to a show file
+                    saveShow( current,t,dt );
+          // int current = step % 2;      // ********* FIX ME
+          // ------ plot the solution -----
+                    int finished = plot(current, t, dt );
+                    if( finished ) break;
+                    if( t >tFinal-.5*dt )
+                    {
+            // we are done (unless tFinal is increased in the next call to plot). plot solution at final time
+                        if( interactiveMode==1 && plotOptions!=noPlotting )
+                            plotOptions=plotNoWait; 
+                        plot(current, t, dt );
+                        if( t >tFinal-.5*dt ) // tFinal may have been increased, so check again
+                        { 
+                            finished=true;
+                            break;
+                        }
+                    }
+                    if( t >nextTimeToPlot-.5*dt )
+                    {
+             // --- Recompute nextTimeToPlot and dt ----
+                        const Real prevTimeToPlot=nextTimeToPlot; 
+                        nextTimeToPlot    = min(nextTimeToPlot+tPlot,tFinal);
+                        Real timeInterval = nextTimeToPlot-prevTimeToPlot;
+                        int numPlotSteps  = ceil( timeInterval/dtMax ); 
+                        if( adjustTimeStep )
+                        {
+                            dt = timeInterval/numPlotSteps;
+                            printF("\n ++++++++ WARNING: Adjust the time step at t=%10.3e +++++++++++\n",t);
+                        }
+                        if( debug & 4 ) 
+                        {
+                            printF("CgWave:advance: nextTimeToPlot=%9.3e, numPlotSteps=%d, new dt=%9.3e (dtMax=%9.3e) ratio=%5.3f\n",
+                                    nextTimeToPlot,numPlotSteps, dt,dtMax,dt/dtMax);
+                        }
+                    }
+                }
+        }
+    }
 
   // --------------------------------------------
   // --------------- FIRST STEP -----------------  
@@ -504,7 +719,7 @@ advance( int it )
 
 
     
-    real cpua=getCPU();
+    Real cpua=getCPU();
 
   
     if( false && deflateForcing )
@@ -565,7 +780,7 @@ advance( int it )
                 if( upwind ) upwindChar="u";
                 if( computeErrors && !solveHelmholtz )
                 {
-                    real maxErr = getErrors( u[cur], t );
+                    real maxErr = getErrors( u[cur], t, cur );
                     sPrintF(myFormat,"cgWave:FD%i%i%s t=%%9.3e (%%%ii steps) dt=%%9.3e maxErr=%%9.2e, ||u||=%%9.2e, cpu=%%9.2e(s) np=%%d\n",orderOfAccuracyInTime,orderOfAccuracy,(const char*)upwindChar,numDigits);
                     printF(myFormat,t,step,dt,maxErr,solutionNorm,cpuTime,np);
                 }
@@ -577,7 +792,7 @@ advance( int it )
                     printF(myFormat,t,step,dt,solutionNorm,cpuTime,np);
                 }
         // output results (e.g. print errors to the check file)
-                outputResults( cur, t );
+                    outputResults( cur, t );
         // Optionally save results to a show file
                 saveShow( current,t,dt );
         // int current = step % 2;      // ********* FIX ME
@@ -643,6 +858,8 @@ advance( int it )
                 }
 
                 MappedGrid & mg = cg[grid];
+                const int domain = cg.domainNumber(grid);
+                const Real & c = cd(domain);
                 
                 if( debug & 16 )
                 {
@@ -685,6 +902,14 @@ advance( int it )
                     if( computeEigenmodes )  // *wdh* March 28, 2023
                         addForcing=0;
                     const bool takeFirstStepImplicit = step==0 && timeSteppingMethod==implicitTimeStepping &&  takeImplicitFirstStep; 
+                    int dispersionModelThisGrid=dispersionModel;
+                    if( dispersionModel!=noDispersion )
+                    {
+            // --- check if this grid has dispersion ---
+                        const int domain = cg.domainNumber(grid);
+                        const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);  
+                        dispersionModelThisGrid = dmp.isDispersiveMaterial();  
+                    }
           // printF("advance: preComputeUpwindUt=%d\n",preComputeUpwindUt); 
                     int ipar[]={option,                          // ipar[ 0]
                                             grid,                            // ipar[ 1]
@@ -707,7 +932,8 @@ advance( int it )
                                             modifiedEquationApproach,        // ipar[18]
                                             takeFirstStepImplicit,           // ipar[19]
                                             superGrid(grid),                 // ipar[20]
-                                            filterTimeDerivative             // ipar[21]
+                                            filterTimeDerivative,            // ipar[21]
+                                            dispersionModelThisGrid          // ipar[22]
                                                                     };  //
                     real dx[3]={1.,1.,1.};
                     if( isRectangular )
@@ -824,6 +1050,33 @@ advance( int it )
                             assert( stencilCoeff !=NULL );
                             stencilCoeffptr = stencilCoeff[grid].getDataPointer();
                         }
+            // polarization vectors 
+                        Real *pmptr,*pptr,*pnptr;
+                        if( dispersionModel==noDispersion )
+                        {
+                            pmptr=umptr;  pptr =uptr; pnptr=unptr;
+                        }
+                        else
+                        {
+              // --- Lookup info for the dispersion model ---
+                            const int domain = cg.domainNumber(grid);
+                            const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+                            const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;      
+                            if( numberOfPolarizationVectors>0 )
+                            {
+                // --- Get grid functions for the dispersive model ----
+                                realMappedGridFunction & pNext= getDispersionModelMappedGridFunction( grid,next );
+                                realMappedGridFunction & pCur = getDispersionModelMappedGridFunction( grid,cur  );
+                                realMappedGridFunction & pPrev= getDispersionModelMappedGridFunction( grid,prev );
+                                OV_GET_SERIAL_ARRAY(real,pNext,pnLocal);
+                                OV_GET_SERIAL_ARRAY(real, pCur,pLocal);
+                                OV_GET_SERIAL_ARRAY(real,pPrev,pmLocal);
+                                pnptr=pnLocal.getDataPointer();
+                                pptr = pLocal.getDataPointer();
+                                pmptr=pmLocal.getDataPointer();
+                  // ::display(pLocal,"pLocal");
+                            }      
+                        }
                         real temp; 
                         real *petaxSuperGrid=&temp, *petaySuperGrid=&temp, *petazSuperGrid=&temp;
                         if( superGrid(grid) )
@@ -851,9 +1104,10 @@ advance( int it )
                                         uLocal.getBase(3),uLocal.getBound(3),
                                         *maskptr,*xyptr, *rxptr,  
                                         *umptr,*uptr,*unptr, *fptr,
-                                        *stencilCoeffptr,  // stencil coeff
-                                        *vptr,   // to hold uDot 
-                                        *vhptr,  // Pointer to current Helmholtz solution
+                                        *stencilCoeffptr,    // stencil coeff
+                                        *vptr,               // to hold uDot 
+                                        *vhptr,              // Pointer to current Helmholtz solution
+                                        *pmptr,*pptr,*pnptr, // polarization vectors 
                                         *lapCoeffptr, // coefficients in Laplacian for HA scheme are stored here
                                         *petaxSuperGrid, *petaySuperGrid, *petazSuperGrid,   // superGrid layer functions
                                         mg.boundaryCondition(0,0), frequencyArray(0), pdb, ipar[0], rpar[0],  ierr );
@@ -905,7 +1159,7 @@ advance( int it )
 
                 if( debug & 4 )
                 {
-                    real maxErr = getErrors( u[next], t+dt );
+                    real maxErr = getErrors( u[next], t+dt, next );
                     printF("\n ++++ AFTER takeImplicitStep (before explicit BCs): t+dt=%9.3e, maxErr=%9.2e +++\n\n",t+dt,maxErr);
                 }
 
@@ -925,25 +1179,37 @@ advance( int it )
             if( true || (timeSteppingMethod != implicitTimeStepping) ) // ** TEST ********
             {
                 if( debug & 1 && t <= 2.*dt )
-                    printF("Call applyBoundaryConditions : explicit BC's for step=%d, t(new)=%10.3e, dt=%10.3e\n",step,t,dt);
+                    printF("Call applyBoundaryConditions (and assignInterfaceBCs) : explicit BC's for step=%d, t(new)=%10.3e, dt=%10.3e\n",step,t,dt);
+
+        // --- assign values on the material interfaces ---
+                bool assignInterfaceValues=1;
+                bool assignInterfaceGhostValues=0;
+                assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );        
 
                 bool applyExplicitBoundaryConditions=true;
-                if( false )
+        // printF(">>>>>>>>>>>>> CALL applyBoundaryConditions after implicit solve\n");
+        // ::display(u[next][0],"u[next] before applyBC","%12.4e ");
+
+                applyBoundaryConditions( next,t, u[next],u[cur], applyExplicitBoundaryConditions ); 
+
+                if( debug & 16 )
                 {
-                    applyBoundaryConditions( u[next],u[cur],t ); 
-                    printF("$$$$$$$$$$$$$$$$$$$$ TEMP $$$$$$$$$$$$$$$$$$$ TEST FOR ABC's $$$$$$$$$$$$$\n");
+                    for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+                        ::display(u[next][grid],sPrintF("\n AFTER applyBC but before assignInterfaceBCs (ghost) uNext grid=%d t=%9.3e",grid,t),debugFile,"%11.3e ");
                 }
-                else if( true )
-                {
-          // printF(">>>>>>>>>>>>> CALL applyBoundaryConditions after implicit solve\n");
-          // ::display(u[next][0],"u[next] before applyBC","%12.4e ");
-                    applyBoundaryConditions( u[next],u[cur],t, applyExplicitBoundaryConditions ); 
-          // ::display(u[next][0],"u[next] after applyBC","%12.4e ");
-          // printF("<<<<<<<<<<<< DONE CALL applyBoundaryConditions after implicit solve\n");
-                }
-                else
-                    printF(" advance: do NOT Apply explicitBCs after implicit solve ############################################################ TEMP \n");
+
+        // ::display(u[next][0],"u[next] after applyBC","%12.4e ");
+        // printF("<<<<<<<<<<<< DONE CALL applyBoundaryConditions after implicit solve\n");
+
+        // --- assign material interface ghost values ---
+                assignInterfaceValues=0;
+                assignInterfaceGhostValues=1;
+                assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );
+
             }
+
+
+
 
       // --------------------------------
       // ---- ADD upwind dissipation ----
@@ -956,6 +1222,8 @@ advance( int it )
                         for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
                         {
                             MappedGrid & mg = cg[grid];
+                            const int domain = cg.domainNumber(grid);
+                            const Real & c = cd(domain);        
               // useUpwindDissipation : true if grid is implicit AND upwind dissipation in ON AND implicitUpwind=1
                             int useImplicitUpwindDissipation=false;
                             if( gridIsImplicit(grid) && upwind && implicitUpwind )
@@ -994,6 +1262,14 @@ advance( int it )
                                     if( computeEigenmodes )  // *wdh* March 28, 2023
                                         addForcing=0;
                                     const bool takeFirstStepImplicit = step==0 && timeSteppingMethod==implicitTimeStepping &&  takeImplicitFirstStep; 
+                                    int dispersionModelThisGrid=dispersionModel;
+                                    if( dispersionModel!=noDispersion )
+                                    {
+                    // --- check if this grid has dispersion ---
+                                        const int domain = cg.domainNumber(grid);
+                                        const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);  
+                                        dispersionModelThisGrid = dmp.isDispersiveMaterial();  
+                                    }
                   // printF("advance: preComputeUpwindUt=%d\n",preComputeUpwindUt); 
                                     int ipar[]={option,                          // ipar[ 0]
                                                             grid,                            // ipar[ 1]
@@ -1016,7 +1292,8 @@ advance( int it )
                                                             modifiedEquationApproach,        // ipar[18]
                                                             takeFirstStepImplicit,           // ipar[19]
                                                             superGrid(grid),                 // ipar[20]
-                                                            filterTimeDerivative             // ipar[21]
+                                                            filterTimeDerivative,            // ipar[21]
+                                                            dispersionModelThisGrid          // ipar[22]
                                                                                     };  //
                                     real dx[3]={1.,1.,1.};
                                     if( isRectangular )
@@ -1133,6 +1410,33 @@ advance( int it )
                                             assert( stencilCoeff !=NULL );
                                             stencilCoeffptr = stencilCoeff[grid].getDataPointer();
                                         }
+                    // polarization vectors 
+                                        Real *pmptr,*pptr,*pnptr;
+                                        if( dispersionModel==noDispersion )
+                                        {
+                                            pmptr=umptr;  pptr =uptr; pnptr=unptr;
+                                        }
+                                        else
+                                        {
+                      // --- Lookup info for the dispersion model ---
+                                            const int domain = cg.domainNumber(grid);
+                                            const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+                                            const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;      
+                                            if( numberOfPolarizationVectors>0 )
+                                            {
+                        // --- Get grid functions for the dispersive model ----
+                                                realMappedGridFunction & pNext= getDispersionModelMappedGridFunction( grid,next );
+                                                realMappedGridFunction & pCur = getDispersionModelMappedGridFunction( grid,cur  );
+                                                realMappedGridFunction & pPrev= getDispersionModelMappedGridFunction( grid,prev );
+                                                OV_GET_SERIAL_ARRAY(real,pNext,pnLocal);
+                                                OV_GET_SERIAL_ARRAY(real, pCur,pLocal);
+                                                OV_GET_SERIAL_ARRAY(real,pPrev,pmLocal);
+                                                pnptr=pnLocal.getDataPointer();
+                                                pptr = pLocal.getDataPointer();
+                                                pmptr=pmLocal.getDataPointer();
+                          // ::display(pLocal,"pLocal");
+                                            }      
+                                        }
                                         real temp; 
                                         real *petaxSuperGrid=&temp, *petaySuperGrid=&temp, *petazSuperGrid=&temp;
                                         if( superGrid(grid) )
@@ -1160,9 +1464,10 @@ advance( int it )
                                                         uLocal.getBase(3),uLocal.getBound(3),
                                                         *maskptr,*xyptr, *rxptr,  
                                                         *umptr,*uptr,*unptr, *fptr,
-                                                        *stencilCoeffptr,  // stencil coeff
-                                                        *vptr,   // to hold uDot 
-                                                        *vhptr,  // Pointer to current Helmholtz solution
+                                                        *stencilCoeffptr,    // stencil coeff
+                                                        *vptr,               // to hold uDot 
+                                                        *vhptr,              // Pointer to current Helmholtz solution
+                                                        *pmptr,*pptr,*pnptr, // polarization vectors 
                                                         *lapCoeffptr, // coefficients in Laplacian for HA scheme are stored here
                                                         *petaxSuperGrid, *petaySuperGrid, *petazSuperGrid,   // superGrid layer functions
                                                         mg.boundaryCondition(0,0), frequencyArray(0), pdb, ipar[0], rpar[0],  ierr );
@@ -1200,7 +1505,7 @@ advance( int it )
                             }
                         }  // end for grid 
                         bool applyExplicitBoundaryConditions=true;
-                        applyBoundaryConditions( u[next],u[cur],t, applyExplicitBoundaryConditions );     
+                        applyBoundaryConditions( next,t, u[next],u[cur], applyExplicitBoundaryConditions );     
                     } // end for upwindCorrectionStep
                 }
 

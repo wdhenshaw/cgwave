@@ -556,6 +556,31 @@ end do
 #endMacro
 
 
+! --------------------------------------------------------------------
+! Macro: Evaluate the dispersive plane wave 
+! 
+!  x,y,z,t       (input) : point to evaluate at. 
+!  ubv           (output) : u 
+!  pbv(0,1,...)  (output) : polarization vectors for dispersive models
+! --------------------------------------------------------------------
+#beginMacro getDispersivePlaneWave(x,y,z,t,ubv,pbv)
+
+  xi = twoPi*(kxPlaneWave*(x)+kyPlaneWave*(y)+kzPlaneWave*(z))
+  sinxi = sin(xi)
+  cosxi = cos(xi)
+  expt  = exp(sr*t)   ! we could pre-compute this 
+  cost  = cos(si*t)*expt
+  sint  = sin(si*t)*expt
+
+  ubv = ampPlaneWave*( sinxi*cost+cosxi*sint )
+
+ ! P_m = (1/alphaP) Chi * u(x,t) 
+  do iv=0,numberOfPolarizationVectors-1
+    pbv(iv) = (ampPlaneWave/alphaP)*( (chir(iv)*cost-chii(iv)*sint)*sinxi + (chir(iv)*sint+chii(iv)*cost)*cosxi )
+  end do 
+
+#endMacro
+
 ! ============================================================================================
 ! Macro: evaluate the solution on the boundary for Dirichlet BCs
 ! ============================================================================================
@@ -572,11 +597,17 @@ end do
     ! -- we set inhomogeneous Dirichlet values for some known solutions 
     if( knownSolutionOption.eq.planeWave )then
       ! --- evaluate the plane wave solution ---
-      if( nd.eq.2 )then
-        ff = ampPlaneWave*sin( kxPlaneWave*xy(i1,i2,i3,0) + kyPlaneWave*xy(i1,i2,i3,1) - omegaPlaneWave*t )
+      if( dispersionModel.eq.noDispersion )then
+        if( nd.eq.2 )then
+          ff = ampPlaneWave*sin( kxPlaneWave*xy(i1,i2,i3,0) + kyPlaneWave*xy(i1,i2,i3,1) - omegaPlaneWave*t )
+        else
+          ff = ampPlaneWave*sin( kxPlaneWave*xy(i1,i2,i3,0) + kyPlaneWave*xy(i1,i2,i3,1) + kzPlaneWave*xy(i1,i2,i3,2) - omegaPlaneWave*t )
+        end if 
       else
-        ff = ampPlaneWave*sin( kxPlaneWave*xy(i1,i2,i3,0) + kyPlaneWave*xy(i1,i2,i3,1) + kzPlaneWave*xy(i1,i2,i3,2) - omegaPlaneWave*t )
-      end if 
+        ! dispersive plane wave 
+        write(*,*) 'bcOptWave: finish me for dispersive plane wave'
+        stop 6789
+      end if
 
     else if( knownSolutionOption.eq.gaussianPlaneWave ) then
       ! Eval the Gaussian plane wave solution
@@ -618,6 +649,7 @@ end do
       end if 
 
     else
+      write(*,'("getDirichletForcing: unknown knownSolutionOption=",i5)') knownSolutionOption
       stop 9876
     end if 
   end if
@@ -644,28 +676,106 @@ end do
   #End
 
   ff=0.
-  if( addForcingBC.eq.1 )then  
-    beginLoops3d()
-      if( mask(i1,i2,i3).ne.0 )then
-       
-        ! --- get the RHS to the Dirichlet BC ---
-        getDirichletForcing(ff,i1,i2,i3)
+  if( addForcingBC.eq.1 )then 
 
-        ! --- Dirichlet BC ---
-        u(i1,i2,i3,uc)=ff
-    
-        ! -- extrapolate ghost ---
-        do ghost=1,numGhost
-          j1=i1-is1*ghost
-          j2=i2-is2*ghost
-          j3=i3-is3*ghost
+    if( dispersionModel.eq.noDispersion )then
+      ! --- non-dispersive ---
+      beginLoops3d()
+        if( mask(i1,i2,i3).ne.0 )then
+         
+          ! --- get the RHS to the Dirichlet BC ---
+          getDirichletForcing(ff,i1,i2,i3)
 
-          u(j1,j2,j3,uc) = EXTRAP(u,j1+is1,j2+is2,j3+is3,uc,is1,is2,is3) 
+          ! --- Dirichlet BC ---
+          u(i1,i2,i3,uc)=ff
+      
+          ! -- extrapolate ghost ---
+          do ghost=1,numGhost
+            j1=i1-is1*ghost
+            j2=i2-is2*ghost
+            j3=i3-is3*ghost
 
-        end do
+            u(j1,j2,j3,uc) = EXTRAP(u,j1+is1,j2+is2,j3+is3,uc,is1,is2,is3) 
 
-      end if ! mask .ne. 0
-    endLoops3d()
+          end do
+
+        end if ! mask .ne. 0
+      endLoops3d()
+
+    else
+
+      ! -----------------------
+      ! --- dispersive case ---
+      ! -----------------------
+      z=0.0
+      beginLoops3d()
+        if( mask(i1,i2,i3).ne.0 )then
+         
+          ! --- get the RHS to the Dirichlet BC ---
+          x=xy(i1,i2,i3,0)
+          y=xy(i1,i2,i3,1)
+          if( nd.eq.3 )then
+            z=xy(i1,i2,i3,2)
+          end if
+
+          ! *** FIX THIS ***
+          if( assignTwilightZone.eq.1 )then
+
+            if( nd.eq.2 )then
+              call ogDeriv(ep,0,0,0,0,xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t,uc,ubv )
+              do iv=0,numberOfPolarizationVectors-1
+                pce = 1 + iv
+                call ogDeriv(ep,0,0,0,0,xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t,pce,pbv(iv) )
+              end do
+            else
+              call ogDeriv(ep,0,0,0,0,xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t,uc,ubv )
+              do iv=0,numberOfPolarizationVectors-1
+                pce = 1 + iv
+                call ogDeriv(ep,0,0,0,0,xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t,pce,pbv(iv) )
+              end do              
+
+            end if            
+
+          else if( assignKnownSolutionAtBoundaries.eq.1 )then
+            ! -- we set inhomogeneous Dirichlet values for some known solutions 
+            if( knownSolutionOption.eq.planeWave )then
+              getDispersivePlaneWave(x,y,z,t,ubv,pbv)
+            end if
+          else
+            ubv=0.
+            do iv=0,numberOfPolarizationVectors-1
+              pbv(iv)=0.
+            end do
+          end if
+
+
+          ! --- Dirichlet BC ---
+          u(i1,i2,i3,uc)=ubv
+
+          do iv=0,numberOfPolarizationVectors-1
+            p(i1,i2,i3,iv) = pbv(iv) 
+          end do          
+
+          ! write(*,'("i1,i2=",2i3," xi=",1pe10.2," ubv=",1pe10.2," pbv=",1pe10.2)') i1,i2,xi,ubv,pbv(0) 
+      
+          ! -- extrapolate ghost ---
+          do ghost=1,numGhost
+            j1=i1-is1*ghost
+            j2=i2-is2*ghost
+            j3=i3-is3*ghost
+
+            u(j1,j2,j3,uc) = EXTRAP(u,j1+is1,j2+is2,j3+is3,uc,is1,is2,is3) 
+
+            do iv=0,numberOfPolarizationVectors-1
+              p(j1,j2,j3,iv) = EXTRAP(p,j1+is1,j2+is2,j3+is3,iv,is1,is2,is3) 
+            end do
+
+          end do
+
+        end if ! mask .ne. 0
+      endLoops3d()
+
+    end if
 
   else
 
@@ -809,9 +919,9 @@ end do
 ! ===================================================================================================
 #beginMacro assignDirichletBoundary(DIM,ORDER,GRIDTYPE)
 
-  ! if( t.le.2*dt )then
-  !   write(*,'("assign extended Dirichlet BC: side,axis=",2i2," nn1a,nn1b,nn2a,nn2b,nn3a,nn3b=",6i3)') side,axis,nn1a,nn1b,nn2a,nn2b,nn3a,nn3b
-  ! end if
+  if( t.le.2*dt )then
+    write(*,'("assign extended Dirichlet BC: side,axis=",2i2," nn1a,nn1b,nn2a,nn2b,nn3a,nn3b=",6i3)') side,axis,nn1a,nn1b,nn2a,nn2b,nn3a,nn3b
+  end if
 
   ff=0.
   if( addForcingBC.eq.1 )then
@@ -1757,7 +1867,7 @@ end do
 
 
     else
-
+      write(*,'("getNeumannForcing: unknown knownSolutionOption=",i5)') knownSolutionOption
       stop 9876
 
     end if 
@@ -3640,7 +3750,7 @@ end do ! end edgeDirection
 
 ! Argument list
 #defineMacro ARGLIST() nd, nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,\
-                      gridIndexRange, dimRange, isPeriodic, u, un, mask,rsxy, xy, uTemp, v, boundaryCondition, \
+                      gridIndexRange, dimRange, isPeriodic, u, un, mask,rsxy, xy, uTemp, v, p,pn, boundaryCondition, \
                       frequencyArray, pdb, ipar, rpar, ierr
 
 ! **********************************************************************************
@@ -3668,6 +3778,10 @@ subroutine NAME( ARGLIST() )
 
   real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
   real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+  ! Polarization vectors
+  real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+  real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+
   integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
   real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
   real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1)
@@ -3785,8 +3899,8 @@ subroutine NAME( ARGLIST() )
   ! characteristic = 7,  // characteristic BC
   ! absorbing      = 8,   // for SuperGrid  
 
-  integer dirichlet,neumann,evenSymmetry,radiation,exactBC,abcEM2,characteristic,absorbing
-  parameter( dirichlet=1, neumann=2, evenSymmetry=3, radiation=4, exactBC=5, abcEM2=6, characteristic=7, absorbing=8  )
+  integer dirichlet,neumann,evenSymmetry,radiation,exactBC,abcEM2,characteristic,absorbing,interfaceBoundaryCondition
+  parameter( dirichlet=1, neumann=2, evenSymmetry=3, radiation=4, exactBC=5, abcEM2=6, characteristic=7, absorbing=8, interfaceBoundaryCondition=9  )
 
   ! Corner conditions (from op/fortranDeriv/assignCornersOpt.bf)
   integer doNothingCorner,extrapolateCorner,symmetryCorner,taylor2ndOrder
@@ -3822,6 +3936,9 @@ subroutine NAME( ARGLIST() )
   integer ex,idir
   integer useCompatiblityRBC, startGhost
 
+  integer pce
+
+  #Include "dispersionModelsFortranInclude.h"
 
   ! --- forcing options ----
   ! These must match the values in CgWave.h: 
@@ -4006,7 +4123,8 @@ subroutine NAME( ARGLIST() )
   numberOfFrequencies             = ipar(18)
   assignCornerGhostPoints         = ipar(19)
   orderOfExtrapolation            = ipar(20)
- 
+  dispersionModel                 = ipar(21)
+
   t         = rpar( 0)
   dt        = rpar( 1)
   dx(0)     = rpar( 2)
@@ -4071,6 +4189,19 @@ subroutine NAME( ARGLIST() )
     return
   end if
 
+
+  ! initialize dispersive plane wave parameters
+  getDispersiveBoundaryForcing=0 ! for boundary forcing with a dispersive plane wave
+  numberOfPolarizationVectors=0
+  if( dispersionModel .ne. noDispersion .and. knownSolutionOption.eq.planeWave  )then
+    ! Retrieve the values of chir(iv) and chii(iv) 
+    call getGDMPolarizationParameters( grid, alphaP, sr,si, chir,chii, numberOfPolarizationVectors, maxNumberOfPolarizationVectors )
+ 
+    getDispersiveBoundaryForcing=1
+ 
+    ! initializeDispersivePlaneWave()
+  end if  
+
   if( t.le.3*dt .and. debug.gt.1 )then
   ! if( t.le.3*dt  )then
 
@@ -4081,6 +4212,11 @@ subroutine NAME( ARGLIST() )
     write(*,'("  useUpwindDissipation=",i2," numGhost=",i2," assignCornerGhostPoints=",i2)') useUpwindDissipation,numGhost,assignCornerGhostPoints
     write(*,'("  assignBCForImplicit=",i4," bcApproach=",i4," gridIsImplicit=",i2)') assignBCForImplicit,bcApproach,gridIsImplicit
     write(*,'("  boundaryCondition=",6i4)') ((boundaryCondition(side,axis),side=0,1),axis=0,2)
+    write(*,'("  dispersionModel=",i4," numberOfPolarizationVectors=",i4)') dispersionModel,numberOfPolarizationVectors
+
+    if( dispersionModel .ne. noDispersion .and. knownSolutionOption.eq.planeWave  )then
+      write(*,'("  dispersive plane wave: (sr,si)=(",1pe10.2,",",1pe10.2,") alphaP=",1pe10.2," numberOfPolarizationVectors=",i6)') sr,si,alphaP,numberOfPolarizationVectors
+    end if
   end if
   
   ! if( bcApproach.eq.useCompatibilityBoundaryConditions )then
@@ -4303,7 +4439,7 @@ subroutine NAME( ARGLIST() )
 
     ! *wdh* Dec 2, 2023 -- always do this at least for CBCs  
     ! Oct 2, 2024 -- skip radiation BC's  
-    if(  bc(side,axis).gt.0 .and. bc(side,axis).ne.exactBC .and. bc(side,axis).ne.abcEM2 .and. bc(side,axis).ne.absorbing )then
+    if(  bc(side,axis).gt.0 .and. bc(side,axis).ne.exactBC .and. bc(side,axis).ne.abcEM2 .and. bc(side,axis).ne.absorbing .and. bc(side,axis).ne.interfaceBoundaryCondition )then
 
       ! If the grid is too coarse then we can only extrapolate using point from n1a to n1b 
       !         E--+--+--+--+
@@ -4477,6 +4613,9 @@ subroutine NAME( ARGLIST() )
       ! write(*,'("bcOptWave: bc=absorbing/EM2 called??")')
       ! stop 3434
 
+    else if( bc(side,axis) == interfaceBoundaryCondition )then
+      ! Interface BCs are done elsewhere 
+
     else if(  bc(side,axis).eq.dirichlet .or. bc(side,axis).eq.exactBC .or. bc(side,axis).le.0 )then
       ! do nothing
 
@@ -4580,7 +4719,6 @@ buildFile(bcOptWave3dOrder2,3,2)
 buildFile(bcOptWave2dOrder4,2,4)
 buildFile(bcOptWave3dOrder4,3,4)
 
-
 ! buildFile(bcOptWave2dOrder4,2,6)
 ! buildFile(bcOptWave3dOrder4,3,6)
 
@@ -4602,6 +4740,9 @@ subroutine bcOptWave( ARGLIST() )
 
   real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
   real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+  real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)  
+  real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)  
+
   integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
   real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
   real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1)

@@ -1,0 +1,60 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+%  Notes on the implementation: bugs found, possible issues in related codes (e.g. cgmx), limitations
+%  *new* Nov 28, 2026
+% -------------------------------------------------------------------------------------------------------
+\section{Notes on the implementation} \label{sec:implementationNotes}
+
+This section collects notes on bugs that were found and fixed, issues that may also be present in related
+codes (in particular the Maxwell solver cgmx, from which parts of the interface code were adapted), and
+known limitations.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Bugs found and fixed}
+
+\begin{enumerate}
+  \item \textbf{Wrong grid spacing for the polarization vectors on domain 2 (interfaceWave.bf90).}
+     The macros that define the parametric derivatives of the polarization vectors on the second domain
+     (right side of the interface) were defined with the grid spacings of the \textsl{first} domain:
+\begin{verbatim}
+ defineParametricDerivativeMacros(p2, dr1,dx1,3,4,1,2)   ! WRONG: should be dr2,dx2
+ defineParametricDerivativeMacros(p2n,dr1,dx1,3,4,1,2)
+ defineParametricDerivativeMacros(p2, dr1,dx1,3,2,1,2)
+ defineParametricDerivativeMacros(p2n,dr1,dx1,3,2,1,2)
+\end{verbatim}
+     These were corrected to use \texttt{dr2,dx2} (Nov 27, 2026). The bug affects the derivatives of $P$ on domain 2
+     (used by the fourth-order GDM interface conditions) and is only visible when the grid spacings of the two domains
+     differ, which is why it is not detected by tests with matching grids.
+     \textsl{This code was adapted from cgmx and the same error is probably present in the cgmx interface routines; this
+     should be checked.}
+
+  \item \textbf{Polarization-vector indexing in the interface ghost-point extrapolation (interfaceWave.bf90).}
+     The macros \texttt{extrapolateGhost2dOrder2} and \texttt{extrapolateGhost3dOrder2} used the Maxwell indexing
+     \texttt{pc = n + jv*nd} ($n=0,\ldots,nd-1$) for the polarization vectors. For the scalar wave equation $P_m$ is
+     component $m$ and this wrote past the end of the arrays (memory corruption, wrong results that depended on the
+     debug level). Fixed Nov 27--28, 2026. (In cgmx the vector indexing is correct.)
+
+  \item \textbf{Coupling of several polarization vectors in the GDM interface conditions.}
+     The time-discrete approximations of $\p_t^2 P_m$ used in the GDM interface conditions
+     (files \texttt{interfaceAdeGdmOrder2.h} and \texttt{interfaceAdeGdmOrder4New.h}, generated with maple) were derived for a
+     \textsl{single} polarization vector, using $\p_t^2 u = c^2\Lap u - \alphaP\p_t^2 P_m + \fu$. With $\Npv>1$ the
+     contributions of the other polarization vectors to $\p_t^2 u$ were neglected, giving errors of order $\dt$ in
+     $\p_t^2 P_m$ (polynomial TZ errors of about $10^{-9}$ to $10^{-8}$ instead of round-off). This error cancels if the
+     materials on both sides of the interface are the same. The approximations were replaced by versions that are valid
+     for any number of polarization vectors (Section~\ref{sec:gdmPtt}, Nov 28, 2026).
+     \textsl{These coefficient files appear to come from the cgmx GDM interface code; if cgmx uses them in the same way the
+     interfaces with more than one polarization vector there should also be checked.}
+\end{enumerate}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Known limitations}
+
+\begin{itemize}
+  \item GDM single grid: fourth order in space with second order in time (\texttt{orderInTime=2}) is not implemented
+        for the GDM equations (\texttt{advWave.bf90}, \texttt{stop 4242}).
+  \item GDM start-up: the default Taylor-series first step (\texttt{takeFirstStep}) does not assign the polarization
+        vectors at $t=\dt$; GDM computations currently use the known solution for the first step
+        (\texttt{use known for first step}).
+  \item GDM interfaces: none of the interface test grids has a curved interface, so the terms in the curvilinear
+        interface routines involving derivatives of the metrics have not been verified.
+\end{itemize}

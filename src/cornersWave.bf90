@@ -932,7 +932,8 @@ do edgeDirection=0,2 ! direction parallel to the edge
       bc2=boundaryCondition(side3,2)
     end if
  
-    if( bc1.gt.0 .and. bc2.gt.0 .and. bc1.ne.exactBC .and. bc2.ne.exactBC )then
+    if( bc1.gt.0 .and. bc2.gt.0 .and. bc1.ne.exactBC .and. bc2.ne.exactBC \
+        .and. bc1.ne.interfaceBC .and. bc2.ne.interfaceBC )then
       ! -- this is an edge between two physical boundaries --
 
       if( bc1.ne.dirichlet .and. bc1.ne.exactBC .and. bc1.ne.neumann )then
@@ -1033,8 +1034,10 @@ end do ! end edgeDirection
       bc1 = bc(side1,0)
       bc2 = bc(side2,1)
       ! *wdh* May 1, 2026 -- corners with absorbing BC's are done in abcWave.bf90
+      ! *wdh* Nov 3, 2026 -- corners with an interface are done elsewhere
       if( bc1.gt.0 .and. bc2.gt.0 .and. bc1.ne.exactBC .and. bc2.ne.exactBC \
-          .and. bc1.ne.abcEM2 .and. bc1.ne.absorbing .and. bc2.ne.abcEM2 .and. bc2.ne.absorbing )then
+          .and. bc1.ne.abcEM2 .and. bc1.ne.absorbing .and. bc2.ne.abcEM2 .and. bc2.ne.absorbing \
+          .and. bc1.ne.interfaceBC .and. bc2.ne.interfaceBC )then
 
         if( ( bc1.ne.dirichlet .and. bc1.ne.exactBC .and. bc1.ne.neumann ) )then
           write(*,*) "Un-supported corner bc1=",bc1
@@ -1232,7 +1235,7 @@ do edgeDirection=0,2 ! direction parallel to the edge
       bc2=boundaryCondition(side3,2)
     end if
  
-    if( bc1.gt.0 .and. bc2.gt.0 .and. bc1.ne.exactBC .and. bc2.ne.exactBC )then
+    if( bc1.gt.0 .and. bc2.gt.0 .and. bc1.ne.exactBC .and. bc2.ne.exactBC  .and. bc1.ne.interfaceBC .and. bc2.ne.interfaceBC )then
       ! -- this is an edge between two physical boundaries --
 
       if( bc1.ne.dirichlet .and. bc1.ne.exactBC .and. bc1.ne.neumann )then
@@ -1349,7 +1352,7 @@ end do ! end edgeDirection
       bc2 = bc(side2,1)
       ! *wdh* May 1, 2026 -- corners with absorbing BC's are done in abcWave.bf90
       if( bc1.gt.0 .and. bc2.gt.0 .and. bc1.ne.exactBC .and. bc2.ne.exactBC \
-          .and. bc1.ne.abcEM2 .and. bc1.ne.absorbing .and. bc2.ne.abcEM2 .and. bc2.ne.absorbing )then
+          .and. bc1.ne.abcEM2 .and. bc1.ne.absorbing .and. bc2.ne.abcEM2 .and. bc2.ne.absorbing .and. bc1.ne.interfaceBC .and. bc2.ne.interfaceBC )then
 
         if( ( bc1.ne.dirichlet .and. bc1.ne.exactBC .and. bc1.ne.neumann ) )then
           write(*,*) "Un-supported corner bc1=",bc1
@@ -1629,11 +1632,12 @@ subroutine NAME( ARGLIST() )
 
   real ca,cEM2,rhs
 
+
   ! boundary conditions parameters and interfaceType values
   ! #Include "bcDefineFortran.h"
   ! These should mauch the values in Parameters.h
-  integer dirichletBoundaryCondition,neumannBoundaryCondition,dirichletInterface,neumannInterface,mixedBoundaryCondition
-  parameter( dirichletBoundaryCondition=12, neumannBoundaryCondition=18, dirichletInterface=21, neumannInterface=22, mixedBoundaryCondition=30 )
+  ! integer dirichletBoundaryCondition,neumannBoundaryCondition,dirichletInterface,neumannInterface,mixedBoundaryCondition
+  ! parameter( dirichletBoundaryCondition=12, neumannBoundaryCondition=18, dirichletInterface=21, neumannInterface=22, mixedBoundaryCondition=30 )
 
   integer rectangular,curvilinear
   parameter(\
@@ -1651,9 +1655,12 @@ subroutine NAME( ARGLIST() )
   ! abcEM2         = 6,  // absorbing BC, Engquist-Majda order 2  
   ! characteristic = 7,  // characteristic BC
   ! absorbing      = 8,   // for SuperGrid  
+  ! interfaceBC    = 9
 
-  integer dirichlet,neumann,evenSymmetry,radiation,exactBC,abcEM2,characteristic,absorbing
-  parameter( dirichlet=1, neumann=2, evenSymmetry=3, radiation=4, exactBC=5, abcEM2=6, characteristic=7, absorbing=8  )
+  ! integer dirichlet,neumann,evenSymmetry,radiation,exactBC,abcEM2,characteristic,absorbing,interfaceBC
+  ! parameter( dirichlet=1, neumann=2, evenSymmetry=3, radiation=4, exactBC=5, abcEM2=6, characteristic=7, absorbing=8, interfaceBC=9  )
+
+  #Include "bcDefineFortranInclude.h"  
 
   ! Corner conditions (from op/fortranDeriv/assignCornersOpt.bf)
   integer doNothingCorner,extrapolateCorner,symmetryCorner,taylor2ndOrder

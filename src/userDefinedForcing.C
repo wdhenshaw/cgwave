@@ -71,6 +71,11 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
     assert( grid>=0 && grid<numberOfComponentGrids );
     MappedGrid & mg = cg[grid];
 
+  // const Real & c = dbase.get<real>("c");
+    const RealArray & cd = dbase.get<RealArray>("cd");    // speed of sound in the domain  
+    const int domain = cg.domainNumber(grid);
+    const Real & c = cd(domain);           
+
   // Here is the current solution: 
   // realCompositeGridFunction & ucg = cgfields[current];
   // realMappedGridFunction & u = ucg[grid];
@@ -192,7 +197,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
     else if( option=="boxHelmholtz" )
     {
 
-        const Real & c = dbase.get<real>("c");
+
 
     // --- Get data from the userDefinedKnownSolution ---
         
@@ -260,7 +265,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
     else if( option=="polyPeriodic" )
     {
 
-        const Real & c = dbase.get<real>("c");
+    // const Real & c = dbase.get<real>("c");
 
     // --- Get data from the userDefinedKnownSolution ---
         const Real & omega        = dbase.get<Real>("omegaPolyPeriodic");
@@ -308,7 +313,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
         const Real & beta = dbu.get<Real>("beta");
         const Real & k0   = dbu.get<Real>("k0"); 
 
-        const Real & c = dbase.get<Real>("c");    
+    // const Real & c = dbase.get<Real>("c");    
         
         const Real alpha = twoPi*k0;
         const int freq=0; 

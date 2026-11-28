@@ -3618,7 +3618,8 @@ Real CgWave::getEigenPairResidual( Real lambda, realCompositeGridFunction & v,
                                                                       realCompositeGridFunction & res,  int component /* =0 */ )
 {
 
-    const Real & c  = dbase.get<real>("c");
+  // const Real & c  = dbase.get<real>("c");
+    const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain
     CompositeGridOperators & operators = dbase.get<CompositeGridOperators>("operators");
     
 
@@ -3632,6 +3633,9 @@ Real CgWave::getEigenPairResidual( Real lambda, realCompositeGridFunction & v,
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
     {
         MappedGrid & mg = cg[grid];
+        const int domain = cg.domainNumber(grid);
+        const Real & c = cd(domain);    
+
         OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
         OV_GET_SERIAL_ARRAY(Real,v[grid],vLocal);
         OV_GET_SERIAL_ARRAY(Real,res[grid],resLocal);

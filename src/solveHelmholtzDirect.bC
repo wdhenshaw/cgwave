@@ -2058,7 +2058,11 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
   const real & omega                   = dbase.get<real>("omega");
 
   CgWave & cgWave                      = *dbase.get<CgWave*>("cgWave");
-  const real & c                       = cgWave.dbase.get<real>("c");
+
+  // const Real & c                       = cgWave.dbase.get<real>("c");          // old way 
+  const RealArray & rho                = cgWave.dbase.get<RealArray>("rho");   // density
+  const RealArray & kappa              = cgWave.dbase.get<RealArray>("kappa"); // bulk modulus
+  const RealArray & cd                 = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain  
 
   const int & orderOfAccuracy          = cgWave.dbase.get<int>("orderOfAccuracy");
   const int & orderOfExtrapolation     = cgWave.dbase.get<int>("orderOfExtrapolation");
@@ -2080,9 +2084,12 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
 
   const bool solveComplex = filterTimeDerivative; 
 
+  int domain=0;
+  const Real & c = cd(domain);
+  assert( cg.numberOfDomains()==1 );
 
   printF("\n =================== DIRECT SOLVE OF THE HELMHOLTZ EQUATION ==================\n");
-  printF("    c=%.4g, numberOfFrequencies=%d, orderOfAccuracy=%d, solveComplex=%d, upwindHelmholtz=%d\n", 
+  printF("   c=%.4g, numberOfFrequencies=%d, orderOfAccuracy=%d, solveComplex=%d, upwindHelmholtz=%d\n", 
          c,numberOfFrequencies,orderOfAccuracy,(int)solveComplex,upwindHelmholtz);
   for( int freq=0; freq<numberOfFrequencies; freq++ )
   {
@@ -2314,8 +2321,12 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
                 {
                   // new way 
                   Real t = 0.;
+                  if( cgWave.isDispersive(grid) )
+                  {
+                    OV_ABORT("solveHelmHoltzDirect: Finish me for dispersion");
+                  }
 
-                  cgWave.getUserDefinedKnownSolution( t, grid, f[grid], Ib1,Ib2,Ib3 );
+                  cgWave.getUserDefinedKnownSolution( t, grid, f[grid], f[grid], Ib1,Ib2,Ib3 );
 
                 }
               }

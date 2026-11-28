@@ -3,6 +3,7 @@
 ***************************************************************
 
 set cgwh = /home/henshw/research/cgwave/bin/cgwh
+set cgwh = /home/henshw/cgwave/bin/cgwh             (cgpc)
 
 ++++++++++++++++++++++++++++++++++++++++++++++++=+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 DISK Order 2 implicit, Dirichlet BCs

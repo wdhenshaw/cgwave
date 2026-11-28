@@ -8,7 +8,8 @@ Getting started:
     git clone https://github.com/wdhenshaw/cgwave.git cgwave
 
 (3) Define the CGWAVE enviromental variable, e.g.
-    setenv CGWAVE /home/henshw/cgwave
+    setenv CGWAVE /home/henshw/cgwave    (csh)
+    export CGWAVE="/home/henshw/cgwave"  (bash)
 
 (4) If you want to use PETSc (e.g. for WaveHoltz and EigenWave) build PETSc and set the 
     enironmental variable PETSC_DIR, for example,

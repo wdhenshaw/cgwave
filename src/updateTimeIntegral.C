@@ -768,21 +768,22 @@ updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCo
   //   OV_ABORT("error");
   // }
 
-  if( false )
-  {
-    // For testing over-write the computed solution with the exact solution
-    const aString & knownSolutionOption = dbase.get<aString>("knownSolutionOption");
-    if( knownSolutionOption == "userDefinedKnownSolution" )
-    {
-      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
-      {
-        MappedGrid & mg = cg[grid];
-        getIndex(cg[grid].dimension(),I1,I2,I3); // assign all points including ghost points.              
-        // -- User defined known solution ---
-        getUserDefinedKnownSolution( t, grid, u[grid], I1,I2,I3 );
-      }
-    }
-  }
+  // if( false )
+  // {
+  //   // For testing over-write the computed solution with the exact solution
+  //   const aString & knownSolutionOption = dbase.get<aString>("knownSolutionOption");
+  //   if( knownSolutionOption == "userDefinedKnownSolution" )
+  //   {
+  //     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+  //     {
+  //       MappedGrid & mg = cg[grid];
+  //       getIndex(cg[grid].dimension(),I1,I2,I3); // assign all points including ghost points.              
+  //       // -- User defined known solution ---
+  //       int cur=0; 
+  //       getUserDefinedKnownSolution( cur, t, grid, u[grid], I1,I2,I3 );
+  //     }
+  //   }
+  // }
 
   // const bool firstStep = stepOption==0;
   // const bool lastStep  = stepOption==2;
@@ -1197,7 +1198,8 @@ updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCo
 
       if( ( debug & 2 ) && knownSolutionOption=="userDefinedKnownSolution" ) 
       {
-        real maxErr = getErrors( v, t );
+        int & current = dbase.get<int>("current"); // hold the current solution index
+        real maxErr = getErrors( v, t, current );
         printF("\n ** cgWave:updateTimeIntegral: t=%9.3e, error in WaveHoltz v:  maxErr=%9.2e ** \n\n",t,maxErr);
       }
         

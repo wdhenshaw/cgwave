@@ -688,7 +688,12 @@ int CgWaveHoltz::assignEigenSolverInitialCondition( bool smoothInitialCondition 
         Index I1,I2,I3;
 
     // ---- Base frequency of the sine solution on the target frequency ----
-        const Real & c     = cgWave.dbase.get<Real>("c");
+    // const Real & c     = cgWave.dbase.get<Real>("c");
+        const RealArray & cd = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain
+        assert( cg.numberOfDomains()==1 );
+        int domain=0;
+        const Real & c = cd(domain);
+
         const Real & omega = cgWaveHoltz.dbase.get<real>("omega");
         const Real k = omega/c; 
         const Real theta = .5*(twoPi/4.); // Pi/4 

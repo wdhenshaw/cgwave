@@ -11,6 +11,15 @@
   if( isRectangular )
     mg.getDeltaX(dx);
 
+  int dispersionModelThisGrid=dispersionModel;
+  if( dispersionModel!=noDispersion )
+  {
+    // --- check if this grid has dispersion ---
+    const int domain = cg.domainNumber(grid);
+    const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);  
+    dispersionModelThisGrid = dmp.isDispersiveMaterial();  
+  }
+
   // int assignKnownSolutionAtBoundaries = 0;  // changed below 
 
   DataBase *pdb = &dbase;
@@ -79,7 +88,8 @@
     bcApproach,                      // ipar(17)
     numberOfFrequencies,             // ipar(18)
     assignCornerGhostPoints,         // ipar(19)
-    orderOfExtrapolation             // ipar(20)
+    orderOfExtrapolation,            // ipar(20)
+    dispersionModelThisGrid
                };
 
   Real cEM2 = c;
@@ -175,5 +185,36 @@
     puTemp1 = uTemp1.getDataPointer();
     puTemp2 = uTemp2.getDataPointer();
   }
+
+    // polarization vectors 
+  Real *pptr,*pnptr;
+  if( dispersionModel==noDispersion )
+  {
+    pptr = pu;   // current 
+    pnptr= pun;  // previous 
+  }
+  else
+  {
+    // --- Lookup info for the dispersion model ---
+    const int domain = cg.domainNumber(grid);
+    const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+    const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;      
+
+    if( numberOfPolarizationVectors>0 )
+    {
+      // --- Get grid functions for the dispersive model ----
+      realMappedGridFunction & pCur = getDispersionModelMappedGridFunction( grid,cur  );
+      realMappedGridFunction & pPrev= getDispersionModelMappedGridFunction( grid,prev );
+
+      OV_GET_SERIAL_ARRAY(real, pCur,pLocal);
+      OV_GET_SERIAL_ARRAY(real,pPrev,pmLocal);
+
+      pptr = pLocal.getDataPointer();
+      pnptr=pmLocal.getDataPointer();  // previous 
+        // ::display(pLocal,"pLocal");
+    }      
+
+  }
+
 
 #endMacro                                  

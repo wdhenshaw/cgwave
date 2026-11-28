@@ -1,0 +1,1229 @@
+**************************************
+***** Sat Nov 28, 2026
+
+
+------------ FIX INTERFACE npv>1 ------------
+
+
+❯ I have fixed the numDomains=2 issue. The errors are now small but not exact for FD22r. So maybe a fix is needed.
+
+The 2.3e-9 error has a clear cause, and at second order the fix is small.
+
+Root cause. For each P_m the code's second-order ∂ₜ²P_m formula (interfaceAdeGdmOrder2.h) is derived from these three relations:
+- ∂ₜP_m ≈ (P_m − P_m⁻)/Δt + ½Δt ∂ₜ²P_m, and the same for u;
+- the P_m equation;
+- ∂ₜ²u = L_E − α ∂ₜ²P_m + f_E ← only this P_m.
+
+The correct relation is ∂ₜ²u = L_E − α S + f_E, with S = Σ_k ∂ₜ²P_k. For N_P = 1 the two are the same. For N_P > 1 each P_m picks up an O(Δt) error, α·a₁,ₘ·(Δt/2)·Σ_{k≠m} ∂ₜ²P_k. When both sides have identical coefficients the error is the same on each side and cancels in the jump, which is why the earlier test looked exact.
+
+Second-order fix (exact for any N_P). With the correct coupling, each equation becomes
+  ∂ₜ²P_m = Q_m − q_m S,
+where:
+- Q_m is the existing formula evaluated with α = 0;
+- q_m = α·a₁,ₘΔt/(2 + b₁,ₘΔt) = α·c2PttLE_m(α=0).
+
+Summing over m gives
+  S = Σ_m Q_m / (1 + α Σ_m c2PttLE_m(α=0)).
+
+For N_P = 1 this reduces to the current formula (C_L = a₁Δt/(2 + b₁Δt + αa₁Δt) = a₁Δt/d₁), so N_P = 1 results should be unchanged up to roundoff. The interface conditions only need S, not the individual P_m terms.
+
+In getGDMForcingOrder2 the change is:
+1. set alpha = 0 before including interfaceAdeGdmOrder2.h;
+2. accumulate Csum₀ = Σ c2PttLE and fp₀ = Σ(the rest);
+3. after the loop, set denom = 1 + αP·Csum₀, Csum = Csum₀/denom, fp = fp₀/denom, β = 1 − αP·Csum.
+
+That fixes 22r, 22c, 32r and 32c, and Stage I of every fourth-order routine.
+
+Fourth order: harder.
+- The second-order pieces (∂ₙ∂ₜ²P and c²Δ∂ₜ²P, built from c2Ptt*) get the same fix: apply the same 1/denom normalization to the summed ∂ₙ and Δ terms.
+- c4Ptt* (fourth-order ∂ₜ²P) and c2Ptttt* were also derived for a single P_m, and α enters them nonlinearly (α² and α³ terms). Patching only the leading term would still leave an O(Δt³) error in ∂ₜ²P, so these formulas need re-deriving for N_P coupled vectors.
+- The cleanest route is to generalize the maple scripts named in the header (Dropbox/GDM/maple/interface.maple and interfaceNew.maple), but they aren't on this machine.
+- The alternative is a small sympy script. It would first reproduce c4Ptt* for N_P = 1, checked symbol by symbol against interfaceAdeGdmOrder4New.h, then derive the coupled version for general N_P. The likely form is a small linear solve for S at each point, or a closed form like the second-order one.
+
+Plan
+1. Implement the second-order fix in getGDMForcingOrder2.
+2. Test:
+   - FD22r, 22c, 32r and 32c with N_P = 2 on each side (different coefficients): poly [2,2] should become exact;
+   - N_P = 1 cases should be unchanged up to roundoff;
+   - N_P mixes such as 2/1 and 2/0.
+3. Apply the same normalization to the ∂ₙ and Δ ∂ₜ²P terms in getGDMForcingOrder4. Then measure the order-4 routines with N_P = 2: poly [2,4], plus trig convergence to see the actual rate.
+4. Re-derive c4Ptt and c2Ptttt for general N_P (maple or sympy, as above), implement, and retest the order-4 routines.
+5. Add N_P = 2 interface regression tests at orders 2 and 4.
+6. Remove the "N_P > 1 untested" note from doc/tex/gdmInterface.tex.
+
+Can you make the maple scripts (interface.maple and interfaceNew.maple) available? If not, I'll do step 4 in sympy. Shall I go ahead with steps 1–2 now?
+
+
+The fourth-order GDM interface routines (24r, 24c, 34r, 34c) now handle any number of polarization vectors. With N_P > 1 they're exact for polynomial TZ of degree [2,4], and trig cases converge at fourth order. make check passes all 57 tests.
+
+How it works. getGDMForcingOrder4 in src/gdmInterfaceMacros.h is rewritten, with the same signature. At each interface point it:
+1. Second-order values: computes ∂ₜu, ∂ₜP_m and ∂ₜ²P_m with the P_m coupled through ∂ₜ²u = c²Δu − α_P S + f_u, where S = Σ_m ∂ₜ²P_m. This uses the α=0 coefficients and the 1/(1 + α Σ c2PttLE) normalization from the second-order fix. Applying the same formula to Laplacians and to normal derivatives gives c²ΔS, c²Δ∂ₜu and ∂ₙS.
+2. Higher time derivatives: computes ∂ₜ³ and ∂ₜ⁴ of u and each P_m from the equations. This reproduces the old single-P c2Ptttt exactly.
+3. Fourth-order S: uses the second-order formula again, with uⁿ and P_mⁿ replaced by wⁿ + (Δt³/6)∂ₜ³w − (Δt⁴/24)∂ₜ⁴w (the next terms of the Taylor series).
+
+Checking the derivation (the maple scripts aren't available):
+- Reconstruction: the reconstructed c2Ptttt matches the header to roundoff.
+- c4Ptt: none of the variants I tried reproduces the maple c4Ptt exactly. The one I implemented agrees with it to O(Δt⁴).
+- Order of accuracy: against a manufactured solution, S has a fourth-order error (ratio ≈ 16) for N_P = 1 and 2. For N_P = 1 its errors are almost the same as the old formula's (3.40e-11 against 3.38e-11 at Δt = 0.0125).
+- Scripts: in /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/derive/.
+
+Polynomial TZ [2,4], cases N_P = 2/2, 2/1, 2/0, 3/3 and 1/1:
+
+┌────────────────────────────┬────────────────────────┬────────────────────┐
+│       Grid (routine)       │ Before (N_P = 2 cases) │ After (all cases)  │
+├────────────────────────────┼────────────────────────┼────────────────────┤
+│ twoSquares (24r)           │ 1.6e-8 to 2.7e-8       │ 3.1e-15 to 7.6e-15 │
+├────────────────────────────┼────────────────────────┼────────────────────┤
+│ twoNonSquares (24c)        │ 1.6e-8 to 2.7e-8       │ 3.1e-15 to 7.6e-15 │
+├────────────────────────────┼────────────────────────┼────────────────────┤
+│ rotated squares (24c)      │ —                      │ 2.7e-15 to 4.9e-15 │
+├────────────────────────────┼────────────────────────┼────────────────────┤
+│ twoBoxes (34r)             │ 3.6e-8 to 7.8e-8       │ 2.7e-15 to 4.0e-15 │
+├────────────────────────────┼────────────────────────┼────────────────────┤
+│ twoNonBoxes (34c)          │ 3.6e-8 to 7.8e-8       │ 2.7e-15 to 4.0e-15 │
+├────────────────────────────┼────────────────────────┼────────────────────┤
+│ doubly rotated boxes (34c) │ —                      │ 2.2e-15 to 5.8e-15 │
+└────────────────────────────┴────────────────────────┴────────────────────┘
+
+N_P = 1 is unchanged. The [4,4] and [3,3] truncation levels are identical to the digits shown: 24r 4.79e-12 and 3.81e-12, 34r 2.48e-11 and 2.20e-11.
+
+Trig TZ, order 4 (factors 1, 2, 4, 8 in 2D; 1, 2, 4 in 3D):
+
+┌──────────────────────┬────────────────────────────────────┬────────────────────────────────────┐
+│         Grid         │              N_P = 2               │              N_P = 1               │
+├──────────────────────┼────────────────────────────────────┼────────────────────────────────────┤
+│ twoSquares           │ 1.05e-2, 4.47e-4, 1.46e-5, 4.35e-7 │ 1.06e-2, 4.54e-4, 1.47e-5, 4.39e-7 │
+├──────────────────────┼────────────────────────────────────┼────────────────────────────────────┤
+│ rotated squares      │ 2.78e-2, 1.37e-3, 6.32e-5, 3.41e-6 │ 2.74e-2, 1.43e-3, 6.24e-5, 3.40e-6 │
+├──────────────────────┼────────────────────────────────────┼────────────────────────────────────┤
+│ twoBoxes             │ 4.90e-3, 2.57e-4, 9.36e-6          │ 4.73e-3, 2.55e-4, 9.33e-6          │
+├──────────────────────┼────────────────────────────────────┼────────────────────────────────────┤
+│ doubly rotated boxes │ 1.24e-1, 6.22e-3, 2.33e-4          │ 1.27e-1, 6.37e-3, 2.39e-4          │
+└──────────────────────┴────────────────────────────────────┴────────────────────────────────────┘
+
+Other changes and leftovers:
+- interfaceWave.bf90 has new local arrays (gc0*, gpv*, gPtt, …), dimensioned by maxNumberOfPolarizationVectors.
+- All 16 interface files were regenerated.
+- interfaceAdeGdmOrder4New.h (the maple c4Ptt* and c2Ptttt*) is no longer included anywhere, and the old ptta/pttxa-style variables are now unused. I left both in place.
+- Backups: /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/gdmInterfaceMacros.h.preNpv4 and /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/interfaceWave.bf90.preNpv4.
+
+That leaves steps 5 and 6 of the plan: adding N_P = 2 interface tests to checkWave (for example 22r, 24c, 32c and 34r with N_P = 2/2 and 2/1), and updating section 10 of the doc to describe the coupled formulas in place of the "N_P > 1 untested" note. Shall I go ahead?
+
+
+
+---------------------- DOCUMENTATION ----------------
+
+
+Part 1 is written: a new section 9, "Single grid algorithms for the GDM equations" (pages 26–29 of doc/cgWave.pdf), and the document builds with no LaTeX errors.
+
+What the section covers
+- Scaled equations: c² = κ/ρ, and a note that a₀ and a₁ are divided by α_P in the code (getGDMParameters with gdmParOption=1).
+- Second-order scheme: the centred discretization and the closed-form pointwise update, with β_m, β and R_m exactly as in updateDispersive.
+- Fourth-order scheme: the modified-equation derivation for u and for P_m, then the three steps the code takes:
+  a. second-order predictors for U and for the Laplacians of U and P;
+  b. second-order estimates of ∂ₜ³P_m, ∂ₜ³u and ΔP_tt;
+  c. the 2×2 system for U^{n+1} and P^{n+1}, then each P_m.
+
+  I derived these from the scheme and checked each one term by term against advWave.bf90.
+- Boundary conditions, time step and start-up.
+- Twilight-zone forcing, including the extra derivatives the fourth-order scheme needs.
+- A table mapping notation to code variables.
+- Verification: the polynomial exactness results and four new trig TZ convergence tables.
+
+New convergence tables (trig TZ, (a₀,a₁,b₀,b₁) = (1,.1,1,.1), max-norm error ratios between successive grids):
+
+┌────────────────────┬───────────────┬───────────────┐
+│        Case        │   u ratios    │   P ratios    │
+├────────────────────┼───────────────┼───────────────┤
+│ nonSquare, order 2 │ 3.6, 3.7, 4.0 │ 2.0, 3.6, 3.2 │
+├────────────────────┼───────────────┼───────────────┤
+│ nonSquare, order 4 │ 49, 29, 35    │ 16, 25, 26    │
+├────────────────────┼───────────────┼───────────────┤
+│ nonBox, order 2    │ 3.8, 3.9      │ 3.7, 3.85     │
+├────────────────────┼───────────────┼───────────────┤
+│ nonBox, order 4    │ 27, 28        │ 28, 35        │
+└────────────────────┴───────────────┴───────────────┘
+
+At second order the P error on nonSquare isn't yet in the asymptotic regime on these grids, and the text says that. Another grid level would settle it.
+
+Files changed:
+- doc/tex/gdmSingleGrid.tex (new), input from doc/cgWave.tex right after dispersiveEquations.
+- Four new tables in doc/tables/tz_{nonSquare,nonBox}_Order{2,4}_std_oneSided_GDM1maxNormConvTable.tex.
+- conv/Makefile: a new make gdmTZ target that reruns the studies and copies the tables to doc/tables with unique labels. conv.p gives every TZ table the same label, so the target relabels them.
+- doc/cgWave.pdf is rebuilt. The old copy is at /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/cgWave.pdf.preGDMdoc.
+- In /Users/henshaw/grids I built nonSquare8–64 at orders 2 and 4 (they weren't there), and deleted ogen's leftover ogen.cmd, ogen.log and ogen.check, which ogen rewrites on every run.
+
+Statements in the doc for you to confirm, or code worth a look:
+- Start-up: the default first step (takeFirstStep) doesn't seem to assign P_m at t=Δt, so all GDM runs here use use known for first step. The doc says so.
+- Time step: getTimeStep makes no GDM adjustment. The doc says dt comes from the non-dispersive CFL and that cfl=0.9 has been stable in these tests.
+- Orders: order 4 in space with orderInTime=2 stops with "FINISH DISPERSIVE" (stop 4242); listed as a limitation.
+- P ghost points: extrapolated to order p+1 in applyBoundaryConditions.bC, which carries a "CHECK ME" comment about bcOptWave possibly also doing it.
+
+Things I noticed in existing material but left alone:
+- conv.p row labels for nonBox: they're off by one level. The row labelled nonBox1 actually used nonBox2.order*, and so on down the table.
+- Plane-wave tables: the non-dispersive and GDM versions share the labels table:planeWaveOrder{2,4}max, so I referred to the "Dispersive Plane Wave" subsection instead.
+- Page 15: there's a literal \cite{??}, which shows up as an undefined citation.
+
+Once you've reviewed this, I'll start Part 2 (the interface conditions).
+
+
+
+Part 2 is written: a new section 10, "Interface conditions for the GDM equations" (pages 31–35 of doc/cgWave.pdf). The PDF builds with no errors, undefined references or overfull boxes.
+
+Section 10 contents
+1. Jump and compatibility conditions.
+   - [u] = 0 and [κ∂ₙu] = 0, plus the derived conditions [∂ₜ²u], [κ∂ₙ∂ₜ²u] and [∂ₜ⁴u].
+   - How they reduce to the non-dispersive conditions when there's no dispersion.
+   - The interface value is set to the impedance-weighted average.
+2. P derivatives at the new time.
+   - The second-order ∂ₜ²P formula, with its derivation. Taking the backward Taylor expansion for u and P and solving the equations gives d_m = 2 + (α_P a₁ + b₁)Δt; I checked every coefficient against interfaceAdeGdmOrder2.h.
+   - The β factor and the resulting condition [β c²Δu − α_P F_P + f_u] = 0.
+   - How the fourth-order formulas (c4Ptt*, c2Ptttt*, and the ∂ₙ and Δ versions) are constructed.
+3. Second-order discrete conditions: a 2×2 system, formed once on rectangular grids and per point on curvilinear grids.
+4. Fourth-order discrete conditions: the four equations, Stage I and Stage II, the matrix formed by perturbation, and the rectangular and curvilinear differences (Jacobi update, omega, no caching).
+5. Mixed interfaces and the TZ correction for κ₁ ≠ κ₂, including why [∂ₜ²u] and [∂ₜ⁴u] need no correction.
+6. Implementation: a table of the generated files and macros.
+7. Verification:
+   - a table of polynomial exactness results for every routine (from the regression check files);
+   - the dt-refinement table showing the [4,4] truncation error;
+   - a table of trig convergence results comparing GDM and non-dispersive for 24r, 24c, 32r, 32c, 34r and 34c.
+
+One finding you should check. For N_P > 1 the interface treatment is inconsistent.
+- The second-order P_tt formula is derived for a single polarization vector. It uses ∂ₜ²u = c²Δu − α_P ∂ₜ²P_m + f_u, but the code applies it to each P_m separately: getGDMForcingOrder2 computes d1 with that P_m's own a₁ inside the loop over jv. So the contributions of the other P_k to ∂ₜ²u are dropped. The fourth-order formulas have the same issue.
+- All the interface tests used N_P = 1, where this is exact. tz.cmd can only set one coefficient set per domain in two-domain runs, so N_P > 1 interfaces have never been tested.
+- I expect this lowers the accuracy for N_P > 1, but I haven't confirmed it. The doc states the limitation explicitly. Fixing it would mean solving a coupled system for all the ∂ₜ²P_m.
+
+Other notes:
+- Maple scripts: the fourth-order coefficient derivations come from scripts named in the header comments of interfaceAdeGdmOrder4New.h, which aren't in this repository, so the doc describes the construction rather than reproducing it.
+- Trig table provenance: the numbers come from my test runs this session. The rotated grids are in my scratchpad, which can be cleared, so the doc gives the ogen commands for rebuilding them. Unlike the single-grid tables, there's no make target for these.
+- Gaps in the trig table: there are no 2D order-2 interface trig rows (I didn't have those numbers), and 34c stops at factor 4, as you requested.
+- Curved interfaces: the doc notes that none of the test grids has a curved interface, so the metric-derivative terms are untested.
+
+Files:
+- New: doc/tex/gdmInterface.tex, input from doc/cgWave.tex after gdmSingleGrid.
+- doc/tex/gdmSingleGrid.tex now cross-references section 10.
+- doc/cgWave.pdf is rebuilt.
+
+
+
+
+------------------------- INTERFACE CODES ----------
+
+The 3D second-order rectangular GDM interface (32r) is in and builds cleanly. As you asked, I haven't run any tests.
+
+src/gdmInterfaceMacros.h — three new macros appended at the end:
+- evalTZForcingGDM3d: the 2D TZ forcing with z added. It evaluates at xy(...,2) and includes the zz derivative in the Laplacian of u.
+- eval3dJumpGDMOrder2: the two jump conditions, [κ ∂n u] including the n3·uz term, and [β c²Δu − αP·fp + fe]. The TZ correction to f(0) is (κ1−κ2)·n·∇e with all three components.
+- assignGDMInterfaceGhost32r(OPTION): a 3D copy of 22r.
+  - β1 and β2 are computed once, at the first point, using the existing getGDMForcingOrder2, which already works in any dimension.
+  - The 2×2 matrix is the 23r matrix with row 1 scaled by β1 and β2. It is factored once.
+  - The loop is beginLoopsMask3d, with ghost points at (i1-is1,i2-is2,i3-is3) and (j1-js1,j2-js2,j3-js3).
+  - It prints the TZ ghost errors at debug>1 and the residuals at debug>2.
+  - It already accepts PREDICT_ORDER_4, so 34r can use it as its Stage I.
+
+src/interfaceWave.bf90:
+- assignInterfaceMacro32r: the dispersive branch now calls assignGDMInterfaceGhost32r() when MODEL is gdm. The old error and stop stay for any other model.
+- Dispatch for nd=3, order 2, rectangular: I removed the #If #MODEL eq "none" guard and left a comment.
+- buildFile: it now reads buildFile(interfaceWaveGDM3dOrder2r,3,2,rectangular,gdm); the DIM argument was wrongly 2. I also corrected DIM to 3 in the commented GDM 3D lines for 2c, 4r and 4c.
+
+Generated interfaceWaveGDM3dOrder2r.f90:
+- It has 3D loops over i3 and uses the 3D second-order stencils, including w1zz.
+- p1(i1,i2,i3,jv) and p1n(i1,i2,i3,jv) appear in fp.
+- The z terms are present in f(0) and in the TZ correction.
+- The old "not implemented" stop is no longer in the GDM file.
+
+The non-dispersive 3D files weren't regenerated or changed. Backups of the two edited files are at /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/gdmInterfaceMacros.h.pre32r and /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/interfaceWave.bf90.pre32rgdm.
+
+When you're ready, I'll run the tests from the plan:
+- a single-box 3D GDM check first;
+- polynomial exactness with the interface normal to x, y and z;
+- trig convergence on twoBoxesInterfacee{1,2,4,8}.order2, including the mixed npv cases and npv=0 compared against -dm=none.
+
+
+The 3D second-order rectangular GDM interface (32r) works: polynomials up to degree 2 are exact and the trig cases converge at second order. Testing turned up one bug, which I fixed.
+
+The bug. extrapolateGhost3dOrder2 in src/interfaceWave.bf90 still used the Maxwell indexing for P (pc = n + jv*nd, n=0..2). For the scalar wave, p1 and p2 have only numberOfPolarizationVectors components, so this wrote past the end of the arrays. It's the same bug you fixed in the 2D macro on Nov 27.
+- Symptoms: the debug=2 ghost-error prints showed about 0.5 while the solution was still exact, debug=3 gave maxErr 0.55, and the run aborted at exit.
+- Fix: P_jv is now component jv, the same as in 2D.
+- extrapolateGhost3dOrder4 doesn't extrapolate P at all yet. That will need adding for 34r.
+
+Single-box 3D GDM check (trig, order 2): box2, box4, box8 give 1.71e-2, 4.45e-3, 1.14e-3, against 1.73e-2, 4.51e-3, 1.15e-3 non-dispersive. The single-grid part is fine.
+
+Polynomial TZ on e1 grids
+
+┌─────────────────────────────────────────────────┬──────────────────┬──────────────┐
+│                      Case                       │ Interface normal │  Max error   │
+├─────────────────────────────────────────────────┼──────────────────┼──────────────┤
+│ [degt,degx] = [0,0], [1,1], [1,2], [2,1], [2,2] │ x                │ 0 to 2.2e-15 │
+├─────────────────────────────────────────────────┼──────────────────┼──────────────┤
+│ [1,1], [2,2], [2,1] with npv 1/1, 1/0 and 0/0   │ y and z          │ 0.7–2.7e-15  │
+├─────────────────────────────────────────────────┼──────────────────┼──────────────┤
+│ [3,2] (cubic in time)                           │ x                │ 4.5e-10      │
+├─────────────────────────────────────────────────┼──────────────────┼──────────────┤
+│ [3,3] (cubic in space)                          │ x                │ 3.4e-6       │
+└─────────────────────────────────────────────────┴──────────────────┴──────────────┘
+
+- The [3,2] error is GDM time truncation: 2D GDM 22r gives 4.6e-10 for the same case, and non-dispersive 3D gives 1.8e-15.
+- [3,3] isn't expected to be exact at second order in space.
+- With debug=3, the ghost-point errors are at most 2.9e-15.
+
+Trig TZ, tf=0.5, grids e1 → e2 → e4 → e8
+
+┌────────────────────────────┬────────────────────────────────────────────┐
+│        npv / npvd2         │ Max error (same for x, y and z interfaces) │
+├────────────────────────────┼────────────────────────────────────────────┤
+│ 1 / 1, and 0 / 1           │ 7.03e-3, 2.44e-3, 7.39e-4, 1.92e-4         │
+├────────────────────────────┼────────────────────────────────────────────┤
+│ 1 / 0, 0 / 0, and -dm=none │ 7.15e-3, 2.47e-3, 7.46e-4, 1.94e-4         │
+└────────────────────────────┴────────────────────────────────────────────┘
+
+- The ratios are 2.9, 3.3, 3.85, heading toward second order.
+- The interfaces normal to x, y and z give identical numbers.
+- Which case lands in which group depends only on whether domain 2 is dispersive.
+- npv=0 in both domains matches -dm=none exactly.
+
+Where things are:
+- The grids with interfaces normal to y and z are /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/grids/twoBoxesInterface{Y,Z}e{1,2,4,8}.order2.hdf. I built the e8 ones with twoBoxesInterfaceDir.cmd.
+- The test script is /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/tgdm/run32.sh.
+- With debug>1, set GFORTRAN_UNBUFFERED_ALL=y. Otherwise the Fortran prints are lost if the run aborts.
+
+I didn't run make check. The non-dispersive 3D interface files weren't regenerated.
+
+
+>>>>>>> FD22c 3D dispersive interface:
+
+
+The 3D curvilinear second-order GDM interface (32c) works: polynomials up to degree 2 are exact and the trig cases converge cleanly at second order. No new bugs turned up.
+
+Grids
+- twoNonBoxesInterfacee{1,2,4,8}.order2: Cartesian geometry stored as curvilinear.
+- New doubly rotated grids, /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/grids/twoRotBoxesInterfacee{1,2,4,8}.order2.hdf. They're rotated 30° about z and then 20° about y, so the interface normal has three nonzero components. I built them with twoBoxesInterface.cmd -angle=30 -rotAxis=2 -angle2=20 -rotAxis2=1 -prefix=twoRotBoxesInterface.
+
+Polynomial TZ on e1 grids, all four npv combinations (1/1, 1/0, 0/1, 0/0)
+
+┌───────────────────────────────────┬──────────────┬──────────────┐
+│            [degt,degx]            │ twoNonBoxes  │   Rotated    │
+├───────────────────────────────────┼──────────────┼──────────────┤
+│ [0,0], [1,1], [1,2], [2,1], [2,2] │ 0 to 2.2e-15 │ 0 to 2.2e-15 │
+├───────────────────────────────────┼──────────────┼──────────────┤
+│ [3,2], domain 2 dispersive        │ 4.50e-10     │ 4.5e-10      │
+├───────────────────────────────────┼──────────────┼──────────────┤
+│ [3,2], only domain 1 dispersive   │ 3.58e-10     │ 3.55e-10     │
+├───────────────────────────────────┼──────────────┼──────────────┤
+│ [3,2], npv=0 in both domains      │ 1.8e-15      │ 1.3e-15      │
+└───────────────────────────────────┴──────────────┴──────────────┘
+
+- [3,2] is the same GDM time-truncation error as 32r, which gives 4.50e-10 on twoBoxes.
+- A debug=3 run on the rotated grid gives ghost errors of at most 2.9e-15 and exits cleanly. gdm32c is the routine being called.
+
+Trig TZ, tf=0.5, grids e1 → e2 → e4 → e8
+
+┌─────────────┬────────────────────────┬────────────────────────────────────┐
+│    Grid     │      npv / npvd2       │             Max error              │
+├─────────────┼────────────────────────┼────────────────────────────────────┤
+│ twoNonBoxes │ 1 / 1, and 0 / 1       │ 7.03e-3, 2.44e-3, 7.39e-4, 1.92e-4 │
+├─────────────┼────────────────────────┼────────────────────────────────────┤
+│             │ 1 / 0, 0 / 0, -dm=none │ 7.15e-3, 2.47e-3, 7.46e-4, 1.94e-4 │
+├─────────────┼────────────────────────┼────────────────────────────────────┤
+│ Rotated     │ 1 / 1                  │ 1.07e-1, 2.50e-2, 6.26e-3, 1.56e-3 │
+├─────────────┼────────────────────────┼────────────────────────────────────┤
+│             │ 0 / 1                  │ 1.08e-1, 2.50e-2, 6.26e-3, 1.56e-3 │
+├─────────────┼────────────────────────┼────────────────────────────────────┤
+│             │ 1 / 0                  │ 1.07e-1, 2.59e-2, 6.48e-3, 1.62e-3 │
+├─────────────┼────────────────────────┼────────────────────────────────────┤
+│             │ 0 / 0, -dm=none        │ 1.08e-1, 2.59e-2, 6.48e-3, 1.62e-3 │
+└─────────────┴────────────────────────┴────────────────────────────────────┘
+
+- twoNonBoxes: identical, digit for digit, to 32r on twoBoxes.
+- Rotated: the ratios are 4.3, 4.0, 4.0.
+- npv=0 in both domains matches -dm=none exactly on both grids.
+
+I didn't run make check. The debug>2 residual prints are still in 32r and 32c, as well as 24r and 24c.
+
+
+
+❯ Looks good. Can you now make a plan for 3D order 4 rectangular and dispersive
+
+  Ran 2 shell commands
+
+Here's the plan for 3D fourth-order rectangular GDM (34r). It's the 3D counterpart of 24r. It reuses 32r as Stage I, and Stage II forms its 4×4 matrix by perturbation once, as 24r does. Most of the work is adding the z terms to the order-4 GDM macros, which are currently written only for 2D.
+
+Equations (unknowns u1(−1), u2(−1), u1(−2), u2(−2)), the same rows as 24r:
+- Row 0: [κ ∂n u] = 0, with the n3·uz term added.
+- Row 1: [c²Δu − αP·P_tt + fe] = 0, with P_tt to 4th order (c4Ptt*).
+- Row 2: [κ(c² ∂nΔu − αP ∂nP_tt + ∂nfe)] = 0, to 2nd order.
+- Row 3: [c⁴Δ²u − αP(c²ΔP_tt + P_tttt) + c²Δfe + fe_tt] = 0, to 2nd order.
+
+The time-stepping coefficients (c2Ptt*, c4Ptt*, c2Ptttt*) don't depend on the dimension. Only the spatial derivatives change.
+
+Changes in src/gdmInterfaceMacros.h
+1. evalTZForcingGDM3dOrder4(...): the 3D version of evalTZForcingGDM2dOrder4.
+   - It evaluates at (x, y, z) from xy(...,2).
+   - It adds the z first derivatives of e and P and the zz terms in the Laplacians.
+   - Lap_x, Lap_y and Lap_z each get the extra third-derivative terms (e.g. Lap_x gains e_xzz).
+   - Δ²e uses the full 3D form: xxxx + yyyy + zzzz + 2(xxyy + xxzz + yyzz).
+   - It outputs fevz and fpvz in addition to the current outputs.
+2. Order-4 forcing macro: add a DIM parameter to getGDMForcingOrder4 (calling it getGDMForcingOrder4(DIM,FACE,...) from 24r and 24c). In 3D it:
+   - uses evalSecondDerivs3d for P and Pⁿ;
+   - adds an3*p1z and an3*p1nz to n·∇P;
+   - adds an3*fevz and an3*fpvz to the n·∇ forcing terms.
+
+   The 2D generated code would stay the same. The alternative is a separate getGDMForcingOrder4_3d copy, which avoids touching 24r and 24c at the cost of duplicated code. I'd go with the DIM parameter.
+3. eval3dJumpGDMOrder4(): f(0)–f(3) as in 2D, using the 3D quantities.
+   - The TZ corrections to f(0) and f(2), (κ1−κ2)·n·∇e and (κ1−κ2)·n·∇e_tt, include the z components.
+4. evalGDMInterfaceEquations34():
+   - evalMagneticDerivsOrder4(3) for u at the new time. This already gives first derivatives and Δu to 4th order, and the third derivatives and Δ²u to 2nd order.
+   - evalSecondDerivs3d with $ORDER=4 for uⁿ.
+   - LE = c²Δu.
+   - LLE = c⁴Δ²u.
+   - LEm = c²Δuⁿ.
+   - LEx = c²[n1(uxxx + uxyy + uxzz) + n2(uxxy + uyyy + uyzz) + n3(uxxz + uyyz + uzzz)].
+   - evx and evnx include the n3 terms.
+   - Then getGDMForcingOrder4(3,LEFT/RIGHT,...) and eval3dJumpGDMOrder4().
+5. assignGDMInterfaceGhost34r(): modelled on assignGDMInterfaceGhost24r.
+   - It checks axis1 == axis2, sets an1, an2, an3 from an*Cartesian, and zeroes all the forcings, including the z ones.
+   - It forms the 4×4 matrix once by perturbation at the first point. It reuses setGhostUnknown34(m,val) from interfaceMacros3d.h, which already uses 3D indexing, and factors with dgeco.
+   - The loop is beginLoopsMask3d(). At each point it computes the TZ forcings, then calls evalGDMInterfaceEquations34, sets f = A q − f and solves with dgesl.
+   - It supports the Jacobi update through wk1 and wk2.
+   - It prints the TZ ghost errors at debug>1 and the residuals at debug>2.
+
+Changes in src/interfaceWave.bf90
+6. extrapolateGhost3dOrder4: add P extrapolation, extrap5 on both ghost lines for jv = 0 … npv−1, the same as the 2D order-4 macro. It currently does u only, and the 4th-order P derivatives in rows 1–3 need the P ghost values.
+7. assignInterfaceMacro34r:
+- Remove the "dispersive not implemented … stop 3838" block.
+- Stage I: if dispersive, call assignGDMInterfaceGhost32r( PREDICT_ORDER_4 ) inside the existing setIndexBoundsExtraGhost() / resetIndexBounds() pair.
+- Stage II: if dispersive, call assignGDMInterfaceGhost34r().
+- Use the same dispersive.eq.0 / useUnifiedInterfaceMacros layout as assignInterfaceMacro24r.
+8. Dispatch for nd=3, order 4, rectangular: remove the #If #MODEL eq "none" guard.
+9. Declarations: add fpvz1 and fpvz2 as (0:2, 0:maxNumberOfPolarizationVectors−1), plus scalar temporaries for the 3D TZ derivatives: tzez(0:2), tzpz(0:2), tzeLapz, and the mixed third and fourth derivatives. fevz1 and fevz2 are already declared.
+10. buildFile: enable buildFile(interfaceWaveGDM3dOrder4r,3,4,rectangular,gdm) and comment out the 32r and 32c lines while developing. Since 24r and 24c change through item 2, I'll also regenerate the GDM 2D order-4 files and check that their generated code is unchanged apart from the new parameter.
+
+Tests (after you've had a look)
+- Grids: twoBoxesInterfacee{1,2,4,8}.order4 and order-4 versions of the interfaces normal to y and z, built with twoBoxesInterfaceDir.cmd -order=4.
+- Parameters: the same GDM settings as before, orderInTime=4.
+- Polynomial TZ:
+  - [2,2] and [2,4] should be exact. [1,4] should be too.
+  - [4,4] should show the truncation-level errors seen in 24r (about 5e-12).
+  - Non-dispersive [4,4] should be exact.
+- Trig convergence, e1 → e8: both domains dispersive, the mixed cases (1/0 and 0/1), npv=0 compared against -dm=none, and non-dispersive as a baseline.
+- Debug and regression:
+  - one debug=3 run with GFORTRAN_UNBUFFERED_ALL=y;
+  - rerun the 2D 24r and 24c checks (poly [2,4] and [4,4], one trig case) to confirm that the change in item 2 didn't alter them;
+  - start with a single-box 3D GDM order-4 trig check, so any problem in advWave shows up before the interface tests.
+
+Risk: the 3D tangential terms of ∂nΔu and Δ²u at the first ghost line. Stage I assigns that line, with extra tangential points, so Stage II's 2nd-order mixed derivatives see 2nd-order-accurate values. The non-dispersive 34r already depends on this, and GDM adds only point values and ∇P, ΔP at the interface point. So I expect no new problem there.
+
+Shall I go ahead with the implementation?
+
+The 3D fourth-order rectangular GDM interface (34r) works. Polynomials up to [2,4] are exact, the trig cases converge at fourth order or better, and no new bugs turned up.
+
+Single-box 3D GDM, order 4 (trig): box2, box4, box8 give 9.01e-5, 3.29e-6, 1.17e-7, against 9.16e-5, 3.37e-6, 1.19e-7 non-dispersive. The single-grid part is fine.
+
+Debug=3 run on twoBoxes e1.order4, poly [2,2]:
+- maxErr is 2.7e-15 and the ghost-point errors are at most 2.3e-12.
+- The perturbation matrix has rcond 2.5e-6, similar to 24r.
+- The run exits cleanly.
+
+Polynomial TZ on e1 grids, the same for interfaces normal to x, y and z:
+
+┌─────────────────────────────────────┬────────────────────────────┬─────────────┬─────────────┐
+│                Case                 │ [0,0], [1,4], [2,2], [2,4] │    [3,3]    │    [4,4]    │
+├─────────────────────────────────────┼────────────────────────────┼─────────────┼─────────────┤
+│ both dispersive                     │ ≤ 3.6e-15                  │ 2.2e-11     │ 2.5e-11     │
+├─────────────────────────────────────┼────────────────────────────┼─────────────┼─────────────┤
+│ mixed (1/0 or 0/1)                  │ ≤ 3.6e-15                  │ 4.8–6.1e-11 │ 5.0–6.4e-11 │
+├─────────────────────────────────────┼────────────────────────────┼─────────────┼─────────────┤
+│ npv=0 in both domains, and -dm=none │ ≤ 2.7e-15                  │ ≤ 1.3e-15   │ ≤ 2.2e-15   │
+└─────────────────────────────────────┴────────────────────────────┴─────────────┴─────────────┘
+
+The [4,4] errors are truncation error, not a bug. They're about 5× larger than 2D 24r, so I refined dt at tf=0.04:
+
+┌─────────┬─────────┬─────────┬───────────────┐
+│   dt    │ 3D 34r  │ 2D 24r  │ 3D single box │
+├─────────┼─────────┼─────────┼───────────────┤
+│ 1e-2    │ 7.3e-11 │ 1.4e-11 │ 1.6e-13       │
+├─────────┼─────────┼─────────┼───────────────┤
+│ 5e-3    │ 3.1e-11 │ 6.0e-12 │ 4.9e-14       │
+├─────────┼─────────┼─────────┼───────────────┤
+│ 2.5e-3  │ 9.4e-12 │ 1.9e-12 │ 1.8e-13       │
+├─────────┼─────────┼─────────┼───────────────┤
+│ 1.25e-3 │ 2.6e-12 │ 5.7e-13 │ 3.9e-13       │
+└─────────┴─────────┴─────────┴───────────────┘
+
+34r shrinks at the same rate as 24r, so it's the same 2nd-order-in-time error from P_tttt, ∇P_tt and ΔP_tt in rows 2 and 3. 3D has more tangential terms in those rows, which accounts for the larger constant.
+
+Trig TZ, tf=0.5, grids e1 → e2 → e4 → e8, digit-for-digit the same for interfaces normal to x, y and z:
+
+┌─────────────────────┬────────────────────────────────────┐
+│     npv / npvd2     │             Max error              │
+├─────────────────────┼────────────────────────────────────┤
+│ 1 / 1               │ 4.73e-3, 2.55e-4, 9.33e-6, 2.82e-7 │
+├─────────────────────┼────────────────────────────────────┤
+│ 1 / 0               │ 4.59e-3, 2.52e-4, 9.29e-6, 2.81e-7 │
+├─────────────────────┼────────────────────────────────────┤
+│ 0 / 1               │ 4.72e-3, 2.55e-4, 9.34e-6, 2.82e-7 │
+├─────────────────────┼────────────────────────────────────┤
+│ 0 / 0, and -dm=none │ 4.59e-3, 2.53e-4, 9.29e-6, 2.80e-7 │
+└─────────────────────┴────────────────────────────────────┘
+
+The ratios are 18.5, 27 and 33, so at least fourth order. npv=0 in both domains matches -dm=none exactly.
+
+2D regression after the getGDMForcingOrder4 change: every value is identical to before.
+- twoSquares, twoNonSquares and the rotated grid give [2,4] = 3.6e-15, 3.6e-15, 4.0e-15 and [4,4] = 4.79e-12, 4.79e-12, 2.42e-12.
+- Trig on e4 gives 1.47e-5 for twoSquares and 6.24e-5 for the rotated grid.
+
+Notes:
+- The order-4 grids with the interface normal to y and z are /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/grids/twoBoxesInterface{Y,Z}e{1,2,4,8}.order4.hdf.
+- In interfaceWave.bf90 the buildFile lines for 3dOrder2r and 3dOrder2c are still commented out. Their generated files are current, but you'll want to turn them back on before a full regeneration.
+- I didn't run make check.
+
+
+Here's the plan for 3D fourth-order curvilinear GDM (34c). It combines what's already in place: the derivative macros from 34r, which work for both grid types, the per-point perturbation approach from 24c, and 32c as Stage I. Only one new macro is needed.
+
+What's reused
+- evalGDMInterfaceEquations34() already handles curvilinear grids.
+  - It builds everything from the generic operators: evalMagneticDerivsOrder4(3), evalSecondDerivs3d, opEvalJacobianDerivatives, and the 3D branch of getGDMForcingOrder4. These produce the metric terms when $GRIDTYPE is curvilinear, as the 24c version does in 2D.
+  - The jump conditions and TZ corrections use the per-point normal (an1, an2, an3).
+- evalTZForcingGDM3dOrder4 and setGhostUnknown34 don't depend on the grid type.
+- extrapolateGhost3dOrder4 already extrapolates P on both ghost lines (added for 34r).
+- Stage I: assignGDMInterfaceGhost32c() evaluated with $ORDER=4. It never sets $ORDER itself, which is the same pattern 24c uses with 22c.
+
+New macro in src/gdmInterfaceMacros.h: assignGDMInterfaceGhost34c()
+- It zeroes all the forcings, including the z ones.
+- The loop is beginLoopsMask3d(), with a point counter nn. At each point it:
+  - computes the normal from rsxy1(i1,i2,i3,axis1,0:2) and normalizes it with epsx;
+  - calls evalTZForcingGDM3dOrder4 on both sides if TZ is on;
+  - saves q(0:3) and evaluates evalGDMInterfaceEquations34() into f0, printing the residual at debug>2;
+  - forms the 4×4 matrix by perturbation (delta=1): for each unknown it calls setGhostUnknown34(m2,q(m2)+delta), re-evaluates, sets a4h(m1,m2)=(f−f0)/delta, then restores;
+  - factors with dgeco and prints the matrix and rcond at the first point when debug>1 and t ≤ 5dt;
+  - sets f = A q − f0 and solves with dgesl;
+  - updates directly, or into wk1 and wk2 for the Jacobi update;
+  - prints the TZ ghost errors at debug>1.
+- After the loop, it copies the values back if useJacobiUpdate is on.
+
+Update rule: a choice to make. 24c uses (1−omega)·q + omega·f, while the non-dispersive 34c assigns f directly. I'd follow 24c, with omega and err, so the 2D and 3D GDM routines behave the same. With omega=1 the two are identical.
+
+Matrix caching. The non-dispersive 34c caches each point's matrix in aa4(:,:,0:1,nn) behind the initialized flag. For a first version I'd re-form the matrix at every point on every call, as 24c does: simpler, and correct even if dt changes. GDM matrices depend on dt through c4Ptt* and c2Ptttt*, so caching would also need a dt check. The cost is 5 evaluations of the GDM equations per interface point per step. Caching can be added later if it matters.
+
+Changes in src/interfaceWave.bf90
+1. assignInterfaceMacro34c:
+   - Replace the "dispersive not implemented … stop 3838" block with #If #MODEL ne "gdm", as in 34r.
+   - Stage I: if dispersive, call #perl $ORDER=4; assignGDMInterfaceGhost32c(), inside the existing setIndexBoundsExtraGhost() / resetIndexBounds().
+   - Stage II: if dispersive, call assignGDMInterfaceGhost34c().
+2. Dispatch for nd=3, order 4, curvilinear: remove the #If #MODEL eq "none" guard.
+3. buildFile: enable interfaceWaveGDM3dOrder4c. I'll also turn 3dOrder4r back on so it's regenerated, and confirm its generated code doesn't change. 2dOrder4r and 2dOrder4c go back to commented out, since they don't change.
+4. Check the generated f90:
+   - the metric-term stencils for P and Pⁿ, including the r/s/t cross terms;
+   - Stage I comes from gdm32c with 4th-order residuals;
+   - the per-point matrix;
+   - no Maxwell macros on any path that runs.
+
+Tests (after you've had a look)
+- Grids:
+  - twoNonBoxesInterfacee{1,2,4,8}.order4 should match 34r exactly.
+  - Doubly rotated order-4 grids, twoBoxesInterface.cmd -order=4 -interp=e -angle=30 -rotAxis=2 -angle2=20 -rotAxis2=1 -prefix=twoRotBoxesInterface, built at factors 1, 2, 4 and 8.
+- Polynomial TZ, all npv combinations: [0,0], [1,4], [2,2] and [2,4] should be exact. [3,3] and [4,4] should give the 34r truncation level (about 2–6e-11). Non-dispersive [4,4] should be exact.
+- Trig convergence, e1 → e8: both domains dispersive, the mixed cases, npv=0 compared against -dm=none, and non-dispersive as a baseline.
+- Debug run: debug=3 with GFORTRAN_UNBUFFERED_ALL=y, checking rcond and ghost errors at the first point and a clean exit.
+- Regression: one 34r poly run and one trig run, to confirm nothing changed.
+
+Risks
+- Run time on e8: 3D order-4 curvilinear with a per-point perturbation matrix may be slow. If it is, I'll run e8 in the background or compare at e4.
+- Tangential ghost values: the cross-derivative terms in rows 2 and 3 use ghost values at neighbouring tangential points. These come from Stage I plus the Jacobi update, the same as the non-dispersive 34c, which already passes. GDM adds only point values of P and its 4th-order derivatives at the interface point, so I don't expect a new problem.
+
+Shall I go ahead with the implementation?
+
+
+ You can run your tests, no need to run the e8 grids.
+
+  Ran 1 shell command
+
+A debug=3 run on the rotated grid is exact. The matrix is identical to 34r's, as it should be: the rotation is rigid and the jump conditions don't change under rotation. Now the polynomial set.
+
+  Ran 1 shell command
+
+The polynomial results on twoNonBoxes match 34r digit for digit, and the rotated grid behaves the same way. Now trig on e1, e2 and e4.
+
+⏺ Bash(cd /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/tgdm && for base in twoNonBoxesInterfacee ../g…)
+twoNonBoxesInterfacee [-npv=1 -npvd2=1]: 4.73e-03 2.55e-04 9.33e-06
+twoNonBoxesInterfacee [-npv=1 -npvd2=0]: 4.59e-03 2.52e-04 9.29e-06
+twoNonBoxesInterfacee [-npv=0 -npvd2=1]: 4.72e-03 2.55e-04 9.34e-06
+… +7 lines
+Shell cwd was reset to /Users/henshaw/Dropbox/research/cgwave
+Updated runs/tz/memo +6 -1
+
+
+FD44c 3D GDM -- TWO NON BOXES
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order4 -tz=poly -degreeInTime=4 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -u
+seKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+$cgWave -noplot tz.cmd -g=twoNonBoxesInterfacee1.order4 -tz=poly -degreeInTime=2 -degreeInSpace=4 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=4 -debug=3 -upwind=0 -bc=d -rho=1 2 -kappa=1 3 -dm=gdm -numDomains=2 -u
+seKnownFirstStep=1 -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3  -go=go
+
+degree=[2,4] : exact
+CgWave::getErrors: t=3.000e-02, freq=  0, omega=  30.100, maxRelErr=3.553e-15, l2RelErr=1.499e-16
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.095e+00 max-err = 8.882e-16
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=2.957e+00 max-err = 2.665e-15
+cgWave:FD44 t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 3.55e-15, ||u||= 4.20e+00, cpu= 2.97e-02(s) np=1
+
+
+FD44r 3D GDM -- TWO BOXES -- exact degree=[2,4]
+(timeout 10m)
+Allowed by auto mode
+
+On the rotated grid, GDM converges at fourth order (ratios 20 and 27) and matches the non-dispersive errors closely. Last, a quick 34r regression check.
+
+  Ran 1 shell command
+
+The 3D fourth-order curvilinear GDM interface (34c) works: polynomials up to [2,4] are exact and the trig cases converge at fourth order. No new bugs turned up. As you asked, I skipped the e8 grids.
+
+Grids
+- twoNonBoxesInterfacee{1,2,4}.order4: Cartesian geometry stored as curvilinear.
+- New doubly rotated order-4 grids, /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/grids/twoRotBoxesInterfacee{1,2,4}.order4.hdf, rotated 30° about z and then 20° about y.
+
+Debug=3 run on the rotated e1 grid, poly [2,2]:
+- maxErr is 3.1e-15 and the ghost-point errors are at most 3.9e-12.
+- gdm34c is the routine called, and the run exits cleanly.
+- The matrix at the first point is identical to the 34r matrix (rcond 2.5e-6). That's expected: the rotation is rigid and the jump conditions don't change under rotation.
+
+Polynomial TZ on e1 grids
+
+┌─────────────────────────────────────┬─────────────┬────────────────────────────┬─────────────┬─────────────┐
+│                Case                 │    Grid     │ [0,0], [1,4], [2,2], [2,4] │    [3,3]    │    [4,4]    │
+├─────────────────────────────────────┼─────────────┼────────────────────────────┼─────────────┼─────────────┤
+│ both dispersive                     │ twoNonBoxes │ ≤ 3.6e-15                  │ 2.20e-11    │ 2.48e-11    │
+├─────────────────────────────────────┼─────────────┼────────────────────────────┼─────────────┼─────────────┤
+│                                     │ rotated     │ ≤ 3.6e-15                  │ 2.10e-11    │ 2.36e-11    │
+├─────────────────────────────────────┼─────────────┼────────────────────────────┼─────────────┼─────────────┤
+│ mixed (1/0 or 0/1)                  │ twoNonBoxes │ ≤ 3.6e-15                  │ 4.8–5.8e-11 │ 5.0–6.1e-11 │
+├─────────────────────────────────────┼─────────────┼────────────────────────────┼─────────────┼─────────────┤
+│                                     │ rotated     │ ≤ 3.6e-15                  │ 4.8–5.7e-11 │ 5.0–6.1e-11 │
+├─────────────────────────────────────┼─────────────┼────────────────────────────┼─────────────┼─────────────┤
+│ npv=0 in both domains, and -dm=none │ both grids  │ ≤ 2.7e-15                  │ ≤ 1.8e-15   │ ≤ 2.2e-15   │
+└─────────────────────────────────────┴─────────────┴────────────────────────────┴─────────────┴─────────────┘
+
+- On twoNonBoxes every value is identical to 34r on twoBoxes.
+- The [3,3] and [4,4] GDM values are the same time-truncation level shown for 34r.
+
+Trig TZ, tf=0.5, grids e1 → e2 → e4
+
+┌─────────────┬─────────────────────┬───────────────────────────┐
+│    Grid     │     npv / npvd2     │         Max error         │
+├─────────────┼─────────────────────┼───────────────────────────┤
+│ twoNonBoxes │ 1 / 1               │ 4.73e-3, 2.55e-4, 9.33e-6 │
+├─────────────┼─────────────────────┼───────────────────────────┤
+│             │ 0 / 0, and -dm=none │ 4.59e-3, 2.53e-4, 9.29e-6 │
+├─────────────┼─────────────────────┼───────────────────────────┤
+│ Rotated     │ 1 / 1               │ 1.27e-1, 6.37e-3, 2.39e-4 │
+├─────────────┼─────────────────────┼───────────────────────────┤
+│             │ 1 / 0               │ 1.29e-1, 6.47e-3, 2.43e-4 │
+├─────────────┼─────────────────────┼───────────────────────────┤
+│             │ 0 / 1               │ 1.28e-1, 6.40e-3, 2.40e-4 │
+├─────────────┼─────────────────────┼───────────────────────────┤
+│             │ 0 / 0, and -dm=none │ 1.30e-1, 6.51e-3, 2.44e-4 │
+└─────────────┴─────────────────────┴───────────────────────────┘
+
+- twoNonBoxes: all cases are identical to 34r, including the mixed ones not shown.
+- Rotated: the ratios are 20 and 27, so fourth order or better.
+- npv=0 in both domains matches -dm=none exactly.
+
+34r regression: [2,4] 3.6e-15, [4,4] 2.48e-11 and trig e2 2.55e-4, all unchanged.
+
+With this, every 3D GDM interface case is in place and tested: 32r, 32c, 34r and 34c. A few loose ends:
+- The buildFile lines for 3dOrder2r and 3dOrder2c are still commented out. Their generated files are current.
+- The debug>2 residual prints are still in every GDM routine.
+- I didn't run make check.
+
+
+**************************************
+***** Fri Nov 27, 2026
+
+
+interfaceWave.bf90
+- Pre-existing bug fixed: the derivative macros for p2 and p2n (lines 57–60) were defined with grid 1's spacing (dr1,dx1). I found it because the generated p2x divided by dx1(0). They now use dr2,dx2. It would only have shown up when the two grids have different spacing.
+
+FD44 2D dispersive: NOTE claude remarks.
+
+Two things to check when you look:
+1. LfE and LfP scaling. I used LfE = c²Δfe and LfP = c²Δfp, to match LE = c²Δu, LP = c²ΔP and the c²ΔP_tt term in row 3. The Maxwell twilight-zone code uses Δfe without the c², with a comment "new: divided c**2". The difference only appears where c≠1, which in your test is domain 2 (c²=1.5). The polynomial test should show which convention is right.
+2. The matrix is formed at the first loop point (n1a,n2a) without checking the mask. That's fine for rectangular grids, where the coefficients are the same everywhere.
+
+>>>>>>>>>>>
+I've written the GDM 24c interface code. It builds cleanly and I haven't run anything.
+
+In src/interfaceWave.bf90 (assignInterfaceMacro24c and the dispatch):
+- Guard removed: the 2D curvilinear order-4 dispatch had the same #If #MODEL eq "none" guard as 22c and 24r, so the GDM version was never generated. I removed it, with the same "GDM option turned on" comment as before. I also fixed that block's banner, which said "rectangular".
+- Stage I (gdm) now calls assignGDMInterfaceGhost22c() instead of the unified Maxwell macro.
+  - The generated code confirms it already uses fourth-order residuals ($ORDER=4 at that point), so 22c didn't need the PREDICT_ORDER_4 argument that 22r needed.
+- Stage II (gdm) now calls assignGDMInterfaceGhost24c(). The Maxwell calls are left as comments.
+
+New macro assignGDMInterfaceGhost24c(), appended to src/gdmInterfaceMacros.h:
+- It reuses evalTZForcingGDM2dOrder4, evalGDMInterfaceEquations24, getGDMForcingOrder4, eval2dJumpGDMOrder4 and setGhostUnknown24 unchanged, since they were already written with the generic operators.
+- At each point it:
+  - computes the normal from rsxy1 and the twilight-zone forcings;
+  - evaluates the residual f0;
+  - forms the 4×4 matrix by perturbing the four ghost unknowns at that point, then factors it and solves.
+- No caching of the matrices. Each point costs five evaluations of the equations.
+- Neighbouring ghost values that enter through the cross-derivative terms stay on the right-hand side, so they are handled by the Jacobi update.
+- The update follows the non-dispersive 24c: omega relaxation with the wk1/wk2 Jacobi update.
+- Debug output:
+  - at debug>1, the matrix and rcond at the first point, plus the twilight-zone ghost errors (gdm24c: ghost:);
+  - at debug>2, the per-point residual.
+
+What I checked in the generated interfaceWaveGDM2dOrder4c.f90: the metric terms for u and P are recomputed at fourth order, and the P derivatives use the fourth-order stencil on p1/p2 (e.g. uu1r from p1(...,jv) with 12*dr1).
+
+One difference from the non-dispersive 24c: the new macro sets err to the largest change in the ghost values, whereas the non-dispersive version leaves err=0. If nit>1 this lets the iteration loop exit on absoluteErrorTolerance. With avoidInterfaceIterations=1 it only changes the printed err. Tell me if you'd rather it matched the non-dispersive version exactly.
+
+The per-point residual print I added to assignGDMInterfaceGhost24r is still there.
+
+
+I'll stop there and leave this one to you. The GDM 24c interface itself checks out.
+
+24c results
+
+┌──────────────────────────────────────────────────────────┬────────────┬────────────┬────────────────────────────────────┐
+│                           Grid                           │ Poly [2,4] │ Poly [4,4] │            Trig e1 → e8            │
+├──────────────────────────────────────────────────────────┼────────────┼────────────┼────────────────────────────────────┤
+│ twoNonSquares (Cartesian geometry stored as curvilinear) │ 3.6e-15    │ 4.8e-12    │ 1.06e-2, 4.54e-4, 1.47e-5, 4.39e-7 │
+├──────────────────────────────────────────────────────────┼────────────┼────────────┼────────────────────────────────────┤
+│ Rotated 30°, GDM                                         │ 4.0e-15    │ 2.4e-12    │ 2.74e-2, 1.43e-3, 6.24e-5, 3.40e-6 │
+├──────────────────────────────────────────────────────────┼────────────┼────────────┼────────────────────────────────────┤
+│ Rotated 30°, non-dispersive                              │ —          │ 1.3e-15    │ 1.73e-2, 9.49e-4, 3.30e-5, 1.28e-6 │
+└──────────────────────────────────────────────────────────┴────────────┴────────────┴────────────────────────────────────┘
+
+- twoNonSquares: every number, including both mixed cases (npvd2=0 and npv=0), is identical to 24r.
+- Rotated grid:
+  - GDM converges at about fourth order (ratios 19, 23, 18). Its error is 2–3× the non-dispersive one, which isn't surprising since P is now part of the solution.
+  - The mixed cases give the same numbers as both-dispersive.
+  - The [4,4] value is the truncation level discussed earlier.
+- The rotated order-4 grids are in /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/grids/, as twoRotSquaresInterfacee{1,2,4,8}.order4.hdf. I built them with twoSquaresInterface.cmd -angle=30.
+
+The problem you're looking at: -dm=gdm with npv=0 in both domains is wrong, but this isn't in the interface code.
+- It doesn't converge: on twoSquaresInterfacee4.order4 with trig TZ, the error is 4.0e-2, against 1.5e-5 without -dm. It fails even with identical materials in the two domains (-rho=1 1 -kappa=1 1 gives 4.5e-2).
+- Interface ruled out:
+  - With both domains off, callInterfaceRoutine correctly calls the non-dispersive routine.
+  - The debug output shows the same 24r macros and the same dt as the non-dispersive run.
+- Other things that work:
+  - Single-grid -dm=gdm -npv=0 matches the non-dispersive run on square16 and square32.
+  - Two domains with only one of them off are fine.
+  - The order-2 two-domain run is much less affected.
+- A lead in advance.bC (around line 385): when dispersionModel!=noDispersion but numberOfPolarizationVectors==0, pptr, pnptr and pmptr are never set. In the noDispersion branch they point at the u arrays. Around line 214, dispersionModelThisGrid comes from dmp.isDispersiveMaterial(). I didn't get further than that.
+
+The debug residual prints in assignGDMInterfaceGhost24r and assignGDMInterfaceGhost24c (debug>2) are still in place.
+
+
+Your fix works. With -dm=gdm -npv=0 -npvd2=0 on two domains, the error now matches -dm=none on every grid I tried. Nothing else regressed: the both-dispersive and mixed cases give the same numbers as before.
+
+Trig TZ, tf=0.5, grids e1 → e2 → e4 → e8
+
+┌──────────────────────┬─────────────┬────────────────────────────────────┐
+│         Grid         │ npv / npvd2 │             Max error              │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│ twoSquares (order 4) │ 0 / 0       │ 1.06e-2, 4.57e-4, 1.48e-5, 4.35e-7 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ 1 / 0       │ 1.06e-2, 4.57e-4, 1.48e-5, 4.34e-7 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ 0 / 1       │ 1.06e-2, 4.54e-4, 1.48e-5, 4.39e-7 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ 1 / 1       │ 1.06e-2, 4.54e-4, 1.47e-5, 4.39e-7 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ -dm=none    │ 1.06e-2, 4.57e-4, 1.48e-5, 4.35e-7 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│ Rotated 30° (24c)    │ 0 / 0       │ 1.73e-2, 9.49e-4, 3.30e-5, 1.28e-6 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ 1 / 0       │ 2.71e-2, 1.44e-3, 6.25e-5, 3.36e-6 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ 0 / 1       │ 2.73e-2, 1.47e-3, 6.39e-5, 3.39e-6 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ 1 / 1       │ 2.74e-2, 1.43e-3, 6.24e-5, 3.40e-6 │
+├──────────────────────┼─────────────┼────────────────────────────────────┤
+│                      │ -dm=none    │ 1.73e-2, 9.49e-4, 3.30e-5, 1.28e-6 │
+└──────────────────────┴─────────────┴────────────────────────────────────┘
+
+Before your fix, the twoSquares e4 run with npv=0 in both domains gave 4.0e-2.
+
+Short runs (tf=0.03): npv=0 in both domains also matches -dm=none to all digits on twoSquares e4/e8 and rotated e4/e8. That includes the identical-materials case that failed before.
+
+Polynomial TZ on e1 grids (twoSquares, twoNonSquares, rotated)
+
+┌───────────────────────┬─────────────┬─────────────┬─────────────────────────────┐
+│         Case          │    [2,2]    │    [2,4]    │            [4,4]            │
+├───────────────────────┼─────────────┼─────────────┼─────────────────────────────┤
+│ npv=0 in both domains │ about 1e-15 │ about 1e-15 │ 0.9–1.3e-15 (exact)         │
+├───────────────────────┼─────────────┼─────────────┼─────────────────────────────┤
+│ both dispersive       │ about 1e-15 │ about 1e-15 │ 4.8e-12 / 4.8e-12 / 2.4e-12 │
+├───────────────────────┼─────────────┼─────────────┼─────────────────────────────┤
+│ mixed (1/0)           │ about 1e-15 │ about 1e-15 │ 8.9e-12 / 8.9e-12 / 7.9e-12 │
+└───────────────────────┴─────────────┴─────────────┴─────────────────────────────┘
+
+The non-zero [4,4] values are the same truncation-level errors we saw before.
+
+The debug>2 residual prints in assignGDMInterfaceGhost24r and assignGDMInterfaceGhost24c are still in place.
+
+
+
+❯ Make a plan for adding GDM single grid and interface regression tests
+
+  Listed 2 directories, ran 5 shell commands
+
+I'm checking which grid scripts the regression tests can depend on. That's the last thing I need before writing the plan.
+
+  Ran 3 shell commands
+
+Here's the plan for adding GDM regression tests to checkWave. It needs no changes to checkWave.p or checkCompare.pm.
+
+How the framework fits
+- Each test is one line in checkWave/testsWave: name.check  ../runs/tz/tz.cmd <args>.
+- If a test's check file doesn't exist yet, checkWave.p creates it.
+- runs/tz/tz.cmd already has every GDM option the tests need: -dm=gdm, -npv, -a0 … -b1, -numDomains=2, -npvd2, -a0d2 … and -rho, -kappa. It's identical to the copy I used for all the testing above.
+- For GDM runs the check file records the P error as a second component (2  0 err norm  1 errP normP), so the tests cover the P update as well as u.
+
+Choosing test cases around the comparison tolerances. checkCompare.pm treats errors below 1e-8 as roundoff: they pass as long as they grow by less than 20×. Errors above 1e-8 must match to a relative tolerance of 1e-3. So I'd use two kinds of test:
+- Exact polynomial cases: [degt,degx] = [2,2] at order 2 and [2,4] at order 4. These catch anything that breaks exactness.
+- A few trig cases with errors around 1e-3 to 1e-5. These catch subtle changes in the discretization.
+
+I'd avoid the [4,4] GDM cases. Their errors (about 1e-11) sit in the roundoff band, so they'd be both weak and fragile tests.
+
+A. Single-grid GDM tests
+
+All use -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -tf=.2 -tp=.1 -upwind=0, on grids already in checkWave/grids:
+
+┌────────────────────────┬─────────────────────┬────────────────────────────────────────────────┐
+│       Check name       │        Grid         │                   Arguments                    │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ squareOrder2GDM        │ square16.order2     │ poly 2/2, orderInTime=2                        │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ squareOrder4GDM        │ square16.order4.ng3 │ poly 2/4, orderInTime=4                        │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ nonSquareOrder2GDM     │ nonSquare16.order2  │ poly 2/2                                       │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ nonSquareOrder4GDM     │ nonSquare16.order4  │ poly 2/4                                       │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ boxOrder2GDM           │ box1.order2         │ poly 2/2                                       │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ boxOrder4GDM           │ box1.order4         │ poly 2/4                                       │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ nonBoxOrder2GDM        │ nonBox1.order2      │ poly 2/2                                       │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ nonBoxOrder4GDM        │ nonBox1.order4      │ poly 2/4                                       │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ squareOrder4GDM2pv     │ square16.order4.ng3 │ -npv=2, two sets of GDM coefficients, poly 2/4 │
+├────────────────────────┼─────────────────────┼────────────────────────────────────────────────┤
+│ nonSquareOrder4GDMTrig │ nonSquare16.order4  │ trig                                           │
+└────────────────────────┴─────────────────────┴────────────────────────────────────────────────┘
+
+B. Interface GDM tests
+
+All use two domains with -rho=1 2 -kappa=1 3. Domain 1 has (a0,a1,b0,b1) = (1,.1,1,.1) and domain 2 has (2,.2,3,.3), as in my testing. All use -useKnownFirstStep=1 -tf=.2 -tp=.1.
+
+┌──────────────────────────┬─────────┬─────────────────────────────────┬──────────────────────────────────────────────┐
+│        Check name        │ Routine │              Grid               │                  Arguments                   │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoSquaresOrder2GDM      │ 22r     │ twoSquaresInterfacee1.order2    │ poly 2/2                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoNonSquaresOrder2GDM   │ 22c     │ twoNonSquaresInterfacee1.order2 │ poly 2/2                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoSquaresOrder4GDM      │ 24r     │ twoSquaresInterfacee1.order4    │ poly 2/4                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoNonSquaresOrder4GDM   │ 24c     │ twoNonSquaresInterfacee1.order4 │ poly 2/4                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoSquaresOrder4GDMMixed │ 24r     │ twoSquaresInterfacee1.order4    │ -npvd2=0 (one side non-dispersive), poly 2/4 │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoSquaresOrder4GDMTrig  │ 24r     │ twoSquaresInterfacee2.order4    │ trig                                         │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoBoxesOrder2GDM        │ 32r     │ twoBoxesInterfacee1.order2      │ poly 2/2                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoNonBoxesOrder2GDM     │ 32c     │ twoNonBoxesInterfacee1.order2   │ poly 2/2                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoBoxesOrder4GDM        │ 34r     │ twoBoxesInterfacee1.order4      │ poly 2/4                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoNonBoxesOrder4GDM     │ 34c     │ twoNonBoxesInterfacee1.order4   │ poly 2/4                                     │
+├──────────────────────────┼─────────┼─────────────────────────────────┼──────────────────────────────────────────────┤
+│ twoNonBoxesOrder4GDMTrig │ 34c     │ twoNonBoxesInterfacee1.order4   │ trig                                         │
+└──────────────────────────┴─────────┴─────────────────────────────────┴──────────────────────────────────────────────┘
+
+That's 21 new tests on coarse grids. I expect them to add well under a minute in total.
+
+C. Grids: add rules to checkWave/Makefile and to the buildGrids dependency list, building from $(Overture)/sampleGrids:
+- twoSquaresInterface.cmd -interp=e -order={2,4} -factor={1,2}, plus the -prefix=twoNonSquaresInterface version.
+- twoBoxesInterface.cmd -interp=e -order={2,4} -factor=1, for the twoBoxes and twoNonBoxes versions.
+
+Grid-script issue: your call. The twoBoxesInterface.cmd in $Overture/sampleGrids differs from the one in /Users/henshaw/grids, which has the -rectangular and -dir options and the comment "curvilinear by default". The options are:
+- (a) Copy your local version into Overture's sampleGrids.
+- (b) Copy the scripts into checkWave/, so the tests don't depend on Overture's copy.
+- (c) Use Overture's version as it is.
+
+Whichever we pick, I'll check that each test reaches the intended routine (r or c) by looking for the gdm22r/gdm22c/… banners at debug=2 before creating the check files.
+
+D. Creating and checking the reference files
+1. Add a # GDM dispersive: single grid section and a # GDM dispersive: interfaces section to testsWave.
+2. Run ./checkWave.p <name>.check for each new test, which creates its check file.
+3. Check each new file by hand:
+   - the poly tests should have errors around 1e-15 in both the u and P columns;
+   - the trig tests should match the values from my earlier runs at the same tf, if I rerun those at tf=0.2;
+   - each test should go through the intended interface routine.
+4. Run the full make check to confirm that all the old and new tests pass.
+
+Coverage gap, possibly a separate step. None of the interface grids above has varying metrics. twoNonSquares and twoNonBoxes are Cartesian grids stored as curvilinear, and the rotated grids have constant metrics. So the metric-derivative terms in 22c, 24c, 32c and 34c aren't really exercised. A curved-interface grid would close that gap, for example a perturbed or stretched twoSquares, or interfaceBump3d.cmd, which is in sampleGrids. It would need a trig test, since polynomials won't be exact there. I'd add it once we've confirmed convergence on such a grid. This was also untested in the work above.
+
+Optional: add non-dispersive counterparts of the interface tests (-dm=none) for 22r through 34c. The non-dispersive interface routines don't have regression tests either.
+
+Which grid-script option do you prefer, and should the curved-interface and non-dispersive tests be included now?
+
+
+I've added 21 GDM regression tests to checkWave, and the full make check-quiet passes: all 57 tests (36 existing, 21 new), in about 32 seconds.
+
+Changes:
+- checkWave/Makefile: rules for the nine interface grids, added to buildGrids. They're built from $(Overture)/sampleGrids:
+  - twoSquaresInterface at order 2 (e1) and order 4 (e1, e2);
+  - twoSquaresInterface -angle=0.0 -prefix=twoNonSquaresInterface at order 2 and 4 (e1);
+  - twoBoxesInterface -rectangular=1 at order 2 and 4 (e1);
+  - twoBoxesInterface -prefix=twoNonBoxesInterface -angle=0.0 at order 2 and 4 (e1).
+
+  These use the same options as your /Users/henshaw/grids/Makefile.
+- checkWave/testsWave: two new sections, single-grid GDM and GDM interfaces, all using ../runs/tz/tz.cmd. I didn't touch the runs directory.
+
+What the new reference files contain (at t = 0.2):
+
+┌─────────────────────────────────────────────────────────────────────────────────┬────────────────────────────┬────────────────────┬────────────────────┐
+│                                      Tests                                      │      Routines reached      │      u error       │      P error       │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ Single-grid poly: square, nonSquare, box, nonBox, at orders 2 and 4, plus npv=2 │ –                          │ 1.8e-15 to 8.9e-15 │ 2.7e-15 to 7.1e-15 │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ nonSquareOrder4GDMTrig                                                          │ –                          │ 2.81e-4            │ 1.91e-5            │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ Interface poly, twoSquares/twoNonSquares order 2                                │ 22r, 22c                   │ ≤ 1.8e-15          │ ≤ 1.1e-15          │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ Interface poly, order 4                                                         │ 24r, 24c (Stage I 22r/22c) │ 4.4e-15            │ 4.0e-15            │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ twoSquaresOrder4GDMMixed (npvd2=0)                                              │ 22r, 24r                   │ 2.2e-15            │ 1.3e-15            │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ twoSquaresOrder4GDMTrig (e2)                                                    │ 22r, 24r                   │ 2.80e-4            │ 2.26e-5            │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ Interface poly, 3D order 2                                                      │ 32r, 32c                   │ ≤ 4.0e-15          │ 5.8e-15            │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ Interface poly, 3D order 4                                                      │ 34r, 34c (Stage I 32r/32c) │ ≤ 5.8e-15          │ 6.7e-15            │
+├─────────────────────────────────────────────────────────────────────────────────┼────────────────────────────┼────────────────────┼────────────────────┤
+│ twoNonBoxesOrder4GDMTrig                                                        │ 32c, 34c                   │ 8.57e-3            │ 6.91e-4            │
+└─────────────────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────┴────────────────────┘
+
+I confirmed which routines each interface test reaches with a separate debug=2 run of each test.
+
+Things worth knowing:
+- npv=2 test: it does run with two polarization vectors (both coefficient sets show in the output). But the check file records only u and one P column, so a fault confined to the second P vector would only show up through its effect on u.
+- Coverage gap: the metric-derivative terms in the curvilinear routines are still untested. That would need a curved-interface grid.
+- Earlier y/z-normal results: I checked these, and they stand. The grids came from twoBoxesInterfaceDir.cmd, which builds rectangular grids, so those runs went through 32r and 34r as intended.
+
+For your commit: the nine new checkWave/grids/*Interface*.hdf files (the existing grid files are tracked) and the 21 new checkWave/results/*GDM*.check files. The .out files aren't tracked. Backups of the original Makefile and testsWave are at /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/checkWave.Makefile.preGDM and /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/testsWave.preGDM.
+
+
+**************************************
+***** Wed Nov 25, 2026
+
+
+
+❯ I would like to first start with a 3d 2nd-order interface routine for rectangular grids. The interface routines are created in interfaceWave.bf90. This routine creates several f90 files for different cases. Currently only the 3d rectangular versions are created at line 4078 and 4079 to avoid creating and compiling all versions. I have changed the Makefile to compile and link to these prototpe 3d rectangular versions. I wonder if you can come up with a plan to first create the 3d second-order interface routine. I suggest testing the routine using the twilight-zone script in runs/tz/tz.cmd.
+
+  Searched for 1 pattern, ran 7 shell commands
+
+I'm still reading interfaceWave.bf90 to build the plan. Remaining pieces to check: the 3D dispatch, the 3D interface-value projection, how the C++ side picks the gridType, and the tz test script.
+
+  Searched for 1 pattern, ran 7 shell commands
+
+Last thing to pin down: what names the rectangular derivative macros expand to in 3D (e.g. whether u1zz2-style operators are defined), since that determines how much new macro code 32r needs.
+
+  Searched for 2 patterns, ran 3 shell commands
+
+Here's the plan for the 3D second-order rectangular interface routine. I read the existing 22r and 23c macros, the 3D dispatch, the projection macro and tz.cmd, and haven't changed anything yet.
+
+What's already in place
+- Building and calling: buildFile(interfaceWave3dOrder2r,...), the dispatch to assignInterfaceMacro32r(MODEL) (interfaceWave.bf90:4021) and callInterfaceRoutine(3dOrder2r) all exist. The C++ side no longer forces 3D rectangular grids onto the curvilinear routine.
+- Interface value in 3D: boundaryJumpConditions(3,rectangular) already has a non-dispersive 3D branch (interfaceMacros.h), the same ρc-weighted average as in 2D.
+- 3D derivative operators: the rectangular getOp expands to u1x2, u1zz2, etc. These are defined for 3D because defineParametricDerivativeMacros(u1,...,3,2,...) is called with DIM=3. So evalInterfaceDerivatives3d() and eval3dJumpOrder2() from the curvilinear 23c path should work unchanged on rectangular grids.
+- The current 32r stub is a broken copy: it was copied from 24r, so it sets $ORDER=4, calls 2D macros (extrapolateGhost2dOrder4, assignInterfaceGhost22r, assignInterfaceGhost24r, periodicUpdate2d), and stops with code 3838. It needs rewriting, not patching.
+
+Step 1: rewrite assignInterfaceMacro32r(MODEL), modelled on 22r
+- Set #perl $DIM=3; $GRIDTYPE="rectangular"; $ORDER=2;.
+- If assignInterfaceValues is set, call boundaryJumpConditions(3,rectangular).
+- If assignInterfaceGhostValues is set:
+  a. Call extrapolateGhost3dOrder2() to get an initial guess.
+  b. Call the new assignInterfaceGhost23r() (step 2).
+  c. Call periodicUpdate3d for both sides.
+- For the dispersive, unified and nonlinear models, stop with a clear "not implemented in 3D rectangular" message for now.
+
+Step 2: add assignInterfaceGhost23r() to interfaceMacros3d.h, next to 23c
+- Use the same equations as 23c, [κ ∂ₙu] = 0 and [c²Δu] = 0, with unknowns u₁(−1) and u₂(−1).
+- On a rectangular grid the 2×2 matrix is constant, so build and factor it once, before the loop, as 22r does:
+  - a(0,0) = -is*kappa1/(2*dx1(axis1))
+  - a(0,1) = js*kappa2/(2*dx2(axis2))
+  - a(1,0) = c1**2/dx1(axis1)**2
+  - a(1,1) = -c2**2/dx2(axis2)**2
+- Inside beginLoopsMask3d():
+  - use an1Cartesian, an2Cartesian and an3Cartesian as the normal;
+  - call evalInterfaceDerivatives3d() and eval3dJumpOrder2(), which includes the twilight-zone correction;
+  - subtract A·q (the old ghost values) and solve with dgesl;
+  - store the results at (i1-is1,i2-is2,i3-is3) and (j1-js1,j2-js2,j3-js3).
+- Keep the debug.gt.1 twilight-zone ghost-error printout. 23c has a small bug there: evv uses i3 instead of i3-is3, which matters when the interface is normal to z. I'll write it correctly in 23r and fix it in 23c too.
+
+Step 3: build
+- Run make; bpp regenerates interfaceWave3dOrder2r.f90.
+- Check that the generated z-derivative lines look right, as I did for the 2D file.
+
+Step 4: test with runs/tz/tz.cmd
+1. Exactness: memo case (3), twoBoxesInterfacee1.order2, polynomial degree 2 in space and time, -rho=1 2 -kappa=1 3. Expect a max error of about 1e-15. Add -debug=3 to see the per-ghost errors.
+2. Matches curvilinear: compare with memo case (4), twoNonBoxesInterfacee1.order2, which already gives 1.55e-15.
+3. Convergence: -tz=trig on e1, e2 and e4, expecting about second order.
+4. Interfaces in y and z: twoBoxesInterface only has an interface normal to x. To exercise is2/is3 and an2/an3, I'd make y- and z-interface variants with ogen, if twoBoxesInterface.cmd supports it. I'll check /Users/henshaw/grids first.
+
+Once this passes, 34r can follow the 24r pattern. Stage I would be 23r with its right-hand side evaluated to fourth order (your fix), and Stage II a 4×4 system with the z-derivatives added to the cross terms.
+
+Should I go ahead with steps 1–4?
+
+Cogitated for 1m 59s · done 1:21 PM
+
+
+The 3D second-order rectangular interface routine works: it's exact for degree-2 polynomials and converges at second order for interfaces normal to x, y and z. Every run used ρ = (1, 2) and κ = (1, 3).
+
+┌──────────────────────────────────────────────────────────────────────────┬───────────────────────────────────────────────────────────┐
+│                                   Test                                   │                          Result                           │
+├──────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────┤
+│ Memo case (3), twoBoxesInterfacee1.order2, degree-2 polynomial           │ max error 1.55e-15; largest ghost error 2.0e-15           │
+├──────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────┤
+│ Memo case (4), curvilinear twoNonBoxesInterfacee1.order2, for comparison │ 1.55e-15, the same                                        │
+├──────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────┤
+│ Trig, interface normal to x, e1/e2/e4/e8                                 │ 3.02e-3, 7.94e-4, 2.03e-4, 5.12e-5 (ratios 3.8, 3.9, 4.0) │
+├──────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────┤
+│ Polynomial, interface normal to y / z                                    │ 1.33e-15 / 1.78e-15; ghost errors at most 4.2e-15         │
+├──────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────┤
+│ Trig, interface normal to y / z, e1/e2/e4                                │ the same errors as the x case                             │
+└──────────────────────────────────────────────────────────────────────────┴───────────────────────────────────────────────────────────┘
+
+The y and z errors match the x case exactly. I'd expect that from symmetry: the trig solution uses the same frequency in every direction and the grids are permutations of each other. The runs confirm the rectangular routine is being used, not the curvilinear one (isRectangular1=1 in the output).
+
+Changes:
+- src/interfaceMacros3d.h:
+  - New macro assignInterfaceGhost23r(). It forms and factors the constant 2×2 matrix for [κ ∂ₙu]=0, [c²Δu]=0 once, then loops over the interface reusing evalInterfaceDerivatives3d() and eval3dJumpOrder2(). It prints per-ghost errors at debug>1 with twilight zone on.
+  - Fixed the 23c debug printout to use i3-is3/j3-js3. It was wrong only for interfaces normal to z.
+- src/interfaceWave.bf90: assignInterfaceMacro32r is rewritten as described in the plan. The dispersive case stops with an error message.
+- Generated code: make regenerated interfaceWave3dOrder2r.f90, and its x, y and z stencils are correct.
+
+Test files: /Users/henshaw/grids has no y- or z-interface grids, and twoBoxesInterface.cmd has no option for the interface direction. I wrote a small ogen script for them, kept in the scratch folder, so nothing new went into your grids folder:
+- the script: /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/grids/twoBoxesInterfaceDir.cmd
+- the six grids it made, twoBoxesInterface{Y,Z}e{1,2,4}.order2.hdf, are in the same folder.
+
+Those y and z cases are worth keeping for the regression tests. If you'd like, I can turn the script into a -dir= option in twoBoxesInterface.cmd.
+
+Backups of the two files from before this change are in the scratch folder as interfaceWave.bf90.pre32r and interfaceMacros3d.h.pre32r. I didn't edit runs/tz/memo.
+
+
+
+
+
+
+==================
+
+❯ I have found a fix for the fourth order interface routines, something I knew from Maxwells. The second-order accurate first pass should use the equations evaluated to fourth-order accuracy. I am not sure exacty why this works but this is something we can analyse later. The top of the file in runs/tz/memo shows sample runs for some cases in 2d and 3d which shows the results are exact for the expected degree of polynomial manufactured solution. The fourth-order 3d cases need to be finished.
+1 skill available
+
+⏺ Login expired · Please run /login
+
+❯ /login
+Login successful
+
+Good news that you found it, and the exact results for polynomials of the expected degree are a strong check. I think this explains why it works:
+
+- Stage I truncation error doesn't cancel when κ jumps. The second-order stencil for wₙ has a truncation error of (h²/6)w_xxx. When κ jumps, the condition [κ wₙ] = 0 leaves an uncancelled κ₁w₁,xxx − κ₂w₂,xxx, which puts an O(h³) error in the Stage I ghost values. The same happens with Δw when c² jumps.
+- That's why equal parameters looked fine. When ρ and κ match, the truncation errors on the two sides are the same and cancel, so Stage I is essentially exact.
+- Stage II sees that error through the cross terms. As discussed, it uses the Stage I values at neighbouring ghost points in w_xyy and w_xxyy. An O(h³) ghost error there gives an O(1) error in a third derivative, and it leaks into the final ghost values. That would account for the second-order convergence you saw.
+- The fix shrinks the Stage I error. Evaluating the Stage I equations with fourth-order stencils reduces that error to about O(h⁵). That's limited by how accurately the second ghost line is extrapolated. An O(h⁵) error turns into O(h²) in the cross terms, which matches the second-order accuracy they already have.
+
+To confirm this later, look at the Stage I ghost errors with a jump in κ. They should drop from about h³ to about h⁵ with the fix.
+
+I can help finish the fourth-order 3D cases whenever you're ready. I'd start with the rectangular 3D macro, keeping the matrix coefficients matched to the operators used for the right-hand side, as in 24r.
+
+
+
+**************************************
+***** Sunday Nov 22, 2026
+
+Yes, I've looked at the setup. make check-quiet in the top-level Makefile (line 249) runs the EigenWave and WaveHoltz suites first. Each one runs only if SLEPc or PETSc is enabled, and is skipped with a message otherwise. Then it runs checkWave, and at the end it prints the summary from each suite's .results file.
+
+There's one inconsistency, in case it matters for your question. The non-quiet checkWH target (line 229) checks useSLEPc, but checkWH-quiet checks usePETSc. So with PETSc on and SLEPc off, make check would skip the WaveHoltz tests while make check-quiet would run them. It looks like a copy-paste slip, and line 229 probably should say usePETSc.
+
+What's your question about the tests?
+
+✻ Cogitated for 7s · done 6:01 PM
+
+❯ Let's return to that inconsistency later. My first question concerns making the regession tests more robust. The tests all pass when the code is compiled on a Linux machine with gnu compilers, but if I compile on a Mac there are errors of the size of roundoff which currently are found to be failed tests. Can you suggest a fix?
+
+
+❯ Let's return to that inconsistency later. My first question concerns making the regession tests more robust. The tests all pass when the code is compiled on a Linux machine with gnu compilers, but if I compile on a Mac there are error…
+cpuSolveEigenWave= 0.00e+00;
+aveNumberOfImplicitIterations=  0.0;
+… 28 more files changed
+(timeout 10m)
+Allowed by auto mode
+
+The fix is to stop comparing check-file lines as exact strings and compare the key=value entries as numbers, with a rule for each kind of quantity. I ran both suites here on the Mac to see what the failures actually are.
+
+Why they fail: checkWave.p already compares numerically, with checkCheckFiles and an absolute tolerance of 1e-5, and all 36 tests pass. But checkWaveHoltz.p and checkEigen.p don't use checkCheckFiles; that call is commented out. Instead they compare each line as an exact string ($lineNew ne $lineOld, around checkWaveHoltz/checkWaveHoltz.p:313). Any change in a printed digit counts as a failure.
+
+What differs on the Mac:
+
+┌──────────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────────────────────────┐
+│                 Kind                 │                                               Examples (new vs old)                                               │                                   Cause                                    │
+├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┤
+│ Errors and residuals at roundoff     │ maxEigErr 2.80e-15 vs 3.29e-15; maxRes 3.363e-12 vs 3.447e-12; errorBetweenWaveHoltzAndHelmholtz 1.567e-12 vs     │ Floating-point noise; these values can be 10x apart                        │
+│ level                                │ 1.121e-11                                                                                                         │                                                                            │
+├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┤
+│ Converged values off in the last     │ maxResImag 6.94e-10 vs 6.93e-10                                                                                   │ Rounding                                                                   │
+│ digit                                │                                                                                                                   │                                                                            │
+├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┤
+│ Iteration counts (EigenWave only)    │ numEigsComputed 23 vs 18; numWaveSolves 154 vs 105                                                                │ When the Krylov-Schur solver decides it has converged is sensitive to      │
+│                                      │                                                                                                                   │ roundoff                                                                   │
+└──────────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴────────────────────────────────────────────────────────────────────────────┘
+
+Settings such as grid, orderOfAccuracy and numberOfStepsPerSolve always matched.
+
+Suggested fix: write one shared Perl comparison routine (e.g. checkCompare.pm) for both scripts, which parses each key=value; line and applies these rules:
+
+1. Text values and settings (grid, eigenSolver, orderOfAccuracy, numPeriods, …) must match exactly.
+2. Error and residual keys (names matching err or res) are one-sided. A test passes if the new value is no more than 10 times the old value, or is below a floor such as 1e-10. Getting smaller is always fine; growing by orders of magnitude is a real regression.
+3. Other real values (convergenceRate, omega, …) are relative: they pass if |a-b| <= rtol*max(|a|,|b|), with rtol around 1e-2.
+4. Solver-dependent counts: pass if numEigsComputed >= numEigsRequested, and allow numWaveSolves and numberOfIterations to vary by some percentage, or have them print a warning without failing the test.
+5. Optionally, a table in the module could override any of these for a particular key or test.
+
+
+Two smaller bugs in the same code:
+- The script closes fileNew/fileOld instead of $infoNew/$infoOld. As a result, the line numbers it reports keep counting up across tests (you can see "line 459" above).
+- If the new check file is shorter than the old one, the comparison doesn't notice.
+
+checkWave passes today, but it compares norms printed to 4 significant digits (4.291e+00) against an absolute 1e-5. That will fail as soon as a last digit flips. Adding a relative tolerance to checkCheckFiles.C would make it robust as well.
+
+One decision is yours: should changes in iteration counts like numWaveSolves fail a test, only print a warning, or fail only past some percentage? Once you've chosen, I can implement it in both scripts.
+
+
+
+diskEig4LCBC: ERROR: maxError (line 3): values differ: new=1.49e-05 old=1.47e-05 (tol=1.50e-07)
+
+
+The two failures: at t=0.1, maxError is 1.49e-05 on the Mac against 1.47e-05 in the reference files, a 1.4% change. I don't think this is roundoff:
+- At t=0 the error matches the reference exactly (1.15e-05), so the change builds up over only 4 time steps, which is far too much for roundoff.
+- The references date from July 2023 (commit 74da9be), and the solver code has changed a lot since then.
+- The old check allowed an absolute difference of 1e-5, which hid a 2e-7 change on Linux too. So "passes on Linux" doesn't rule out a real change in results.
+
+If you expect the scheme for this case to have changed since 2023 (it uses -upwind=1 -bcApproach=cbc and lcbc), update the references:
+cd checkWave && ./checkWave.p -replace diskEig4 && ./checkWave.p -replace diskEig4LCBC
+If you didn't expect a change, it's worth looking into before replacing them.
+
+
+**************************************
+***** Wed Oct 28, 2026
+
+START ON MULIT-DOMAIN PROBLEMS 
+
+
+
+**************************************
+***** Fri AUg 21, 2026
+
+
+CONTINUE WITH CLAUDE: ---- waht about adding a new forcing??
+
+
+ What does this project do?
+
+  Read 2 files, listed 2 directories
+
+CgWave is a research PDE solver built on the Overture framework (composite/overlapping grids). It solves the wave equation and Helmholtz equation on complex, overlapping-grid geometries, with two main capabilities:
+
+- CgWave: time-domain wave equation solver with explicit/implicit time-stepping (2nd and 4th order), various boundary conditions (absorbing/Engquist-Majda, SuperGrid layers, exact BCs), upwind dissipation, and eigenvalue problems (EigenWave).
+- CgWaveHoltz: implements the WaveHoltz method — an iterative fixed-point scheme that converts the time-domain wave equation into a Helmholtz-equation solver (using PETSc/SLEPc for the linear algebra), including a matrix-free PETSc solver and a direct Helmholtz solver.
+
+It's a C++ codebase (Henshaw's group, built atop Overture, using PETSc/SLEPc), with regression test suites (checkWave, checkEigen, checkWaveHoltz) and LaTeX documentation in doc/ (cgWave.pdf, cgwhDoc.pdf) describing the numerical methods.
+
+✻ Sautéed for 12s
+
+❯ The file src/userDefinedForcing.bC defines volume forcing functions for the wave equation. Note that files ending in .bC are C++ files that use bpp macros. bpp is written in perl and has a more general macro ability than cpp. The .bC file is converted to a .C using bpp. This is done in the Makefile.
+
+Got it — thanks for the context on the .bC/bpp preprocessing pipeline. Want me to take a look at src/userDefinedForcing.bC, or is there something specific you'd like changed or investigated there?
+
+✻ Cogitated for 3s
+
+❯ Users can define new forcing functions by making changes to userDefinedForcing.bC. This requires knowledge of C++ however. I believe that you could add a new forcing option for a user in a fiarly easy way. Could you look at this?
+
+  Read 1 file
+
+Yes — this is very tractable. The pattern is a template you just copy for each new option:
+
+1. setupUserDefinedForcing(): add a new entry to the menu[] array, add an else if( answer=="your option" ) branch that sets option="yourOption", prompts for parameters via gi.inputString(), and stores them in db (the userDefinedForcingData sub-database).
+2. userDefinedForcing(): add a matching else if( option=="yourOption" ) branch that reads those parameters back out of db and fills fLocal(i1,i2,i3,freq) in the 2D/3D loops.
+
+The three existing options (gaussianSources, boxHelmholtz, polyPeriodic) are essentially self-contained copy/paste templates — the main tradeoff is you still need someone comfortable with C++ syntax and the Overture array conventions (OV_GET_SERIAL_ARRAY, FOR_3D, etc.) to write the actual math expression, though the plumbing around it (menu, storage, dispatch) is boilerplate.
+
+Do you have a specific forcing function in mind? If you tell me the math (e.g. a plane wave, a ring/annular source, a spatially-varying amplitude, etc.), I can draft the new option for you.
+
+✻ Sautéed for 11s
+
+❯ I think having users use claude to add a new option is quite viable, but let's hold off on attempting to add a new forcing option. First I want to ask if you know of another way that a user could define a forcing option, maybe in a pythom script, that could then be called from the C++?
+
+  Searched for 2 patterns, ran 1 shell command
+
+Yes, this is a known pattern — the key constraint is that userDefinedForcing gets called once per time step per grid, over arrays with potentially tens of thousands of points, so a naive "call Python once per grid point" approach would be far too slow.
+
+Two realistic approaches:
+
+1. Embed Python via pybind11, calling the user's Python function once per grid per time step with the full coordinate arrays (x, y, z, t) passed as NumPy arrays, and get back a NumPy forcing array to copy into fLocal. This keeps performance reasonable (vectorized, not per-point) and lets users write real Python (loops, numpy, scipy, even calling other libraries). Tradeoff: adds a build/link dependency on libpython + pybind11, and the Makefile/build system would need updating.
+2. Skip Python and embed a lightweight runtime expression parser (e.g. exprtk or muParser, both header-only) so users type a formula string like a*cos(omega*(t-t0))*exp(-beta^2*((x-x0)^2+(y-y0)^2)) directly in the command file — no compilation, no Python dependency, fast. Tradeoff: less expressive than full Python (just math expressions, no arbitrary control flow/imports).
+
+Given that CgWave command files already have a text-based interactive/command-file interface, option 2 fits the existing UX most naturally. Which direction interests you — full Python embedding, or a formula-string approach?
+
+✻ Churned for 34s
+
+❯ Let me look into the expression parsers you mentioned.
+
+Sounds good. Quick reference to speed that up:
+
+- exprtk (github.com/ArashPartow/exprtk) — single header, no dependencies, supports variables, most math functions, and even loops/conditionals/vectors within the expression language itself. Compile times can be slow (header is huge) but runtime eval is fast.
+
+- muParser (github.com/beltoforion/muparser) — also lightweight, slightly more mature/stable API, but needs to be built as a small library rather than pure header-only; simpler feature set (expressions only, no control flow).
+
+For this use case (evaluating a math formula in x,y,z,t per grid point, called in tight loops) either would work fine — exprtk's header-only nature would probably integrate more easily into the existing Makefile-based build. Let me know when you want to dig into an actual integration and I can help prototype it.
+
+✻ Worked for 7s
+
+※ recap: We're exploring how CgWave users could define custom forcing functions without writing C++, likely via a runtime expression parser like exprtk or muParser. You're researching those two options; next step is prototyping the integration once you're ready. (disable recaps in /config)
+
+
+
+
+
+**************************************
+***** Sat June 28, 2026
+
+Start test claude:
+
+
+
+❯ what does this project do?                                                                                                                                                    
+
+● Let me look at the project structure and key files to get an overview.
+
+  Searched for 1 pattern, read 1 file, listed 1 directory (ctrl+o to expand)
+
+● CgWave is a numerical solver for the wave equation and Helmholtz equation on composite (overlapping) grids.
+
+  Key aspects:
+
+  - Problem domain: Solves the acoustic/scalar wave equation (u_tt = c² ∇²u) and the Helmholtz equation (∇²u + k²u = f) in 2D and 3D.
+  - Composite grids (Overture framework): Uses overlapping structured grids (the "Cg" prefix stands for "Composite Grid"), which allow complex geometries to be meshed by
+  overlapping simpler patches — built on the Overture (https://github.com/wdhenshaw/overtureFramework) library.
+  - High-order finite differences: Has stencils for 2nd, 4th, 6th, and 8th order spatial accuracy (e.g., advWave2dOrder4c.f90).
+  - Multiple solvers: Includes time-domain wave propagation, a WaveHoltz iterative method for frequency-domain problems, and an EigenWave solver for eigenvalue problems (using
+  PETSc/SLEPSc).
+  - Absorbing boundary conditions (ABCs): The abcWave.bf90 files implement non-reflecting/absorbing boundaries for open-domain problems.
+  - Parallel: Supports MPI parallelism via the Overture/PPP layer.
+  - Applications: The runs/ and runsWaveHoltz/ directories show test cases including Gaussian pulses and scattering problems.
+
+  In short: it's a research-grade, high-order PDE solver for wave propagation and Helmholtz problems on complex geometries using overlapping grids, written primarily in C++ and
+  Fortran 90.
+

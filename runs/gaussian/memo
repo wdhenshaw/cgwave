@@ -1,5 +1,17 @@
 
 *************************************
+****** Tues Nov 3, 2026
+
+Start test material interface
+
+c1=1, c2=1/2
+cgWave gaussian.cmd -g=twoSquaresInterfacee8.order4 -rho=1 4 -kappa=1 1 -beta=20 -omega=20 -amp=-400  -x0=-0.25 -y0=0.5 -ts=explicit -cfl=.95 -upwind=0 -tf=10 -tp=0.1 -orderInTime=4 -dtMax=1 -bc=d  -debug=1 -go=og
+
+c1=1, c2=1/2
+cgWave gaussian.cmd -g=twoSquaresInterfacee8.order2 -rho=1 4 -kappa=1 1 -beta=20 -omega=20 -amp=-400  -x0=-0.25 -y0=0.5 -ts=explicit -cfl=.95 -upwind=0 -tf=10 -tp=0.1 -orderInTime=2 -dtMax=1 -bc=d  -debug=1 -go=og
+
+
+*************************************
 ****** Sat May 2, 2026
 
 ADD DHS Neumann BC CURVILINEAR

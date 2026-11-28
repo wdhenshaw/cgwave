@@ -1,0 +1,252 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+%  GDM : single grid algorithms   *new* Nov 28, 2026
+% -------------------------------------------------------------------------------------------------------
+\newcommand{\Lap}{\Delta}
+\newcommand{\Dptmt}{D_{+t}D_{-t}}
+\newcommand{\fu}{f_u}
+\newcommand{\fP}{f_{P}}
+\section{Single grid algorithms for the GDM equations} \label{sec:gdmSingleGrid}
+
+This section describes the second and fourth-order accurate time-stepping schemes used by CgWave
+for the GDM equations~\eqref{eq:DispersiveWave} on a single component grid. The
+schemes follow the approach developed for Maxwell's equations in~\cite{adegdm2019}; here they are
+written for the scalar wave equation. The interface conditions between two (possibly dispersive)
+materials are described in Section~\ref{sec:gdmInterface}.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Scaled form of the equations}
+
+Within a single domain the material parameters $\rho$, $\kappa$, $\alphaP$ and the GDM coefficients
+are taken to be constant. Dividing~\eqref{eq:DispersiveWaveU} by $\rho$ and setting $c^2=\kappa/\rho$ gives
+\bse
+\label{eq:gdmScaled}
+\bat
+& \p_t^2 u = c^2 \Lap u - \alphaP\, \p_t^2 P + \fu ,                                 \qquad && P = \sum_{m=1}^{\Npv} P_m, \label{eq:gdmScaledU}\\
+& \p_t^2 P_m + b_{1,m} \p_t P_m + b_{0,m} P_m = a_{0,m} u + a_{1,m} \p_t u + f_{P,m} , \qquad && m=1,2,\ldots,\Npv. \label{eq:gdmScaledP}
+\eat
+\ese
+Here, and in the remainder of this section, the coefficients $a_{0,m}$ and $a_{1,m}$ denote the values
+\textsl{already divided by} $\alphaP$, i.e.~$a_{k,m} \leftarrow a_{k,m}/\alphaP$. (In the code this scaling is
+performed by \texttt{getGDMParameters} with \texttt{gdmParOption=1}.)
+The forcings $\fu$ and $f_{P,m}$ are zero except for twilight-zone (TZ) tests, see Section~\ref{sec:gdmTZ}.
+
+\mni
+Let $U_\iv^n \approx u(\xv_\iv,t^n)$ and $P_{m,\iv}^n \approx P_m(\xv_\iv,t^n)$ with $t^n=n\dt$, and let
+\ba
+  \Dptmt W^n \eqdef \f{W^{n+1}-2W^n+W^{n-1}}{\dt^2}, \qquad
+  \Dzt W^n \eqdef \f{W^{n+1}-W^{n-1}}{2\dt} .
+\ea
+$\Lap_{ph}$ denotes a $p$-th order accurate approximation to $\Lap$ (on curvilinear grids this is the
+mapped Laplacian).
+All of the schemes below are \textsl{explicit} in space: at each grid point the unknowns
+$U_\iv^{n+1}$, $P_{m,\iv}^{n+1}$ are coupled only to each other through the time derivatives,
+leading to a small linear system that is solved in closed form at each grid point.
+The index $\iv$ is dropped below.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Second-order accurate scheme} \label{sec:gdmOrder2}
+
+The second-order accurate scheme uses centered approximations in time,
+\bse
+\label{eq:gdmOrder2}
+\ba
+  & \Dptmt U^n = c^2 \Lap_{2h} U^n - \alphaP\, \Dptmt P^n + \fu^n, \qquad P^n=\sum_m P_m^n , \label{eq:gdmOrder2U} \\
+  & \Dptmt P_m^n + b_{1,m} \Dzt P_m^n + b_{0,m} P_m^n = a_{0,m} U^n + a_{1,m} \Dzt U^n + f_{P,m}^n . \label{eq:gdmOrder2P}
+\ea
+\ese
+Equation~\eqref{eq:gdmOrder2P} gives $P_m^{n+1}$ in terms of $U^{n+1}$,
+\bse
+\label{eq:gdmOrder2Psolve}
+\ba
+  & P_m^{n+1} = \beta_m \Big( \half\dt\, a_{1,m}\, U^{n+1} + R_m \Big) , \qquad \beta_m \eqdef \f{1}{1+\half\dt\, b_{1,m}}, \\
+  & R_m \eqdef 2P_m^n - P_m^{n-1} + \half\dt\big( b_{1,m} P_m^{n-1} - a_{1,m} U^{n-1}\big)
+            + \dt^2\big( -b_{0,m} P_m^n + a_{0,m} U^n \big) + \dt^2 f_{P,m}^n .
+\ea
+\ese
+Summing over $m$ gives $P^{n+1} = \beta\, U^{n+1} + \sum_m \beta_m R_m$ with $\beta\eqdef \sum_m \half\dt\, a_{1,m}\beta_m$.
+Substituting into~\eqref{eq:gdmOrder2U} gives the explicit update
+\ba
+  U^{n+1} = \f{1}{1+\alphaP\beta} \Big[ 2U^n - U^{n-1} + c^2\dt^2 \Lap_{2h} U^n
+           + \alphaP\Big( \sum_m \big(2P_m^n - P_m^{n-1}\big) - \sum_m \beta_m R_m \Big) + \dt^2 \fu^n \Big] ,
+   \label{eq:gdmOrder2Unew}
+\ea
+after which $P_m^{n+1}$ is obtained from~\eqref{eq:gdmOrder2Psolve}.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Fourth-order accurate scheme} \label{sec:gdmOrder4}
+
+The fourth-order accurate scheme (\texttt{orderInTime=4}) is based on the modified equation approach.
+Using $\Dptmt W = \p_t^2 W + \f{\dt^2}{12}\p_t^4 W + O(\dt^4)$ and
+$\Dzt W = \p_t W + \f{\dt^2}{6}\p_t^3 W + O(\dt^4)$, the higher time derivatives are
+replaced using the equations themselves.
+
+\mni\textbf{Equation for $u$.}
+Adding $\alphaP$ times the $P$ terms to~\eqref{eq:gdmScaledU} and differentiating twice in time gives
+$\p_t^4(u+\alphaP P) = c^2\Lap\big( c^2\Lap u - \alphaP\p_t^2 P + \fu\big) + \p_t^2\fu$, so that
+a fourth-order accurate approximation is
+\ba
+  \Dptmt\big( U^n + \alphaP P^n \big) = c^2 \Lap_{4h} U^n
+         + \f{\dt^2}{12}\Big( c^4 \Lap_{2h}^2 U^n - c^2\alphaP\, (\Lap \p_t^2 P)^* \Big)
+         + \fu^n + \f{\dt^2}{12}\big( \p_t^2 \fu + c^2\Lap\fu \big)^n . \label{eq:gdmOrder4U}
+\ea
+The term $(\Lap \p_t^2 P)^*$ only needs to be second-order accurate and is computed from a predictor (see below).
+
+\mni\textbf{Equations for $P_m$.}
+Differentiating~\eqref{eq:gdmScaledP} gives
+$\p_t^4 P_m = -b_{1,m}\p_t^3 P_m - b_{0,m}\p_t^2 P_m + a_{0,m}\p_t^2 u + a_{1,m}\p_t^3 u + \p_t^2 f_{P,m}$.
+Substituting this into the modified equation for~\eqref{eq:gdmScaledP}, and approximating the terms
+$b_{0,m}\p_t^2 P_m$ and $a_{0,m}\p_t^2 u$ (that multiply $\dt^2/12$) by $\Dptmt$ at the new time, gives
+\ba
+ &  \Dptmt P_m^n + b_{1,m} \Dzt P_m^n + b_{0,m} P_m^n
+    + \f{\dt^2}{12}\Big( b_{0,m}\Dptmt P_m^n - a_{0,m}\Dptmt U^n \Big)
+    - \f{\dt^2}{12}\, b_{1,m}\, (\p_t^3 P_m)^* \nonumber \\
+ & \qquad   = a_{0,m} U^n + a_{1,m} \Dzt U^n - \f{\dt^2}{12}\, a_{1,m}\, (\p_t^3 u)^*
+            + f_{P,m}^n + \f{\dt^2}{12} \p_t^2 f_{P,m}^n . \label{eq:gdmOrder4P}
+\ea
+The terms $(\p_t^3 P_m)^*$ and $(\p_t^3 u)^*$ only need to be second-order accurate.
+
+\mni\textbf{Step 1: second-order predictors.}
+A predicted value $U^*$ (and $P_m^*$) at $t^{n+1}$ is computed with the second-order
+scheme~\eqref{eq:gdmOrder2Psolve}--\eqref{eq:gdmOrder2Unew}, using $\Lap_{4h}$ in place of $\Lap_{2h}$.
+Since $\Lap$ commutes with the GDM equations (constant coefficients), the same second-order scheme is also
+applied to the equations for $L\eqdef\Lap u$ and $Q_m\eqdef\Lap P_m$, with
+$L^k = \Lap_{4h} U^k$, $Q_m^k=\Lap_{4h}P_m^k$, $k=n,n-1$, with $c^2\Lap L^n$ replaced by $c^2\Lap_{2h}^2 U^n$, and with
+forcings $\Lap\fu$ and $\Lap f_{P,m}$. This gives predicted values $L^*$ and $Q^*=\sum_m Q_m^*$ at $t^{n+1}$.
+
+\mni\textbf{Step 2: estimates of the time derivatives.}
+Differentiating~\eqref{eq:gdmScaledP} and eliminating $\p_t^2 P_m$ gives
+$\p_t^3 P_m = (b_{1,m}^2-b_{0,m})\p_t P_m + b_{1,m}b_{0,m} P_m - a_{0,m}b_{1,m} u + (a_{0,m}-a_{1,m}b_{1,m})\p_t u + a_{1,m}\p_t^2 u
+ + \p_t f_{P,m} - b_{1,m} f_{P,m}$, which is approximated by
+\bse
+\label{eq:gdmOrder4Star}
+\ba
+  (\p_t^3 P_m)^* &= (b_{1,m}^2-b_{0,m})\, \f{P_m^*-P_m^{n-1}}{2\dt} + b_{1,m}b_{0,m} P_m^n - a_{0,m}b_{1,m} U^n
+                    + (a_{0,m}-a_{1,m}b_{1,m}) \f{U^*-U^{n-1}}{2\dt}  \nonumber \\
+                 & \quad + a_{1,m} \f{U^*-2U^n+U^{n-1}}{\dt^2} + \big(\p_t f_{P,m} - b_{1,m} f_{P,m}\big)^n , \\
+  (\p_t^3 u)^*   &= c^2 \f{L^*-L^{n-1}}{2\dt} - \alphaP \sum_m (\p_t^3 P_m)^* + \p_t \fu^n , \\
+  (\Lap \p_t^2 P)^* &= \f{Q^* - 2 Q^n + Q^{n-1}}{\dt^2}, \qquad Q^k = \sum_m Q_m^k .
+\ea
+\ese
+
+\mni\textbf{Step 3: the fourth-order update.}
+Equation~\eqref{eq:gdmOrder4P} gives $P_m^{n+1}$ in terms of $U^{n+1}$,
+\bse
+\label{eq:gdmOrder4Psolve}
+\ba
+  & D_m\, P_m^{n+1} = R^{(4)}_m + \Big(\half\dt\, a_{1,m} + \f{\dt^2}{12} a_{0,m}\Big) U^{n+1}, \qquad
+    D_m \eqdef 1 + \half\dt\, b_{1,m} + \f{\dt^2}{12} b_{0,m}, \\
+  & R^{(4)}_m \eqdef 2P_m^n - P_m^{n-1} + \half\dt\big( b_{1,m}P_m^{n-1} - a_{1,m}U^{n-1} \big)
+                  + \dt^2\big( -b_{0,m}P_m^n + a_{0,m}U^n \big) \nonumber \\
+  & \qquad\quad + \f{\dt^2}{12}\Big( b_{0,m}\big(2P_m^n-P_m^{n-1}\big) - a_{0,m}\big(2U^n-U^{n-1}\big) \Big)
+                + \f{\dt^4}{12}\Big( b_{1,m} (\p_t^3 P_m)^* - a_{1,m} (\p_t^3 u)^* \Big) \nonumber \\
+  & \qquad\quad + \dt^2\Big( f_{P,m} + \f{\dt^2}{12}\p_t^2 f_{P,m} \Big)^n .
+\ea
+\ese
+Summing~\eqref{eq:gdmOrder4Psolve} over $m$ and combining with~\eqref{eq:gdmOrder4U} gives a $2\times2$ system
+for $U^{n+1}$ and $P^{n+1}$,
+\bse
+\label{eq:gdmOrder4System}
+\ba
+  & -\Big(\sum_m \f{\half\dt\, a_{1,m} + \f{\dt^2}{12} a_{0,m}}{D_m}\Big)\, U^{n+1} + P^{n+1} = \sum_m \f{R^{(4)}_m}{D_m}, \\
+  & U^{n+1} + \alphaP P^{n+1} = 2U^n - U^{n-1} + \alphaP\big(2P^n - P^{n-1}\big) + c^2\dt^2 \Lap_{4h}U^n
+          + \f{c^4\dt^4}{12}\Lap_{2h}^2 U^n - \f{c^2\alphaP\dt^4}{12} (\Lap\p_t^2 P)^* \nonumber \\
+  & \hspace{9.5em}  + \dt^2\Big( \fu + \f{\dt^2}{12}\big(\p_t^2\fu + c^2\Lap\fu\big) \Big)^n ,
+\ea
+\ese
+which is solved in closed form at each grid point. The individual $P_m^{n+1}$ are then obtained
+from~\eqref{eq:gdmOrder4Psolve}.
+
+\mni
+On curvilinear grids $\Lap_{2h}^2 U^n$ is evaluated as $\Lap_{2h} V$ where $V=\Lap_{2h} U^n$ is first computed and stored
+at all points. The combination of fourth order in space with second order in time
+(\texttt{orderInTime=2}) is not implemented for the GDM equations.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Boundary conditions, time-step and start-up} \label{sec:gdmBCs}
+
+\mni\textbf{Boundary conditions.} The boundary conditions on $u$ are the same as for the non-dispersive problem.
+There are no physical boundary conditions on $P_m$; the values of $P_m$ on the ghost points
+(lines $1,\ldots,p/2$ for order $p$, including the corner ghost points and extra points in the tangential directions)
+are assigned by extrapolation of order $p+1$ (see \texttt{applyBoundaryConditions.bC}).
+These ghost values are only needed by the fourth-order scheme, which uses $\Lap_{4h} P_m$.
+
+\mni\textbf{Time step.} The time step is chosen from the CFL condition for the non-dispersive wave equation
+(no reduction is made for the GDM terms). The schemes have been observed to be stable with \texttt{cfl=.9}
+for the test cases considered here.
+
+\mni\textbf{Start-up.} The scheme requires $U$ and $P_m$ at $t=0$ and $t=\dt$.
+For the computations reported here the solution at $t=\dt$ is set from the known (or TZ) solution
+(command \texttt{use known for first step}). Note: the default Taylor-series first step
+(\texttt{takeFirstStep}) does not currently assign $P_m$ at $t=\dt$.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Twilight-zone forcing} \label{sec:gdmTZ}
+
+For twilight-zone tests, exact solutions $u_e(\xv,t)$ and $P_{m,e}(\xv,t)$ are chosen (the TZ component for $P_m$ is
+\texttt{pxc}+$m$, since $P$ follows $u$) and the forcings are
+\bse
+\label{eq:gdmTZforcing}
+\ba
+  & \fu = \p_t^2 u_e - c^2\Lap u_e + \alphaP \sum_m \p_t^2 P_{m,e}, \\
+  & f_{P,m} = \p_t^2 P_{m,e} + b_{1,m}\p_t P_{m,e} + b_{0,m}P_{m,e} - a_{0,m} u_e - a_{1,m}\p_t u_e .
+\ea
+\ese
+The fourth-order scheme also requires $\p_t\fu$, $\p_t^2\fu$, $\Lap \fu$, $\p_t f_{P,m}$, $\p_t^2 f_{P,m}$ and
+$\Lap f_{P,m}$, which are evaluated analytically from the derivatives of the TZ functions
+(macro \texttt{getGDMForcing44} in \texttt{advWave.bf90}).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Relation to the code}
+
+Table~\ref{tab:gdmCodeNames} relates the notation used above to the variables in the macro
+\texttt{updateDispersive} in \texttt{src/advWave.bf90}. Note that, for historical reasons (the code was adapted
+from the Maxwell solver), $u$ is often called \texttt{E} in the code.
+\begin{table}[htb]
+\begin{center}\footnotesize
+\begin{tabular}{|l|l|l|} \hline
+  notation  & code  & description \\ \hline
+  $U^{n+1},U^n,U^{n-1}$   & \texttt{un, u, um} (\texttt{uvn, uv, uvm})    & solution at three time levels \\
+  $P_m^{n+1},P_m^n,P_m^{n-1}$ & \texttt{pn, p, pm} (\texttt{pvn(m), pv(m), pvm(m)}) & polarization vectors \\
+  $a_{0,m},a_{1,m},b_{0,m},b_{1,m}$ & \texttt{a0v(m), a1v(m), b0v(m), b1v(m)} & GDM coefficients ($a$'s scaled by $1/\alphaP$) \\
+  $\beta_m$, $\beta$      & \texttt{betav(m)}, \texttt{beta}            & second-order coefficients \\
+  $R_m$                   & \texttt{rhspv(m)}                           & right-hand side for $P_m$ \\
+  $\Lap_{2h}U$, $\Lap_{4h}U$, $\Lap_{2h}^2 U$ & \texttt{elap2}, \texttt{elap4}, \texttt{elapsq2} & discrete Laplacians \\
+  $\Lap_{4h} P_m$          & \texttt{pxxv(m)}                            & Laplacian of $P_m$ \\
+  $L^*$, $Q^*$             & \texttt{exxvn}, \texttt{Pxxn}               & predicted Laplacians \\
+  $(\p_t^3 P_m)^*$, $(\p_t^3 u)^*$, $(\Lap\p_t^2 P)^*$ & \texttt{ptttStarv(m)}, \texttt{EtttStar}, \texttt{QxxStar} & estimates~\eqref{eq:gdmOrder4Star} \\
+  $D_m$                   & \texttt{LHSpv(m)}                           & fourth-order coefficient \\ \hline
+\end{tabular}
+\caption{Notation and corresponding variables in \texttt{advWave.bf90} for the GDM schemes.}
+\label{tab:gdmCodeNames}
+\end{center}
+\end{table}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Verification} \label{sec:gdmVerification}
+
+\mni\textbf{Polynomial twilight zone.} With polynomial TZ functions of degree 2 in time and degree $p$ in space
+the schemes of order $p=2$ and $p=4$ are exact (errors at round-off level) on rectangular and curvilinear
+grids in two and three dimensions. These cases are included in the regression tests (\texttt{checkWave},
+tests \texttt{*GDM*}). The fourth-order scheme is not exact for degree four in time, since the
+estimates~\eqref{eq:gdmOrder4Star} are only second-order accurate.
+
+\mni\textbf{Trigonometric twilight zone.}
+Tables~\ref{table:gdmTZnonSquareOrder2}--\ref{table:gdmTZnonBoxOrder4} show the max-norm errors in $u$ and $P$
+for trigonometric TZ solutions on a two-dimensional curvilinear grid (\texttt{nonSquare}) and a three-dimensional
+curvilinear grid (\texttt{nonBox}) using GDM parameters $(a_0,a_1,b_0,b_1)=(1,.1,1,.1)$, $\alphaP=1$, $\Npv=1$.
+The fourth-order results show the expected rates (or better on these coarse grids). At second order the
+errors in $u$ converge at close to the expected rate, while the errors in $P$ on the \texttt{nonSquare} grids
+are not yet in the asymptotic regime (the ratios are increasing towards 4 as the grid is refined).
+(These tables are generated by \texttt{make gdmTZ} in the \texttt{conv} directory.)
+
+\begingroup\def\tableColour{\blue}% (\tableColour is defined later in numericalResults.tex)
+\IfFileExists{tables/tz_nonSquare_Order2_std_oneSided_GDM1maxNormConvTable.tex}{\input tables/tz_nonSquare_Order2_std_oneSided_GDM1maxNormConvTable.tex}{}
+\IfFileExists{tables/tz_nonSquare_Order4_std_oneSided_GDM1maxNormConvTable.tex}{\input tables/tz_nonSquare_Order4_std_oneSided_GDM1maxNormConvTable.tex}{}
+\IfFileExists{tables/tz_nonBox_Order2_std_oneSided_GDM1maxNormConvTable.tex}{\input tables/tz_nonBox_Order2_std_oneSided_GDM1maxNormConvTable.tex}{}
+\IfFileExists{tables/tz_nonBox_Order4_std_oneSided_GDM1maxNormConvTable.tex}{\input tables/tz_nonBox_Order4_std_oneSided_GDM1maxNormConvTable.tex}{}
+\endgroup
+
+\mni\textbf{Dispersive plane wave.} Convergence results for the exact dispersive plane-wave
+solution of Section~\ref{sec:dispersiveGDM} are given in Section~\ref{sec:numericalResults}
+(subsection ``Dispersive Plane Wave'').
