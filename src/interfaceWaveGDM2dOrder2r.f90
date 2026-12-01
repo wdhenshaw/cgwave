@@ -214,7 +214,7 @@
 
             parameter( noKnownSolution=0,twilightZoneKnownSolution=1,planeWaveKnownSolution=2,gaussianPlaneWaveKnownSolution=3,gaussianIntegralKnownSolution=4,planeMaterialInterfaceKnownSolution=5,scatteringFromADiskKnownSolution=6,scatteringFromADielectricDiskKnownSolution=7,scatteringFromASphereKnownSolution=8,scatteringFromADielectricSphereKnownSolution=9,squareEigenfunctionKnownSolution=10,annulusEigenfunctionKnownSolution=11,eigenfunctionsOfASphereKnownSolution=12,userDefinedKnownSolution=13 )   
               integer knownSolutionOption
-              integer useJacobiUpdate, useUnifiedInterfaceMacros
+              integer useJacobiUpdate
               integer dispersionModel1, dispersionModel2, dispersive, jv, pxc
               integer gdmParOption
               integer maxNumberOfParameters,maxNumberOfPolarizationVectors,maxPolarizationComponents
@@ -493,7 +493,7 @@
               knownSolutionOption       = ipar(36)
               numParallelGhost          = ipar(37)
               internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
-              useUnifiedInterfaceMacros = ipar(39)
+       ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
               useJacobiUpdate           = ipar(40)
               useImpedanceInterfaceProjection=1 ! always do this 
               setDivergenceAtInterfaces=0       ! should not be used anymore
@@ -608,7 +608,6 @@
                   write(*,'("  ... useJacobiUpdate=",i2," numParallelGhost=",i2)') useJacobiUpdate,numParallelGhost
                   write(*,'("  ... useImpedanceInterfaceProjection=",i2)') useImpedanceInterfaceProjection
                   write(*,'("  ... avoidInterfaceIterations=",i2)') avoidInterfaceIterations
-                  write(*,'("  ... useUnifiedInterfaceMacros=",i2)') useUnifiedInterfaceMacros
                   write(*,'("  ... initialized=",i6)') initialized
                   write(*,'("  ... interface its (4th-order) relativeTol=",e12.3," absoluteTol=",e12.3)') relativeErrorTolerance,absoluteErrorTolerance
                   write(*,'("  ... bc1=",6i6)') ((boundaryCondition1(i1,i2),i1=0,1),i2=0,nd-1)
@@ -647,7 +646,7 @@
        !    ! '
        ! write(*,'("n1a,n1b,...=",6i5)') n1a,n1b,n2a,n2b,n3a,n3b
        ! write(*,'("m1a,m1b,...=",6i5)') m1a,m1b,m2a,m2b,m3a,m3b
-       ! write(*,'(" dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,useUnifiedInterfaceMacros,...=",8i5)') dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,useUnifiedInterfaceMacros
+       ! write(*,'(" dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,...=",7i5)') dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC
               if( debug.gt.1 )then
                   write(debugFile,'("********************************************************************** ")')
                   write(debugFile,'(" interfaceOpt: **START** t=",e10.2)') t
@@ -1046,7 +1045,7 @@
           ! ************************************
           ! ***** 2d rectangular 2nd-order *****
           ! ************************************
-                      write(*,'("assignInterfaceMacro22r called: for dispersive=",i3," model=gdm...")') dispersive
+           ! write(*,'("assignInterfaceMacro22r called: for dispersive=",i3," model=gdm...")') dispersive
                         if( .false. .and. useForcing.ne.0 )then 
               ! finish me 
                             stop 7715
@@ -1641,9 +1640,6 @@
                                             end if
                                           q(0) = u1(i1-is1,i2-is2,i3,hz)
                                           q(1) = u2(j1-js1,j2-js2,j3,hz)
-                                        if( debug.gt.1 )then ! **temp**
-                                            write(*,'(" gdm22r: (i1,i2)=",2i3," f=",2(1pe10.2)," q=",2(1pe8.1))') i1,i2,f(0),f(1),q(0),q(1)
-                                        end if   
                      ! subtract off the contributions from the wrong values at the ghost points:
                                           do n=0,1
                                               f(n) = (a2h(n,0)*q(0)+a2h(n,1)*q(1)) - f(n)

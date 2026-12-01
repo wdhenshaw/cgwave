@@ -207,6 +207,9 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
     int isv[3], &is1=isv[0], &is2=isv[1], &is3=isv[2];    
     int ksv[3], &ks1=ksv[0], &ks2=ksv[1], &ks3=ksv[2];
 
+    Index Jbv[3], &Jb1=Jbv[0], &Jb2=Jbv[1], &Jb3=Jbv[2];
+
+
   // If we have not adjusted omega, then final residual is with standard omega
   // If we have adjusted omega, then final residual is with the adjusted
     int numRes=1;  // number of residuals we compute 
@@ -334,57 +337,63 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
                 // set residual to zero on dirichlet boundaries 
                                 if( mg.boundaryCondition(side,axis) == CgWave::dirichlet )
                                 {
-                                  getBoundaryIndex(mg.indexRange(),side,axis,Ib1,Ib2,Ib3);
-                                  bool okb=ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,Ib1,Ib2,Ib3);
-                                  if( okb )
-                                  {
-                    // check size of the forcing on the boundary
-                                        FOR_3D(i1,i2,i3,Ib1,Ib2,Ib3)
-                                        {
-                                            if( maskLocal(i1,i2,i3)>0 )
-                                            {
-                                                for( int freq=0; freq<numberOfFrequencies; freq++ )
-                                                    maxBoundaryForce = max( maxBoundaryForce, fLocal(i1,i2,i3,freq) );
-                                            }
-                                        }
-                                      resLocal(Ib1,Ib2,Ib3,all)=0.;
-                                  }
+                                    getBoundaryIndex(mg.indexRange(),side,axis,Ib1,Ib2,Ib3);
+                                    bool okb=ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,Ib1,Ib2,Ib3);
+                                    if( okb )
+                                    {
+                     // check size of the forcing on the boundary
+                                          FOR_3D(i1,i2,i3,Ib1,Ib2,Ib3)
+                                          {
+                                              if( maskLocal(i1,i2,i3)>0 )
+                                              {
+                                                  for( int freq=0; freq<numberOfFrequencies; freq++ )
+                                                      maxBoundaryForce = max( maxBoundaryForce, fLocal(i1,i2,i3,freq) );
+                                              }
+                                          }
+                                        resLocal(Ib1,Ib2,Ib3,all)=0.;
+                                    }
+                                }
+                                else if( mg.boundaryCondition(side,axis) == CgWave::interfaceBoundaryCondition )
+                                {
+                  // --- interface boundary condition ---
+                                    const int grid1=grid, side1=side, dir1=axis;
+                                    MappedGrid & mg1 = mg;
+                                    int grid2, side2, dir2;
+                                    cgWave.getAdjacentInterface( grid1, side1, dir1, grid2, side2, dir2 );
+                                    Real kappa1 = kappa(grid1);
+                                    Real kappa2 = kappa(grid2);
+                  // printF("CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(%d,%d,%d) and (grid2,side2,dir2)=(%d,%d,%d) -- FINISH ME\n",grid,side,axis,grid2,side2,dir2);
+                                    MappedGrid & mg2 = cg[grid2];
+                                    OV_GET_SERIAL_ARRAY(Real,v[grid2],v2Local);
+                                    getBoundaryIndex(mg1.indexRange(),side1,dir1,Ib1,Ib2,Ib3);
+                                    getBoundaryIndex(mg2.indexRange(),side2,dir2,Jb1,Jb2,Jb3);
+                                    mg1.update(MappedGrid::THEvertexBoundaryNormal);
+                                    OV_GET_VERTEX_BOUNDARY_NORMAL(mg1,side1,dir1,normal1);       
+                                    mg2.update(MappedGrid::THEvertexBoundaryNormal);
+                                    OV_GET_VERTEX_BOUNDARY_NORMAL(mg2,side2,dir2,normal2);       
+                                    RealArray vx1(Ib1,Ib2,Ib3), vy1(Ib1,Ib2,Ib3);
+                                    RealArray vx2(Jb1,Ib2,Ib3), vy2(Jb1,Ib2,Ib3);
+                                    RealArray resFlux(Ib1,Ib2,Ib3);
+                                    assert( cg.numberOfDimensions()==2 );
+                                    operators[grid ].derivative(MappedGridOperators::xDerivative,vLocal ,vx1,Ib1,Ib2,Ib3);
+                                    operators[grid ].derivative(MappedGridOperators::yDerivative,vLocal ,vy1,Ib1,Ib2,Ib3);
+                                    operators[grid2].derivative(MappedGridOperators::xDerivative,v2Local,vx2,Jb1,Jb2,Jb3);
+                                    operators[grid2].derivative(MappedGridOperators::yDerivative,v2Local,vy2,Jb1,Jb2,Jb3);
+                                    where( maskLocal(Ib1,Ib2,Ib3)>0 )
+                                    {
+                                        resLocal(Ib1,Ib2,Ib3,freq) = vLocal(Ib1,Ib2,Ib3,freq) - v2Local(Jb1,Jb2,Jb3,freq);
+                    // Note: "add" jumps since normals flip sign
+                                        resFlux(Ib1,Ib2,Ib3)       = kappa1*( normal1(Ib1,Ib2,Ib3,0)*vx1(Ib1,Ib2,Ib3) + normal1(Ib1,Ib2,Ib3,1)*vy1(Ib1,Ib2,Ib3) )
+                                                                                              + kappa2*( normal2(Jb1,Jb2,Jb3,0)*vx2(Jb1,Jb2,Jb3) + normal2(Jb1,Jb2,Ib3,1)*vy2(Jb1,Jb2,Jb3) );   
+                                    }
+                                    Real maxJumpV    = max(fabs(resLocal(Ib1,Ib2,Ib3,freq)));
+                                    Real maxJumpFlux = max(fabs(resFlux(Ib1,Ib2,Ib3,freq)));
+                                    printF("CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(%d,%d,%d) and (grid2,side2,dir2)=(%d,%d,%d) : [v]=%8.2e, [kappa v.n]=%8.2e\n",grid,side,axis,grid2,side2,dir2,maxJumpV,maxJumpFlux);
                                 }
                             }
               // --- RETURN THE relative residual : scale by 1/omega^2 ---
                             resLocal *= 1./(omega*omega);
 
-            // // -- residual in real case ---
-            // if( ok )
-            // {
-            //   where( maskLocal(I1,I2,I3)>0 )
-            //   {
-            //     resLocal(I1,I2,I3,freq) = (c*c)*lap(I1,I2,I3,freq) + (om*om)*vLocal(I1,I2,I3,freq) - fLocal(I1,I2,I3,freq); 
-            //   }
-            // }
-            // Range all;
-            // ForBoundary(side,axis)
-            // {
-            //   // set residual to zero on dirichlet boundaries 
-            //   if( mg.boundaryCondition(side,axis) == CgWave::dirichlet )
-            //   {
-            //    getBoundaryIndex(mg.indexRange(),side,axis,Ib1,Ib2,Ib3);
-            //    bool okb=ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,Ib1,Ib2,Ib3);
-            //    if( okb )
-            //    {
-            //       // check size of the forcing on the boundary
-            //       FOR_3D(i1,i2,i3,Ib1,Ib2,Ib3)
-            //       {
-            //         if( maskLocal(i1,i2,i3)>0 )
-            //         {
-            //           for( int freq=0; freq<numberOfFrequencies; freq++ )
-            //             maxBoundaryForce = max( maxBoundaryForce, fLocal(i1,i2,i3,freq) );
-            //         }
-            //       }
-            //      resLocal(Ib1,Ib2,Ib3,all)=0.;
-            //    }
-            //   }
-            // }         
                     }
                     else
                     {

@@ -41,6 +41,8 @@ $numDomains=1;
 # GDM parameters
 $npv=1; $alphaP=1.; $modeGDM=-1; 
 @a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
+# GDM parameters for domain 2 (two-domain interface problems) *new* Nov 29, 2026
+$npvd2=1; $alphaPd2=1.; @a0d2 = (); @a1d2=(); @b0d2=(); @b1d2=();
 # printf("here 3\n");
 #
 GetOptions( "name=s"=>\$name,"order=s"=>\$order,"ng=i"=>\$ng,"tf=f"=>\$tf,"interp=s"=>\$interp,\
@@ -55,6 +57,7 @@ GetOptions( "name=s"=>\$name,"order=s"=>\$order,"ng=i"=>\$ng,"tf=f"=>\$tf,"inter
             "solveri=s"=>\$solveri,"rtoli=f"=>\$rtoli,"atoli=f"=>\$atoli,"maxiti=i"=>\$maxiti,\
             "fx=f"=>\$fx,"fy=f"=>\$fy,"fz=f"=>\$fz,"ft=f"=>\$ft,"resStart=i"=>\$resStart,"setKnownOnBoundaries=s"=>\$setKnownOnBoundaries,\
             "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
+            "alphaPd2=f"=>\$alphaPd2,"a0d2=f{1,}"=>\@a0d2,"a1d2=f{1,}"=>\@a1d2,"b0d2=f{1,}"=>\@b0d2,"b1d2=f{1,}"=>\@b1d2,"npvd2=i"=>\$npvd2,\
             "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa );
 # --------------------------------------------------------------------------
 $name=$option; 
@@ -64,6 +67,9 @@ if( $option eq "diskEig" ){ $cmdFile="runs/known/known.cmd";  $known="-known=dis
 if( $option eq "annulusEig" ){ $cmdFile="runs/known/known.cmd";  $known="-known=annulusEig"; }
 if( $option eq "sphereEig" ){ $cmdFile="runs/known/known.cmd";  $known="-known=sphereEig"; }
 if( $option eq "planeWave" ){ $cmdFile="runs/known/known.cmd";  $known="-known=planeWave"; }
+# plane wave hitting a planar material interface (two domains) *new* Nov 29, 2026
+if( $option eq "planeWaveInterface" ){ $cmdFile="runs/known/known.cmd";  $known="-known=planeWaveInterface"; $numDomains=2; $bc="e";\
+     if( $setKnownOnBoundaries eq "-1" ){ $setKnownOnBoundaries=0; } }
 if( $option eq "cylScat" ){ $cmdFile="runs/known/known.cmd";  $known="-known=cylScat"; }
 if( $option eq "helmholtz" ){ $cmdFile="cmd/helmholtz.cmd";  }
 if( $fy eq -1 ){ $fy=$fx; }
@@ -81,12 +87,17 @@ if( $a0[0] eq "" ){ @a0=(1,0,0,0); }
 if( $a1[0] eq "" ){ @a1=(0,0,0,0); }
 if( $b0[0] eq "" ){ @b0=(0,0,0,0); }
 if( $b1[0] eq "" ){ @b1=(0,0,0,0); }
+if( $a0d2[0] eq "" ){ @a0d2=(1,0,0,0); }
+if( $a1d2[0] eq "" ){ @a1d2=(0,0,0,0); }
+if( $b0d2[0] eq "" ){ @b0d2=(0,0,0,0); }
+if( $b1d2[0] eq "" ){ @b1d2=(0,0,0,0); }
 # 
 if( $cg =~ /nonSquarenp/ ){ $bg="square"; }
 if( $cg =~ /nonSquare/ ){ $bg="square"; }
 if( $cg =~ /nonBoxnpp/ ){ $bg="box"; }
 # 
 if( $cg =~ /box*/ || $cg =~ /nonBox*/ || $cg =~ /unitBox*/ || $cg =~ /unitNonBox*/ || $cg =~ /refineBox*/ || $cg =~ /refineNonBox*/ ){ $numberOfDimensions=3; }
+if( $cg =~ /twoBoxes/ || $cg =~ /twoNonBoxes/ ){ $numberOfDimensions=3; }
 $extraLabel ="";
 if( $ts eq "implicit" && $rectangular eq "implicit" ){ $extraLabel="Implicit"; }
 if( $ts eq "implicit" && $rectangular eq "explicit" ){ $extraLabel="SPIE"; }
@@ -99,6 +110,7 @@ if( $errorNorm eq 0 ){ $normName = "max"; }elsif( $errorNorm eq 1 ){ $normName =
 # 
 # ---- NAME for OUTPUT FILES ---
 if( $dm ne "none" ){ $dmName = "_GDM$npv"; }else{ $dmName = ""; }
+if( $dm ne "none" && $numDomains == 2 ){ $dmName = "_GDM$npv" . "-$npvd2"; } # npv in domain 1 and 2
 $outputFile="$name$method" . "_" . $cg .  $extraLabel . "_Order$order" . "_" . $meApproach. "_" . $bcApproach . $dmName . $normName . "NormConvTable.tex"; 
 #
 $caseName="$name$method" . "_" . $meApproach . "_" . "$bcApproach$cg$extraLabel\Order$order$dmName";
@@ -115,8 +127,10 @@ $options .= " -solveri=$solveri -rtoli=$rtoli -atoli=$atoli -maxiti=$maxiti  -ta
 if( $ts eq "implicit" ){ $options .= " -beta2=$beta2 -beta4=$beta4"; }
 #
 if( $dm ne "none" ){ $options .= " -dm=$dm -alphaP=$alphaP -npv=$npv -a0=$a0[0] $a0[1] $a0[2] -a1=$a1[0] $a1[1] $a1[2] -b0=$b0[0] $b0[1] $b0[2] -b1=$b1[0] $b1[1] $b1[2]"; }
+if( $dm ne "none" && $numDomains == 2 ){ $options .= " -alphaPd2=$alphaPd2 -npvd2=$npvd2 -a0d2=$a0d2[0] $a0d2[1] $a0d2[2] -a1d2=$a1d2[0] $a1d2[1] $a1d2[2] -b0d2=$b0d2[0] $b0d2[1] $b0d2[2] -b1d2=$b1d2[0] $b1d2[1] $b1d2[2]"; }
 $options .= " -numDomains=$numDomains -rho=$rho[0] $rho[1] -kappa=$kappa[0] $kappa[1]"; 
 $options .= " -useKnownFirstStep=$useKnownFirstStep -setKnownOnBoundaries=$setKnownOnBoundaries";
+if( $option eq "planeWaveInterface" ){ $options .= " -debug=1"; } # known.cmd default is debug=3
 #
 # ------- Set the table caption with relevant parameters --------
 #
@@ -127,8 +141,11 @@ if(  $option eq "diskEig" ){ $extraCaptions .=  ", mTheta=$mTheta, mPhi=$mPhi, m
 if(  $option eq "sphereEig" ){ $extraCaptions .= ", nTheta=$nTheta, mr=$mr, mz=$mz, rad=$rad "; }
 if( $dtMax< 1 ){ $extraCaptions .= ", dtMax0=\$$dtMax\$,"; }
 if( $option eq "tz" ){ $extraCaptions .= "tz=$tz, kx=$kx, ky=$ky, kz=$kz "; }
-if( $rho[0] ne 1 || $kappa[0] ne 1 ){ $extraCaptions .= "rho=$rho[0], kappa=$kappa[0] "; }
+if( $numDomains == 1 && ($rho[0] ne 1 || $kappa[0] ne 1) ){ $extraCaptions .= "rho=$rho[0], kappa=$kappa[0] "; }
 if( $dm ne "none" && $npv == 1 ){ $extraCaptions .= ", dm=$dm, alphaP=$alphaP, npv=$npv, a0=$a0[0], a1=$a1[0], b0=$b0[0], b1=$b1[0]"; }
+if( $dm ne "none" && $npv == 2 ){ $extraCaptions .= ", dm=$dm, alphaP=$alphaP, npv=$npv, a0=[$a0[0],$a0[1]], a1=[$a1[0],$a1[1]], b0=[$b0[0],$b0[1]], b1=[$b1[0],$b1[1]]"; }
+if( $numDomains == 2 ){ $extraCaptions .= ", rho=[$rho[0],$rho[1]], kappa=[$kappa[0],$kappa[1]]"; }
+if( $dm ne "none" && $numDomains == 2 ){ $extraCaptions .= ", domain2: npv=$npvd2, a0=$a0d2[0], a1=$a1d2[0], b0=$b0d2[0], b1=$b1d2[0]"; }
 #
 $caption= "\\caption\{CgWave, $name, $normName norm, order=\$$order\$, ts=$ts, orderInTime=$orderInTime, \$t=$tf\$, cfl=\$$cfl\$, upwind=$upwind, nuc=$nuc, bcScat=$bcScat, bc=$bc, bcApproach=$bcApproach, meApproach=$meApproach, $known,   $extraCaptions, $date}\\label\{table:$name" . $method . "Order$order$normName}"; 
 # 
@@ -245,6 +262,16 @@ $grid4=$cg . "8";   $gName3 = "quarterCyl8.order$order$suffix"; \
 $grid5=$cg . "16";  $gName4 = "quarterCyl16.order$order$suffix"; \
 $grid6=$cg . "32";  $gName5 = "quarterCyl32.order$order$suffix";\
 $grid7=$cg . "64";  $gName6 = "quarterCyl64.order$order$suffix";\
+}
+# Two-domain interface grids, e.g. twoSquaresInterfacee4.order4 *new* Nov 29, 2026
+if( $cg =~ /Interface/ ){\
+$grid1=$cg . "1";   $gName1 = $cg . "e1.order$order$suffix"; \
+$grid2=$cg . "2";   $gName2 = $cg . "e2.order$order$suffix"; \
+$grid3=$cg . "4";   $gName3 = $cg . "e4.order$order$suffix"; \
+$grid4=$cg . "8";   $gName4 = $cg . "e8.order$order$suffix"; \
+$grid5=$cg . "16";  $gName5 = $cg . "e16.order$order$suffix";\
+$grid6=$cg . "32";  $gName6 = $cg . "e32.order$order$suffix";\
+$grid7=$cg . "64";  $gName7 = $cg . "e64.order$order$suffix";\
 }
 # For implicit schemes we set dtMax to be proportional to dx
 if( $ng > 0 && $resStart<=1 ){ $grid=$grid1; $res=1;   $dtm=$dtMax/$res; $cmd="$cgWave -noplot $cmdDir/$cmdFile -g=$gName1 $options -dtMax=$dtm";}

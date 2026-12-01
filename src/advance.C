@@ -1507,6 +1507,13 @@ advance( int it )
                         bool applyExplicitBoundaryConditions=true;
                         applyBoundaryConditions( next,t, u[next],u[cur], applyExplicitBoundaryConditions );     
                     } // end for upwindCorrectionStep
+                    if( false ) // ** TESTING : Nov 29, 2026 -- Is this needed?
+                    {
+             // --- assign material interface ghost values ---
+                        int assignInterfaceValues=0;
+                        int assignInterfaceGhostValues=1;
+                        assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );  
+                    }  
                 }
 
     

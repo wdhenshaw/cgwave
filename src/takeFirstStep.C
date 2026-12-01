@@ -8,6 +8,27 @@
 #define FOR_3D(i1,i2,i3,I1,I2,I3) for( int i3=I3.getBase(); i3<=I3.getBound(); i3++ )  for( int i2=I2.getBase(); i2<=I2.getBound(); i2++ )  for( int i1=I1.getBase(); i1<=I1.getBound(); i1++ )
 
 
+
+// =================================================================================================
+// Evaluate the Laplacian of the twilight-zone function (or its ntd-th time derivative) for components C
+//   (used by the GDM first step)  *new* Nov 28, 2026
+// =================================================================================================
+static void
+evalLapTZ( OGFunction & e, RealArray & res, const RealArray & x, const int numberOfDimensions, const int ntd,
+                      const Index & I1, const Index & I2, const Index & I3, const Range & C, const Real t )
+{
+    const int isRectangular=0;
+    RealArray tmp; tmp.redim(res);
+    e.gd( res,x,numberOfDimensions,isRectangular,ntd,2,0,0,I1,I2,I3,C,t );
+    e.gd( tmp,x,numberOfDimensions,isRectangular,ntd,0,2,0,I1,I2,I3,C,t );
+    res += tmp;
+    if( numberOfDimensions==3 )
+    {
+        e.gd( tmp,x,numberOfDimensions,isRectangular,ntd,0,0,2,I1,I2,I3,C,t );
+        res += tmp;
+    }
+}
+
 //=================================================================================================
 // Macro: Add forcing to the first step update
 //=================================================================================================
@@ -175,6 +196,232 @@ takeFirstStep( int cur, real t )
         // u.tt = c^2 Delta(u) - damp* u.t 
         // u.t = up 
                 unLocal(I1,I2,I3) += (-.5*dt*dt*damp)*upLocal(I1,I2,I3);
+            }
+
+      // ---------------------------------------------------------------------------------------------
+      // ---- GDM dispersive model: Taylor series first step (order 2 and 4)  *new* Nov 28, 2026 ----
+      //   (see the section "The first time step" in cgWave.pdf)
+      //  Initial data:  u0=uc, u1=u_t(0)=up, P_m,0 = P[cur], P_m,1 = P_t(0) = P[prev]
+      //   P_m,tt(0) = -b1 P_m,1 - b0 P_m,0 + a0 u0 + a1 u1 + fP_m
+      //   u_tt(0)   = c^2 Delta(u0) - alphaP*S2 + fu,                 Sk = sum_m d^k/dt^k P_m(0)
+      //  Fourth order also uses:
+      //   P_m,ttt   = -b1 P_m,tt - b0 P_m,1 + a0 u1 + a1 u_tt + fP_m,t
+      //   u_ttt     = c^2 Delta(u1) - alphaP*S3 + fu_t
+      //   P_m,tttt  = -b1 P_m,ttt - b0 P_m,tt + a0 u_tt + a1 u_ttt + fP_m,tt
+      //   u_tttt    = c^4 Delta^2(u0) - alphaP*c^2 Delta(S2) + c^2 Delta(fu) - alphaP*S4 + fu_tt
+      //   c^2 Delta(P_m,tt) = c^2*( -b1 Delta(P_m,1) - b0 Delta(P_m,0) + a0 Delta(u0) + a1 Delta(u1) + Delta(fP_m) )
+      //  Update:
+      //   P_m(dt) = P_m,0 + dt*P_m,1 + dt^2/2*P_m,tt + dt^3/6*P_m,ttt + dt^4/24*P_m,tttt
+      //   u(dt)   = u0 + dt*u1 + dt^2/2*u_tt + dt^3/6*u_ttt + dt^4/24*u_tttt
+      //  The non-dispersive terms of u(dt) are added above/below this block:
+      //     u0 + dt*u1 + dt^2/2*c^2 Delta(u0) [+ dt^3/6*c^2 Delta(u1) + dt^4/24*c^4 Delta^2(u0)]
+      //  and the non-dispersive TZ forcing terms are added in addFirstStepForcing:
+      //     dt^2/2*( ue_tt - c^2 Delta(ue) ) [+ dt^3/6*( ue_ttt - c^2 Delta(ue_t) ) + dt^4/24*( ue_tttt - c^4 Delta^2(ue) )]
+      //  so here we add the GDM terms
+      //     dt^2/2*( -alphaP*S2 ) [ + dt^3/6*( -alphaP*S3 ) + dt^4/24*( -alphaP*c^2 Delta(S2) - alphaP*S4 ) ]
+      //  and for TZ the remaining parts of the forcing
+      //     dt^2/2*alphaP*sum Pe_tt [ + dt^3/6*alphaP*sum Pe_ttt + dt^4/24*alphaP*( sum Pe_tttt + c^2 Delta(sum Pe_tt) ) ]
+      // ---------------------------------------------------------------------------------------------
+            if( dispersionModel!=noDispersion && isDispersive(grid) )
+            {
+                DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+                const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;
+                if( numberOfPolarizationVectors>0 )
+                {
+                    if( orderOfAccuracy>4 )
+                    {
+                        printF("CgWave::takeFirstStep:ERROR: the Taylor series first step for the GDM model is only implemented\n"
+                                      "  for orderOfAccuracy=2 and 4. Use the option `use known for first step' (-useKnownFirstStep=1).\n");
+                        OV_ABORT("takeFirstStep: GDM first step: FINISH ME for orderOfAccuracy>4");
+                    }
+                    if( damp!=0. )
+                    {
+                        OV_ABORT("takeFirstStep: GDM first step: FINISH ME for damp!=0");
+                    }
+                    const bool fourthOrder = orderOfAccuracy==4;
+
+                    const Real alphaP = dmp.alphaP;
+          // a0 and a1 are scaled by 1/alphaP (as in getGDMParameters with gdmParOption=1)
+                    const Real aScale = alphaP>0. ? 1./alphaP : 1.;
+
+                    realMappedGridFunction & p0 = getDispersionModelMappedGridFunction( grid,cur  );  // P(0)
+                    realMappedGridFunction & p1 = getDispersionModelMappedGridFunction( grid,prev );  // P_t(0)
+                    realMappedGridFunction & pn = getDispersionModelMappedGridFunction( grid,next );  // P(dt)
+                    OV_GET_SERIAL_ARRAY(Real,p0,p0Local);
+                    OV_GET_SERIAL_ARRAY(Real,p1,p1Local);
+                    OV_GET_SERIAL_ARRAY(Real,pn,pnLocal);
+
+                    const Range M(0,numberOfPolarizationVectors-1);     // P components
+
+          // --- twilight-zone: exact solutions needed for the forcings fP_m and the GDM part of fu ---
+          //   The TZ components for P_m are 1+m, m=0,1,...,numberOfPolarizationVectors-1 (P follows u)
+                    RealArray ue, uet, uett, uettt, lapUe, lapUet;
+                    RealArray pe, pet, pett, pettt, petttt, lapPe, lapPet, lapPett;
+                    const Range PcTZ(1,numberOfPolarizationVectors);    // TZ components for P
+                    OGFunction *tzp = twilightZone ? dbase.get<OGFunction*>("tz") : NULL;
+                    OV_GET_SERIAL_ARRAY(Real,mg.vertex(),xpLocal);
+                    const int isRectangularTZ=0;
+                    if( twilightZone )
+                    {
+                        assert( tzp!=NULL );
+                        OGFunction & e = *tzp;
+                        const Range C0(0,0);
+                        ue.redim(I1,I2,I3); uet.redim(I1,I2,I3); uett.redim(I1,I2,I3);
+                        pe.redim(I1,I2,I3,PcTZ); pet.redim(I1,I2,I3,PcTZ); pett.redim(I1,I2,I3,PcTZ);
+                        e.gd( ue  ,xpLocal,numberOfDimensions,isRectangularTZ,0,0,0,0,I1,I2,I3,C0,t );    // u_e
+                        e.gd( uet ,xpLocal,numberOfDimensions,isRectangularTZ,1,0,0,0,I1,I2,I3,C0,t );    // u_e,t
+                        e.gd( uett,xpLocal,numberOfDimensions,isRectangularTZ,2,0,0,0,I1,I2,I3,C0,t );    // u_e,tt
+                        e.gd( pe  ,xpLocal,numberOfDimensions,isRectangularTZ,0,0,0,0,I1,I2,I3,PcTZ,t );  // P_e
+                        e.gd( pet ,xpLocal,numberOfDimensions,isRectangularTZ,1,0,0,0,I1,I2,I3,PcTZ,t );  // P_e,t
+                        e.gd( pett,xpLocal,numberOfDimensions,isRectangularTZ,2,0,0,0,I1,I2,I3,PcTZ,t );  // P_e,tt
+                        if( fourthOrder )
+                        {
+                            uettt.redim(I1,I2,I3); lapUe.redim(I1,I2,I3); lapUet.redim(I1,I2,I3);
+                            pettt.redim(I1,I2,I3,PcTZ); petttt.redim(I1,I2,I3,PcTZ);
+                            lapPe.redim(I1,I2,I3,PcTZ); lapPet.redim(I1,I2,I3,PcTZ); lapPett.redim(I1,I2,I3,PcTZ);
+                            e.gd( uettt ,xpLocal,numberOfDimensions,isRectangularTZ,3,0,0,0,I1,I2,I3,C0,t );    // u_e,ttt
+                            e.gd( pettt ,xpLocal,numberOfDimensions,isRectangularTZ,3,0,0,0,I1,I2,I3,PcTZ,t );  // P_e,ttt
+                            e.gd( petttt,xpLocal,numberOfDimensions,isRectangularTZ,4,0,0,0,I1,I2,I3,PcTZ,t );  // P_e,tttt
+                            evalLapTZ( e,lapUe  ,xpLocal,numberOfDimensions,0,I1,I2,I3,C0,t );     // Delta(u_e)
+                            evalLapTZ( e,lapUet ,xpLocal,numberOfDimensions,1,I1,I2,I3,C0,t );     // Delta(u_e,t)
+                            evalLapTZ( e,lapPe  ,xpLocal,numberOfDimensions,0,I1,I2,I3,PcTZ,t );   // Delta(P_e)
+                            evalLapTZ( e,lapPet ,xpLocal,numberOfDimensions,1,I1,I2,I3,PcTZ,t );   // Delta(P_e,t)
+                            evalLapTZ( e,lapPett,xpLocal,numberOfDimensions,2,I1,I2,I3,PcTZ,t );   // Delta(P_e,tt)
+                        }
+                    }
+
+          // ---- Step 1: P_m,tt(0) and S2 = sum_m P_m,tt(0) ----
+                    RealArray ptt(I1,I2,I3,M), S2(I1,I2,I3);
+                    S2=0.;
+                    for( int m=0; m<numberOfPolarizationVectors; m++ )
+                    {
+                        const Real a0 = dmp.modelParameters(0,m)*aScale;
+                        const Real a1 = dmp.modelParameters(1,m)*aScale;
+                        const Real b0 = dmp.modelParameters(2,m);
+                        const Real b1 = dmp.modelParameters(3,m);
+
+                        ptt(I1,I2,I3,m) = -b1*p1Local(I1,I2,I3,m) - b0*p0Local(I1,I2,I3,m) + a0*ucLocal(I1,I2,I3) + a1*upLocal(I1,I2,I3);
+                        if( twilightZone )
+                        {
+              // fP_m = P_e,tt + b1*P_e,t + b0*P_e - a0*u_e - a1*u_e,t   (TZ component for P_m is 1+m)
+                            const int pc = 1+m;
+                            ptt(I1,I2,I3,m) += pett(I1,I2,I3,pc) + b1*pet(I1,I2,I3,pc) + b0*pe(I1,I2,I3,pc) - a0*ue - a1*uet;
+                        }
+                        S2 += ptt(I1,I2,I3,m);
+                    }
+
+          // u(dt): GDM part of the dt^2/2 term
+                    unLocal(I1,I2,I3) += (-.5*dt2*alphaP)*S2;
+                    if( twilightZone )
+                    {
+            // fu = u_e,tt - c^2*Delta(u_e) + alphaP*sum_m P_m,e,tt : the last term is added here
+                        for( int m=0; m<numberOfPolarizationVectors; m++ )
+                            unLocal(I1,I2,I3) += (.5*dt2*alphaP)*pett(I1,I2,I3,1+m);
+                    }
+
+                    if( !fourthOrder )
+                    {
+            // ---- second-order: P_m(dt) ----
+                        for( int m=0; m<numberOfPolarizationVectors; m++ )
+                            pnLocal(I1,I2,I3,m) = p0Local(I1,I2,I3,m) + dt*p1Local(I1,I2,I3,m) + (.5*dt2)*ptt(I1,I2,I3,m);
+                    }
+                    else
+                    {
+            // ---- fourth-order ----
+            // Laplacians (fourth-order accurate): Delta(u0) is in lap (computed above), Delta(u1), Delta(P_m,0), Delta(P_m,1)
+                        RealArray lapU1(I1,I2,I3), lapP0(I1,I2,I3,M), lapP1(I1,I2,I3,M);
+                        operators[grid].derivative(MappedGridOperators::laplacianOperator,upLocal,lapU1,I1,I2,I3);
+                        operators[grid].derivative(MappedGridOperators::laplacianOperator,p0Local,lapP0,I1,I2,I3,M);
+                        operators[grid].derivative(MappedGridOperators::laplacianOperator,p1Local,lapP1,I1,I2,I3,M);
+
+            // u_tt(0) = c^2 Delta(u0) - alphaP*S2 + fu
+                        RealArray utt(I1,I2,I3);
+                        utt = c2*lap(I1,I2,I3) - alphaP*S2;
+                        if( twilightZone )
+                        {
+                            utt += uett - c2*lapUe;
+                            for( int m=0; m<numberOfPolarizationVectors; m++ )
+                                utt += alphaP*pett(I1,I2,I3,1+m);
+                        }
+
+            // ---- Step 2: P_m,ttt and S3 ----
+                        RealArray pttt(I1,I2,I3,M), S3(I1,I2,I3);
+                        S3=0.;
+                        for( int m=0; m<numberOfPolarizationVectors; m++ )
+                        {
+                            const Real a0 = dmp.modelParameters(0,m)*aScale;
+                            const Real a1 = dmp.modelParameters(1,m)*aScale;
+                            const Real b0 = dmp.modelParameters(2,m);
+                            const Real b1 = dmp.modelParameters(3,m);
+
+                            pttt(I1,I2,I3,m) = -b1*ptt(I1,I2,I3,m) - b0*p1Local(I1,I2,I3,m) + a0*upLocal(I1,I2,I3) + a1*utt;
+                            if( twilightZone )
+                            {
+                // fP_m,t = P_e,ttt + b1*P_e,tt + b0*P_e,t - a0*u_e,t - a1*u_e,tt
+                                const int pc = 1+m;
+                                pttt(I1,I2,I3,m) += pettt(I1,I2,I3,pc) + b1*pett(I1,I2,I3,pc) + b0*pet(I1,I2,I3,pc) - a0*uet - a1*uett;
+                            }
+                            S3 += pttt(I1,I2,I3,m);
+                        }
+
+            // u_ttt(0) = c^2 Delta(u1) - alphaP*S3 + fu_t
+                        RealArray uttt(I1,I2,I3);
+                        uttt = c2*lapU1 - alphaP*S3;
+                        if( twilightZone )
+                        {
+                            uttt += uettt - c2*lapUet;
+                            for( int m=0; m<numberOfPolarizationVectors; m++ )
+                                uttt += alphaP*pettt(I1,I2,I3,1+m);
+                        }
+
+            // ---- Step 3: P_m,tttt, S4 and c^2 Delta(S2) ----
+                        RealArray ptttt(I1,I2,I3), S4(I1,I2,I3), LS2(I1,I2,I3);
+                        S4=0.; LS2=0.;
+                        for( int m=0; m<numberOfPolarizationVectors; m++ )
+                        {
+                            const Real a0 = dmp.modelParameters(0,m)*aScale;
+                            const Real a1 = dmp.modelParameters(1,m)*aScale;
+                            const Real b0 = dmp.modelParameters(2,m);
+                            const Real b1 = dmp.modelParameters(3,m);
+
+                            ptttt = -b1*pttt(I1,I2,I3,m) - b0*ptt(I1,I2,I3,m) + a0*utt + a1*uttt;
+              // c^2 Delta(P_m,tt)
+                            RealArray lapPtt(I1,I2,I3);
+                            lapPtt = -b1*lapP1(I1,I2,I3,m) - b0*lapP0(I1,I2,I3,m) + a0*lap(I1,I2,I3) + a1*lapU1;
+                            if( twilightZone )
+                            {
+                // fP_m,tt = P_e,tttt + b1*P_e,ttt + b0*P_e,tt - a0*u_e,tt - a1*u_e,ttt
+                // Delta(fP_m) = Delta(P_e,tt) + b1*Delta(P_e,t) + b0*Delta(P_e) - a0*Delta(u_e) - a1*Delta(u_e,t)
+                                const int pc = 1+m;
+                                ptttt  += petttt(I1,I2,I3,pc) + b1*pettt(I1,I2,I3,pc) + b0*pett(I1,I2,I3,pc) - a0*uett - a1*uettt;
+                                lapPtt += lapPett(I1,I2,I3,pc) + b1*lapPet(I1,I2,I3,pc) + b0*lapPe(I1,I2,I3,pc) - a0*lapUe - a1*lapUet;
+                            }
+                            S4  += ptttt;
+                            LS2 += c2*lapPtt;
+
+              // P_m(dt)
+                            pnLocal(I1,I2,I3,m) = p0Local(I1,I2,I3,m) + dt*p1Local(I1,I2,I3,m) + (.5*dt2)*ptt(I1,I2,I3,m)
+                                                                    + (dt3/6.)*pttt(I1,I2,I3,m) + (dt4/24.)*ptttt;
+                        }
+
+            // u(dt): GDM parts of the dt^3/6 and dt^4/24 terms
+                        unLocal(I1,I2,I3) += (-dt3/6.*alphaP)*S3 + (-dt4/24.*alphaP)*( LS2 + S4 );
+                        if( twilightZone )
+                        {
+              // remaining parts of fu_t and c^2 Delta(fu) + fu_tt
+                            for( int m=0; m<numberOfPolarizationVectors; m++ )
+                            {
+                                const int pc = 1+m;
+                                unLocal(I1,I2,I3) += (dt3/6.*alphaP)*pettt(I1,I2,I3,pc)
+                                                                      + (dt4/24.*alphaP)*( petttt(I1,I2,I3,pc) + c2*lapPett(I1,I2,I3,pc) );
+                            }
+                        }
+                    }
+
+                    if( debug & 4 )
+                        printF("takeFirstStep: GDM first step (order %d) for grid=%d, numberOfPolarizationVectors=%d, alphaP=%g\n",
+                                      orderOfAccuracy,grid,numberOfPolarizationVectors,alphaP);
+                }
             }
 
       // if( false )
@@ -938,6 +1185,12 @@ takeFirstStepHelmholtz( int cur, real t )
         }
         bool applyExplicitBoundaryConditions=true;
         applyBoundaryConditions( next,t+dt, u[next],u[cur], applyExplicitBoundaryConditions );
+
+    // assign interface values -- check me -- Tues DEc 1, 2026
+        bool assignInterfaceValues=1;
+        bool assignInterfaceGhostValues=1;
+        assignInterfaceBoundaryConditions( cur, t+dt, dt, assignInterfaceValues,  assignInterfaceGhostValues );  
+
     }
     else
     {

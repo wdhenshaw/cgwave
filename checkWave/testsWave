@@ -104,3 +104,20 @@ twoNonSquaresOrder4GDMnpv2.check   ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc
 twoBoxesOrder4GDMnpv2.check        ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -cfl=.9 -useKnownFirstStep=1 -dm=gdm -numDomains=2 -rho=1 2 -kappa=1 3 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=2 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25 -g=grids/twoBoxesInterfacee1.order4 -orderInTime=4 -degreeInTime=2 -degreeInSpace=4 -go=go
 twoSquaresOrder4GDMnpv2Trig.check  ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -cfl=.9 -useKnownFirstStep=1 -dm=gdm -numDomains=2 -rho=1 2 -kappa=1 3 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -g=grids/twoSquaresInterfacee2.order4 -orderInTime=4 -tz=trig -go=go
 #
+# GDM : Taylor series first step (second order, useKnownFirstStep=0)  (*new* Nov 28, 2026)
+nonSquareOrder2GDMFirstStep.check       ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -useKnownFirstStep=0 -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -g=grids/nonSquare16.order2 -orderInTime=2 -degreeInTime=2 -degreeInSpace=2 -go=go
+nonSquareOrder2GDMFirstStepTrig.check   ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -useKnownFirstStep=0 -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -g=grids/nonSquare16.order2 -orderInTime=2 -tz=trig -go=go
+twoNonBoxesOrder2GDMFirstStep.check     ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -cfl=.9 -useKnownFirstStep=0 -dm=gdm -numDomains=2 -rho=1 2 -kappa=1 3 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -g=grids/twoNonBoxesInterfacee1.order2 -orderInTime=2 -degreeInTime=2 -degreeInSpace=2 -go=go
+#
+# GDM : Taylor series first step (fourth order, useKnownFirstStep=0)  (*new* Nov 28, 2026)
+nonSquareOrder4GDMFirstStep.check       ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -useKnownFirstStep=0 -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -g=grids/nonSquare16.order4 -orderInTime=4 -degreeInTime=2 -degreeInSpace=4 -go=go
+nonSquareOrder4GDMFirstStepTrig.check   ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -useKnownFirstStep=0 -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -g=grids/nonSquare16.order4 -orderInTime=4 -tz=trig -go=go
+twoBoxesOrder4GDMFirstStep.check        ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -cfl=.9 -useKnownFirstStep=0 -dm=gdm -numDomains=2 -rho=1 2 -kappa=1 3 -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -g=grids/twoBoxesInterfacee1.order4 -orderInTime=4 -degreeInTime=2 -degreeInSpace=4 -go=go
+# GDM disk eigenmodes on an overset grid (sic), exact solution (*new* Nov 29, 2026)
+diskGDMOrder2.check         ../runs/known/known.cmd -g=grids/sice2.order2     -known=diskEig -nTheta=1 -mr=1 -bc=d -tp=.1 -tf=.2 -upwind=0 -useKnownFirstStep=0 -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -go=go
+diskGDMOrder4.check         ../runs/known/known.cmd -g=grids/sice2.order4.ng3 -known=diskEig -nTheta=1 -mr=1 -bc=d -tp=.1 -tf=.2 -upwind=0 -useKnownFirstStep=0 -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -go=go
+diskGDMOrder4Neumann.check  ../runs/known/known.cmd -g=grids/sice2.order4.ng3 -known=diskEig -nTheta=1 -mr=1 -bc=n -tp=.1 -tf=.2 -upwind=0 -useKnownFirstStep=0 -dm=gdm -npv=1 -a0=20 -a1=1 -b0=40 -b1=1 -go=go
+# Scattering of a plane wave from a material disk (two domains), with upwinding *new* Nov 29, 2026
+diskScatOrder2.check        ../runs/known/known.cmd -g=grids/innerOuterFixede4.order2     -known=diskScat -kx=1 -tp=.1 -tf=.2 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -go=go
+diskScatGDMOrder4.check     ../runs/known/known.cmd -g=grids/innerOuterFixede4.order4.ng3 -known=diskScat -kx=1 -tp=.1 -tf=.2 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -go=go
+#

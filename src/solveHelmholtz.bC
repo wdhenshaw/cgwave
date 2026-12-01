@@ -741,8 +741,12 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
       const int & numberOfStepsTaken     = cgWave.dbase.get<int>("numberOfStepsTaken");      
       const int & numberOfStepsPerSolve  = cgWave.dbase.get<int>("numberOfStepsPerSolve");
       const Real & cfl                   = cgWave.dbase.get<real>("cfl");
+
       // const Real & c                     = cgWave.dbase.get<real>("c");
-      const RealArray & cd               = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain      
+      const RealArray & rho              = cgWave.dbase.get<RealArray>("rho");   // density
+      const RealArray & kappa            = cgWave.dbase.get<RealArray>("kappa"); // bulk modulus
+      const RealArray & cd               = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain
+
       const Real & damp                  = cgWave.dbase.get<real>("damp");
       const Real & dt                    = cgWave.dbase.get<real>("dtUsed");
       const int & minStepsPerPeriod      = cgWave.dbase.get<int>("minStepsPerPeriod");
@@ -821,11 +825,12 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
         }
       }
 
-      assert( cg.numberOfDomains()==1 );
-      const int domain = 0;
-      const Real & c = cd(domain); 
 
-      printF(" c=%g, useSuperGrid=%d, damp=%g\n",c,useSuperGrid,damp);
+      for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+      {
+        printF(" domain=%d: rho=%g, kappa=%g, c=%g, useSuperGrid=%d, damp=%g\n",domain,rho(domain),kappa(domain),cd(domain),useSuperGrid,damp);
+      } 
+      // printF(" c=%g, useSuperGrid=%d, damp=%g\n",c,useSuperGrid,damp);
       printF(" gmres-restart-length=%d\n",gmresRestartLength);
 
       const int & filterTimeDerivative  = cgWave.dbase.get<int>("filterTimeDerivative");

@@ -240,10 +240,6 @@
    q(0) = u1(i1-is1,i2-is2,i3,hz)
    q(1) = u2(j1-js1,j2-js2,j3,hz)
 
-  if( debug.gt.1 )then ! **temp**
-    write(*,'(" gdm22r: (i1,i2)=",2i3," f=",2(1pe10.2)," q=",2(1pe8.1))') i1,i2,f(0),f(1),q(0),q(1)
-  end if   
-
    ! subtract off the contributions from the wrong values at the ghost points:
    do n=0,1
      f(n) = (a2h(n,0)*q(0)+a2h(n,1)*q(1)) - f(n)
@@ -859,10 +855,6 @@
 
    ! first evaluate the equations we want to solve with the wrong values at the ghost points:
    evalGDMInterfaceEquations24()
-   if( debug.gt.2 )then
-     write(*,'(" gdm24r: (i1,i2)=",2i3," residual f=",4(1pe10.2))') i1,i2,(f(n),n=0,3)
-   end if
-
    q(0) = u1(i1-  is1,i2-  is2,i3,hz)
    q(1) = u2(j1-  js1,j2-  js2,j3,hz)
    q(2) = u1(i1-2*is1,i2-2*is2,i3,hz)
@@ -996,10 +988,6 @@
    do n=0,3
      f0(n)=f(n)
    end do
-   if( debug.gt.2 )then
-     write(*,'(" gdm24c: (i1,i2)=",2i3," residual f=",4(1pe10.2))') i1,i2,(f0(n),n=0,3)
-   end if
-
    ! ---- Form the matrix at this point by perturbing the unknowns ----
    delta=1.
    do m2=0,3
@@ -1247,10 +1235,6 @@
    q(0) = u1(i1-is1,i2-is2,i3-is3,hz)
    q(1) = u2(j1-js1,j2-js2,j3-js3,hz)
 
-   if( debug.gt.2 )then
-     write(*,'(" gdm32r: (i1,i2,i3)=",3i3," residual f=",2(1pe10.2)," q=",2(1pe10.2))') i1,i2,i3,f(0),f(1),q(0),q(1)
-   end if
-
    ! subtract off the contributions from the wrong values at the ghost points:
    do n=0,1
      f(n) = (a2h(n,0)*q(0)+a2h(n,1)*q(1)) - f(n)
@@ -1390,10 +1374,6 @@
 
    q(0) = u1(i1-is1,i2-is2,i3-is3,hz)
    q(1) = u2(j1-js1,j2-js2,j3-js3,hz)
-
-   if( debug.gt.2 )then
-     write(*,'(" gdm32c: (i1,i2,i3)=",3i3," residual f=",2(1pe10.2)," q=",2(1pe10.2))') i1,i2,i3,f(0),f(1),q(0),q(1)
-   end if
 
    ! subtract off the contributions from the wrong values at the ghost points:
    do n=0,1
@@ -1711,10 +1691,6 @@
 
    ! first evaluate the equations we want to solve with the wrong values at the ghost points:
    evalGDMInterfaceEquations34()
-   if( debug.gt.2 )then
-     write(*,'(" gdm34r: (i1,i2,i3)=",3i3," residual f=",4(1pe10.2))') i1,i2,i3,(f(n),n=0,3)
-   end if
-
    q(0) = u1(i1-  is1,i2-  is2,i3-  is3,hz)
    q(1) = u2(j1-  js1,j2-  js2,j3-  js3,hz)
    q(2) = u1(i1-2*is1,i2-2*is2,i3-2*is3,hz)
@@ -1855,10 +1831,6 @@
    do n=0,3
      f0(n)=f(n)
    end do
-   if( debug.gt.2 )then
-     write(*,'(" gdm34c: (i1,i2,i3)=",3i3," residual f=",4(1pe10.2))') i1,i2,i3,(f0(n),n=0,3)
-   end if
-
    ! ---- Form the matrix at this point by perturbing the unknowns ----
    delta=1.
    do m2=0,3

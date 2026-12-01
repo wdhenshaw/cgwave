@@ -516,7 +516,7 @@ initializeInterfaces()
     knownSolutionOption,             // ipar[36]
     numParallelGhost,                // ipar[37]
     internalGhostBC,                 // ipar[38]
-    useUnifiedInterfaceMacros,       // ipar[39]
+    0,                               // ipar[39] : unused (was useUnifiedInterfaceMacros)
     useJacobiUpdate                  // ipar[40]
   };
                   
@@ -685,18 +685,20 @@ else if( bcOrderOfAccuracy==4 )
 int CgWave::
 assignInterfaceBoundaryConditions( int cur, real t, real dt, 
                                    bool assignInterfaceValues      /* = true */ ,
-                                   bool assignInterfaceGhostValues /* = true */ )
-// =====================================================================================================
+                                   bool assignInterfaceGhostValues /* = true */,
+                                   bool assignWaveHoltzSolution    /* = false */ )
+// =================================================================================================================
 /// \brief Assign the boundary conditions at the interface between two different materials
 ///
 /// \param cur (input) : current solution index, values are assigned on the "next" grid function.
 /// \param t (input) : new time
 /// \param dt (input) : current time-step
 /// \param assignInterfaceValues (input) : if true, assign values on the interface itself to satisfy the
-//                 jump conditions (this step is usually done as a first stage before assigning ghost values).
+///                jump conditions (this step is usually done as a first stage before assigning ghost values).
 /// \param assignInterfaceGhostValues (input) : if true, assign host values next to the interface (this step
-//     is usually done as a second stage, after assigning interface values). 
-// =====================================================================================================
+///     is usually done as a second stage, after assigning interface values). 
+/// \param assignWaveHoltzSolution (input) : if true assign the interfacee equations to the current WaveHoltz iterate
+// ===================================================================================================================
 {
   const int & gridHasMaterialInterfaces = dbase.get<int>("gridHasMaterialInterfaces");
 
@@ -722,11 +724,16 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
   const int & myid = dbase.get<int>("myid");
   const int & np = dbase.get<int>("np");
 
-  const int & orderOfAccuracy                = dbase.get<int>("orderOfAccuracy");
-  int & addForcing                           = dbase.get<int>("addForcing");
-  ForcingOptionEnum & forcingOption          = dbase.get<ForcingOptionEnum>("forcingOption");  
- const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");    
+  const int & orderOfAccuracy                 = dbase.get<int>("orderOfAccuracy");
+  int & addForcing                            = dbase.get<int>("addForcing");
+  ForcingOptionEnum & forcingOption           = dbase.get<ForcingOptionEnum>("forcingOption");  
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");    
+  const int & upwind                          = dbase.get<int>("upwind");
 
+  const bool useUpwindDissipation             = upwind!=0;
+  const int & orderOfExtrapolation = dbase.get<int>("orderOfExtrapolation");
+
+  BoundaryConditionParameters bcParams;  
 
   const int & debug  = dbase.get<int>("debug");
   FILE *& debugFile  = dbase.get<FILE*>("debugFile");
@@ -1128,9 +1135,6 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
      real *pxy2b = !centerNeeded ? ptemp : interface.pxy2->getDataPointer();
     #endif
 
-    // Use unified interface macros from QX -- March 2021
-    //wdh const int & useUnifiedInterfaceMacros = dbase.get<int>("useUnifiedInterfaceMacros");
-    int useUnifiedInterfaceMacros=1;
 
      // We need some temp space for jacobi updates
     // const int & useJacobiInterfaceUpdate = dbase.get<int>("useJacobiInterfaceUpdate");
@@ -1160,8 +1164,8 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     }
 
 
-    if( debug & 1 )
-      printF("\n &&& assignInterface: call assignOptInterface &&&\n\n");
+    // if( debug & 16 )
+    //   printF("\n &&& assignInterface: call assignOptInterface &&&\n\n");
 
     int ierr=0;
     int orderOfExtrapolation=orderOfAccuracy+1; 
@@ -1192,6 +1196,20 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     // wait to set initialized=true until ghost values have been assigned the first time : 
     if( assignInterfaceGhostValues )
       interface.initialized=true;
+
+    if( assignInterfaceGhostValues && useUpwindDissipation ) // new Nov 29, 2026 -- is this right?
+    {
+
+      const int ghost = orderOfAccuracy/2 + 1; // extrapolate an extra ghost
+      if( debug & 4 )
+        printF("After assign interface: extrapolate an extra ghost point for upwinding, ghost=%d\n",ghost);
+
+      bcParams.ghostLineToAssign=ghost;
+      bcParams.orderOfExtrapolation=orderOfExtrapolation;
+      u[grid1].applyBoundaryCondition(0,BCTypes::extrapolate,interfaceBoundaryCondition,0.,t,bcParams); 
+      u[grid2].applyBoundaryCondition(0,BCTypes::extrapolate,interfaceBoundaryCondition,0.,t,bcParams); 
+      bcParams.ghostLineToAssign=1; // reset  
+    }      
 
 /* ------      
 
@@ -1304,6 +1322,8 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
              "interface values t=%9.3e +++++++++++++++\n",t);
     u.interpolate();
   }
+
+
 
   
   if( debug & 4 )

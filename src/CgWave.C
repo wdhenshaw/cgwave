@@ -16,6 +16,8 @@
 #include "Ogshow.h"
 #include "LCBC.h"
 #include "OgesParameters.h"
+#include "InterfaceInfo.h"
+
 
 #include <dirent.h> # for openDir
 
@@ -370,6 +372,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
 
   dbase.put<CompositeGridOperators>("operators");
   dbase.put<Interpolant*>("pInterpolant")=NULL;
+  dbase.put<Interpolant**>("domainInterpolant")=NULL; // interpolants for polarization vectors on each domain *new* Nov 29, 2026
 
   // For the Helmholtz solution: 
   dbase.put<realCompositeGridFunction>("v");
@@ -539,6 +542,17 @@ CgWave::
   Interpolant *& pInterpolant = dbase.get<Interpolant*>("pInterpolant");
   if( pInterpolant!=NULL && pInterpolant->decrementReferenceCount()==0 )
     delete pInterpolant;
+
+  Interpolant **& domainInterpolant = dbase.get<Interpolant**>("domainInterpolant");
+  if( domainInterpolant!=NULL )
+  {
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+      if( domainInterpolant[domain]!=NULL && domainInterpolant[domain]->decrementReferenceCount()==0 )
+        delete domainInterpolant[domain];
+    }
+    delete [] domainInterpolant;
+  }
 
   delete [] dbase.get<aString*>("bcNames");
 
@@ -1171,6 +1185,46 @@ int CgWave::resetTimings()
     timing(i) = 0.;
 
   return 0;
+}
+
+
+// ======================================================================================
+/// \brief Find the grid face adjacent to (grid1,side1,dir1) on an interface.
+/// \param grid1,side,dir1 (input)
+/// \param grid2,side2,dir2 (output) : adjacent face
+/// \notes Return 1 if no adjacent face was found.
+// ======================================================================================
+// 
+int CgWave::getAdjacentInterface( const int grid1, const int side1, const int dir1, int & grid2, int & side2, int & dir2 )
+{
+  const int & gridHasMaterialInterfaces = dbase.get<int>("gridHasMaterialInterfaces");
+
+  if( !gridHasMaterialInterfaces ) 
+  {
+    grid2=-1; side2=-1; dir2=-1;
+    return 1;  
+  }
+  std::vector<InterfaceInfo> & interfaceInfo = dbase.get< std::vector<InterfaceInfo> >("interfaceInfo");
+
+  for( int inter=0; inter < interfaceInfo.size(); inter++ )
+  {
+    InterfaceInfo & interface = interfaceInfo[inter]; 
+
+    if( grid1==interface.grid1 && side1==interface.side1 && dir1==interface.dir1 )
+    {
+      grid2=interface.grid2; side2=interface.side2; dir2=interface.dir2;
+      return 0;
+    }
+    else if( grid1==interface.grid2 && side1==interface.side2 && dir1==interface.dir2 )
+    {
+      grid2=interface.grid1; side2=interface.side1; dir2=interface.dir1;
+      return 0;      
+    }
+  }
+  printF("getAdjacentInterface:ERROR:There is no face adjacent to (grid1,side1,dir1)=(%d,%d,%d)\n",grid1,side1,dir1);
+  OV_ABORT("error");
+  return 1;
+
 }
 
 

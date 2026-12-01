@@ -214,7 +214,7 @@
 
             parameter( noKnownSolution=0,twilightZoneKnownSolution=1,planeWaveKnownSolution=2,gaussianPlaneWaveKnownSolution=3,gaussianIntegralKnownSolution=4,planeMaterialInterfaceKnownSolution=5,scatteringFromADiskKnownSolution=6,scatteringFromADielectricDiskKnownSolution=7,scatteringFromASphereKnownSolution=8,scatteringFromADielectricSphereKnownSolution=9,squareEigenfunctionKnownSolution=10,annulusEigenfunctionKnownSolution=11,eigenfunctionsOfASphereKnownSolution=12,userDefinedKnownSolution=13 )   
               integer knownSolutionOption
-              integer useJacobiUpdate, useUnifiedInterfaceMacros
+              integer useJacobiUpdate
               integer dispersionModel1, dispersionModel2, dispersive, jv, pxc
               integer gdmParOption
               integer maxNumberOfParameters,maxNumberOfPolarizationVectors,maxPolarizationComponents
@@ -493,7 +493,7 @@
               knownSolutionOption       = ipar(36)
               numParallelGhost          = ipar(37)
               internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
-              useUnifiedInterfaceMacros = ipar(39)
+       ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
               useJacobiUpdate           = ipar(40)
               useImpedanceInterfaceProjection=1 ! always do this 
               setDivergenceAtInterfaces=0       ! should not be used anymore
@@ -608,7 +608,6 @@
                   write(*,'("  ... useJacobiUpdate=",i2," numParallelGhost=",i2)') useJacobiUpdate,numParallelGhost
                   write(*,'("  ... useImpedanceInterfaceProjection=",i2)') useImpedanceInterfaceProjection
                   write(*,'("  ... avoidInterfaceIterations=",i2)') avoidInterfaceIterations
-                  write(*,'("  ... useUnifiedInterfaceMacros=",i2)') useUnifiedInterfaceMacros
                   write(*,'("  ... initialized=",i6)') initialized
                   write(*,'("  ... interface its (4th-order) relativeTol=",e12.3," absoluteTol=",e12.3)') relativeErrorTolerance,absoluteErrorTolerance
                   write(*,'("  ... bc1=",6i6)') ((boundaryCondition1(i1,i2),i1=0,1),i2=0,nd-1)
@@ -647,7 +646,7 @@
        !    ! '
        ! write(*,'("n1a,n1b,...=",6i5)') n1a,n1b,n2a,n2b,n3a,n3b
        ! write(*,'("m1a,m1b,...=",6i5)') m1a,m1b,m2a,m2b,m3a,m3b
-       ! write(*,'(" dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,useUnifiedInterfaceMacros,...=",8i5)') dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,useUnifiedInterfaceMacros
+       ! write(*,'(" dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,...=",7i5)') dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC
               if( debug.gt.1 )then
                   write(debugFile,'("********************************************************************** ")')
                   write(debugFile,'(" interfaceOpt: **START** t=",e10.2)') t

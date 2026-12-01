@@ -2,6 +2,7 @@
 #include "GenericGraphicsInterface.h"
 #include "ParallelUtility.h"
 #include "PlaneInterfaceExactSolution.h"
+#include "DiskScatteringExactSolution.h"
 
 // #include <cmath>
 
@@ -330,6 +331,12 @@ getUserDefinedKnownSolution( Real t,  int grid,
     pies.eval( t, cg, grid, ua, pa, I1,I2,I3, numberOfTimeDerivatives );
 
 
+  }
+  else if( userKnownSolution=="scatteringFromADisk" )
+  {
+    // ---- Scattering of a plane wave from a material disk (two domains) *new* Nov 29, 2026 ----
+    DiskScatteringExactSolution & dses = dbase.get<DiskScatteringExactSolution>("diskScatteringExactSolution");
+    dses.eval( t, cg, grid, ua, pa, I1,I2,I3, numberOfTimeDerivatives );
   }
   else if( userKnownSolution=="gaussianPlaneWave" )
   {
@@ -730,17 +737,81 @@ getUserDefinedKnownSolution( Real t,  int grid,
     const Real Lz=zb-za;
     const Real kz = .5*twoPi*mz/Lz; 
 
-    Real omega = c*lambda; 
-    if( numberOfDimensions==3 )  
+    // Total wave number: Lap(phi) = -kTotal^2 phi,  phi = Jn(lambda*r)*cos(n*theta) [*Z(z) in 3D]
+    const Real kTotal = numberOfDimensions==2 ? lambda : sqrt( SQR(lambda) + SQR(kz) );
+
+    // --- Time dependence ---
+    //  Non-dispersive:  u = amp*phi*cos(omega*t),  omega = c*kTotal
+    //  GDM (dispersive): u = amp*phi*Re( exp(s*t) ),  P_m = (amp/alphaP)*phi*Re( chi_m(s)*exp(s*t) )
+    //       where s = sr + i*si is a root of  s^2 + c^2*kTotal^2 + s^2*sum_m chi_m(s) = 0  *new* Nov 29, 2026
+    Real timeFactor;                     // time factor for u (or its time derivative)
+    const int maxNumberOfPolarizationVectors=10;
+    Real timeFactorP[maxNumberOfPolarizationVectors];  // time factors for P_m (or their time derivatives)
+    int numberOfPolarizationVectors=0;
+    const bool isDispersive = dispersionModel!=noDispersion;
+
+    if( numberOfTimeDerivatives>1 )
     {
-      omega = c * sqrt( SQR(lambda) + SQR(kz) );  // ***check me**
+      printF("--CgWave-- diskEigenfunction:ERROR: numberOfTimeDerivatives=%d is not supported\n",numberOfTimeDerivatives);
+      OV_ABORT("error");
     }
 
-    Real coswt;
-    if( numberOfTimeDerivatives==0 )
-      coswt = cos(omega*t);
+    if( !isDispersive )
+    {
+      const Real omega = c*kTotal; 
+      if( numberOfTimeDerivatives==0 )
+        timeFactor = amp*cos(omega*t);
+      else
+        timeFactor = -amp*omega*sin(omega*t);       
+    }
     else
-      coswt = -omega*sin(omega*t);       
+    {
+      // ---- GDM disk eigenmode ----
+      DispersiveMaterialParameters & dmp = getDispersiveMaterialParameters(grid);
+      numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;
+      const Real alphaP = dmp.alphaP;
+      if( numberOfPolarizationVectors>=maxNumberOfPolarizationVectors )
+      {
+        printF("--CgWave-- diskEigenfunction:ERROR: numberOfPolarizationVectors=%d is too large\n",numberOfPolarizationVectors);
+        OV_ABORT("error");
+      }
+
+      // Root s=(sr,si) of the GDM dispersion relation (the root with the most negative imaginary part, by default)
+      // NOTE: evaluateDispersionRelation uses c*k (no factor of 2*pi)
+      Real sr, si;
+      Real chir[maxNumberOfPolarizationVectors],chii[maxNumberOfPolarizationVectors],chiSumr,chiSumi;
+      dmp.evaluateDispersionRelation( c,kTotal, sr,si, chir,chii,chiSumr,chiSumi ); 
+
+      if( t<=3.*dt )
+      {
+        printF("--CgWave-- diskEigenfunction: GDM: c=%g, k=%16.8e, s=(%16.8e,%16.8e)\n",c,kTotal,sr,si);
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+          printF("    m=%d: chi=(%16.8e,%16.8e)\n",iv,chir[iv],chii[iv]);
+      }
+
+      const Real expt = exp(sr*t);
+      const Real ct = cos(si*t)*expt, st = sin(si*t)*expt;   // Re and Im of exp(s*t)
+
+      // Re( q*exp(s*t) ) = qr*ct - qi*st,  with q=1 or q=s for u, and q=chi or q=s*chi for P_m
+      if( numberOfTimeDerivatives==0 )
+      {
+        timeFactor = amp*ct;
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+          timeFactorP[iv] = (amp/alphaP)*( chir[iv]*ct - chii[iv]*st );
+      }
+      else
+      {
+        timeFactor = amp*( sr*ct - si*st );
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+        {
+          const Real mur = sr*chir[iv] - si*chii[iv];   // mu = s*chi
+          const Real mui = sr*chii[iv] + si*chir[iv];
+          timeFactorP[iv] = (amp/alphaP)*( mur*ct - mui*st );
+        }
+      }
+    }
+
+    OV_GET_SERIAL_ARRAY_CONDITIONAL(real, pa,pLocal, isDispersive ); 
 
     if( numberOfDimensions==2 )
     {
@@ -750,7 +821,10 @@ getUserDefinedKnownSolution( Real t,  int grid,
         const Real theta = atan2(yd,xd);
         const Real r = sqrt( xd*xd + yd*yd );
 
-        uLocal(i1,i2,i3,0) = jn(n,lambda*r)*cos(n*theta)*coswt;
+        const Real phi = jn(n,lambda*r)*cos(n*theta);
+        uLocal(i1,i2,i3,0) = phi*timeFactor;
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+          pLocal(i1,i2,i3,iv) = phi*timeFactorP[iv];
       }
     }
     else
@@ -765,7 +839,10 @@ getUserDefinedKnownSolution( Real t,  int grid,
 
         Real csz = bcOpt==0 ? sin( kz*(zd-za) ) : cos( kz*(zd-za) );
 
-        uLocal(i1,i2,i3,0) = jn(n,lambda*r)*cos( n*theta )* csz *coswt;
+        const Real phi = jn(n,lambda*r)*cos( n*theta )* csz;
+        uLocal(i1,i2,i3,0) = phi*timeFactor;
+        for( int iv=0; iv<numberOfPolarizationVectors; iv++ )
+          pLocal(i1,i2,i3,iv) = phi*timeFactorP[iv];
       }
     }    
 
@@ -1563,6 +1640,7 @@ updateUserDefinedKnownSolution()
                         "square eigenfunction",
                         "sphere eigenfunction",
                         "scattering from a cylinder",
+                        "scattering from a material disk",
                         "cylindrical scattering",      // old way 
                         "done",    
                         ""};
@@ -1689,6 +1767,43 @@ updateUserDefinedKnownSolution()
 
    
 
+    }
+    else if( answer=="scattering from a material disk" )
+    {
+      // ---- Scattering of a plane wave from a material disk (two domains) *new* Nov 29, 2026 ----
+      //   domain 0 = outer domain, domain 1 = inner domain (disk)
+      userKnownSolution="scatteringFromADisk";
+      dbase.get<bool>("knownSolutionIsTimeDependent")=true;  // known solution depends on time
+
+      printF("--- Scattering of a plane wave from a material disk (two domains, dispersive or not) ---\n"
+             "    Incident wave: amp*exp(i(k*x)) exp(s*t), k=2*pi*kx (traveling in the +x direction)\n"
+             "    domain 0 = outer domain, domain 1 = inner domain (disk of radius rad centered at the origin)\n"
+             "    Interface conditions: [u]=0, [kappa u_r]=0\n");
+      gi.inputString(answer,"Enter amp,kx,rad");
+      sScanF(answer,"%e %e %e",&rpar[0],&rpar[1],&rpar[2]);
+      const Real amp=rpar[0], kx=rpar[1], rad=rpar[2];
+      printF(" Setting amp=%g, kx=%g, rad=%g\n",amp,kx,rad);
+
+      if( cg.numberOfDomains()!=2 )
+      {
+        printF("ERROR: scattering from a material disk requires 2 domains (0=outer, 1=inner), numberOfDomains=%d\n",
+               cg.numberOfDomains());
+        OV_ABORT("error");
+      }
+
+      const RealArray & rho   = dbase.get<RealArray>("rho");   // density
+      const RealArray & kappa = dbase.get<RealArray>("kappa"); // bulk modulus
+
+      if( !dbase.has_key("diskScatteringExactSolution") )
+        dbase.put<DiskScatteringExactSolution>("diskScatteringExactSolution");
+      DiskScatteringExactSolution & dses = dbase.get<DiskScatteringExactSolution>("diskScatteringExactSolution");
+      DispersiveMaterialParameters *dmp0=NULL, *dmp1=NULL;
+      if( dispersionModel!=noDispersion )
+      {
+        dmp0 = &getDomainDispersiveMaterialParameters(0);
+        dmp1 = &getDomainDispersiveMaterialParameters(1);
+      }
+      dses.initialize( dmp0,dmp1, rho(0),kappa(0), rho(1),kappa(1), kx, rad, amp );
     }
     else if( answer=="gaussian plane wave")
     {
@@ -1881,6 +1996,8 @@ updateUserDefinedKnownSolution()
              "    amp = amplitude\n"
              "    za,zb : extent in z-direction\n"
              "    bcOpt : 0=Dirichlet, 1=Neumann BCs\n"             
+             " For the GDM dispersive model the time dependence is Re( exp(s*t) ) where s is a root of the\n"
+             " GDM dispersion relation with k=lambda (k=sqrt(lambda^2+kz^2) in 3D), and P_m=(amp/alphaP)*Re(chi_m(s)*u).\n"
         );
       
       gi.inputString(answer,"Enter n, m, a, amp, bcOpt, mz, za, zb for the exact solution");

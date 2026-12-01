@@ -297,6 +297,38 @@ applyBoundaryConditions( int cur, Real t, realCompositeGridFunction & u,
     // printF("applyBC: Call interpolate...\n");
     u.interpolate();
     // printF("applyBC: ... done call interpolate.\n");
+
+    // --- Interpolate the polarization vectors (GDM) *new* Nov 29, 2026 ---
+    //  The polarization equations are only advanced at discretization points (mask>0), so P must
+    //  be interpolated at interpolation points of overset grids (as is done for cgmx).
+    if( dispersionModel != noDispersion )
+    {
+      Interpolant **& domainInterpolant = dbase.get<Interpolant**>("domainInterpolant");
+      if( domainInterpolant==NULL )
+      {
+        // Create Interpolants for each dispersive domain (P is a grid function on cg.domain[domain])
+        domainInterpolant = new Interpolant* [cg.numberOfDomains()];
+        for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+        {
+          domainInterpolant[domain]=NULL;
+          const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+          if( dmp.numberOfPolarizationVectors>0 )
+          {
+            domainInterpolant[domain] = new Interpolant(cg.domain[domain]);
+            domainInterpolant[domain]->incrementReferenceCount();
+          }
+        }
+      }
+      for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+      {
+        if( domainInterpolant[domain]!=NULL )
+        {
+          realCompositeGridFunction *pv = getDispersionModelCompositeGridFunction( domain,cur );
+          if( pv!=NULL )
+            pv->interpolate();
+        }
+      }
+    }
   }
 
   real cpu1 = getCPU();

@@ -61,6 +61,12 @@ int CgWave::getActivePointIndex( MappedGrid & mg, Index *Iv )
 
          // iab[side] -= is*numGhost; // ************************************** TEMP ***********
             }
+            else if( bc==CgWave::interfaceBoundaryCondition )
+            {
+        // *new* Dec 1, 2026 : include ghost is needed on interfaces for GMRES
+        // include ghost 
+                iab[side] -= is*numGhost;        
+            }      
             else if( bc>0 )
             {
                 printF("getActivePointIndex:ERROR: unknown bc=%d\n",bc);

@@ -340,11 +340,12 @@ extern PetscErrorCode waveHoltzMatrixVectorMultiply(Mat m ,Vec x, Vec y)
 
   // We are just assigning "x" into "v"
   if( iteration==assignSolution )
-  {    
+  {  
+
     if( applyBoundaryConditions )
     {
-      const bool applyExplicitBoundaryConditions=true;
-      const bool fillImplicitBoundaryConditions=false;
+      const bool applyExplicitBoundaryConditions = true;
+      const bool fillImplicitBoundaryConditions  = false;
       Real t = 0.;
       const int current = cgWave.dbase.get<int>("current"); // *** CHECK ME -- WDH Nov 10, 2026 
       cgWave.applyBoundaryConditions( current,t, v,v, applyExplicitBoundaryConditions,fillImplicitBoundaryConditions ); 

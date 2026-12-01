@@ -52,6 +52,17 @@ $readCheckPointFileName="checkPointFile.show";
 $saveCheckPointFileName="checkPointFile.show";  
 $maxParallelSubFiles=8; 
 #
+$dm="none"; # dispersion model 
+$numDomains=1;
+$domain1=""; $domain2=""; # names of the two domains for GDM parameters (default: leftDomain, rightDomain; outerDomain, innerDomain for diskScat)
+# GDM parameters
+$npv=1; $alphaP=1.; $modeGDM=-1; 
+@a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
+$npvd2=1; $alphaPd2=1.; @a0d2 = (); @a1d2=(); @b0d2=(); @b1d2=(); # domain 2 values 
+@rho = ();
+@kappa = ();
+@a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
+#
 GetOptions( "omega=f"=>\$omega,"x0=f{1,}"=>\@x0,"y0=f{1,}"=>\@y0,"z0=f{1,}"=>\@z0,"beta=f{1,}"=>\@beta,"numPeriods=i"=>\$numPeriods,\
             "omegaSOR=f"=>\$omegaSOR,"tol=f"=>\$tol,"cfl=f"=>\$cfl,"tp=f"=>\$tp,"iMode=i"=>\$imode,"debugOges=i"=>\$debugOges,\
             "solver=s"=>\$solver,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"maxIterations=i"=>\$maxIterations,"matlab=s"=>\$matlab,\
@@ -71,7 +82,10 @@ GetOptions( "omega=f"=>\$omega,"x0=f{1,}"=>\@x0,"y0=f{1,}"=>\@y0,"z0=f{1,}"=>\@z
             "readCheckPointFile=i"=>\$readCheckPointFile,"saveCheckPointFile=i"=>\$saveCheckPointFile,"flushFrequency=i"=>\$flushFrequency,\
             "readCheckPointFileName=s"=>\$readCheckPointFileName,"saveCheckPointFileName=s"=>\$saveCheckPointFileName,\
             "maxParallelSubFiles=i"=>\$maxParallelSubFiles, "mgCoarseGridSolver=s"=>\$mgCoarseGridSolver,"mgMaxIts=i"=>\$mgMaxIts,\
-            "rtolmg=f"=>\$rtolmg,"atolmg=f"=>\$atolmg, "rtolcg=f"=>\$rtolcg,"atolcg=f"=>\$atolcg,"augmentedVectorsAreEigenvectors=i"=>\$augmentedVectorsAreEigenvectors );
+            "rtolmg=f"=>\$rtolmg,"atolmg=f"=>\$atolmg, "rtolcg=f"=>\$rtolcg,"atolcg=f"=>\$atolcg,"augmentedVectorsAreEigenvectors=i"=>\$augmentedVectorsAreEigenvectors,\
+            "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
+            "alphaPd2=f"=>\$alphaPd2,"a0d2=f{1,}"=>\@a0d2,"a1d2=f{1,}"=>\@a1d2,"b0d2=f{1,}"=>\@b0d2,"b1d2=f{1,}"=>\@b1d2,"npvd2=i"=>\$npvd2,\
+            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"radScat=f"=>\$radScat,"domain1=s"=>\$domain1,"domain2=s"=>\$domain2       );
 # 
 if( $bc eq "d" ){ $bc="dirichlet"; }
 if( $bc eq "n" ){ $bc="neumann"; }
@@ -89,6 +103,19 @@ if( $x0[0] eq ""  ){ @x0=(0,0,0,0,0,0,0,0); }
 if( $y0[0] eq ""  ){ @y0=(0,0,0,0,0,0,0,0); }
 if( $z0[0] eq ""  ){ @z0=(0,0,0,0,0,0,0,0); }
 if( $freq[0] eq "" ){ @freq=(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15); }
+#
+#
+if( $dm eq "none" ){ $dm="no dispersion"; }
+if( $dm eq "gdm"  ){ $dm="GDM"; }
+#
+# Give defaults here for array arguments: 
+if( $rho[0] eq "" ){ @rho=(1,1,1,1,1); }
+if( $kappa[0] eq "" ){ @kappa=(1,1,1,1,1); }
+#
+if( $a0[0] eq "" ){ @a0=(1,0,0,0); }
+if( $a1[0] eq "" ){ @a1=(0,0,0,0); }
+if( $b0[0] eq "" ){ @b0=(0,0,0,0); }
+if( $b1[0] eq "" ){ @b1=(0,0,0,0); }
 # 
 $omega = $freq[0];
 # 
@@ -153,6 +180,11 @@ tPlot $tp
 #
 debug $debug
 damp $damp
+#
+# For multi-domain problems: 
+$cmd="#";
+for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
+$cmd
 #
 use superGrid $useSuperGrid
 superGrid width $superGridWidth
@@ -261,6 +293,7 @@ if( $go eq "fk" ){ $cmd="$initialCondition\ncompute with fixed-point\n $initialC
 if( $go eq "dfk" ){ $cmd="solve Helmholtz directly\n $initialCondition\ncompute with fixed-point\n $initialCondition\n compute with krylov\n exit"; }
 if( $go eq "dfks" ){ $cmd="solve Helmholtz directly\n $initialCondition\ncompute with fixed-point\n $initialCondition\n compute with krylov\n save to show\n exit"; }
 if( $go eq "fks" ){ $cmd="$initialCondition\ncompute with fixed-point\n $initialCondition\n compute with krylov\n save to show\n exit"; }
+if( $go eq "f" ){ $cmd="$initialCondition\ncompute with fixed-point\n exit"; }
 if( $go eq "fs" ){ $cmd="$initialCondition\ncompute with fixed-point\n save to show\n exit"; }
 if( $go eq "ks"  ){ $cmd="$initialCondition\n compute with krylov\n save to show\n exit"; }
 if( $go eq "as"  ){ $cmd="$initialCondition\n use augmented gmres 1\n compute with krylov\n save to show\n exit"; }

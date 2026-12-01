@@ -44,6 +44,14 @@ known limitations.
      for any number of polarization vectors (Section~\ref{sec:gdmPtt}, Nov 28, 2026).
      \textsl{These coefficient files appear to come from the cgmx GDM interface code; if cgmx uses them in the same way the
      interfaces with more than one polarization vector there should also be checked.}
+
+  \item \textbf{Polarization vectors were not interpolated on overset grids (applyBoundaryConditions.bC).}
+     The polarization equations are only advanced at discretization points ($\text{mask}>0$), but the polarization vectors were never
+     interpolated, so at interpolation points they kept their initial values. This was found with the GDM disk eigenmodes
+     (Section~\ref{sec:diskEigenmodesGDM}), the first tests of the GDM equations on overset grids: the errors in $P$ were as large as $P$
+     itself, and (through terms such as $\Lap\p_t^2 P$ in the fourth-order scheme) the errors in $u$ were also affected.
+     The polarization vectors are now interpolated, for each dispersive domain, right after $u$ is interpolated, using an
+     \texttt{Interpolant} for the domain grid \texttt{cg.domain[domain]} (as done in cgmx) (Nov 29, 2026).
 \end{enumerate}
 
 % ---------------------------------------------------------------------------------------------------
@@ -52,9 +60,44 @@ known limitations.
 \begin{itemize}
   \item GDM single grid: fourth order in space with second order in time (\texttt{orderInTime=2}) is not implemented
         for the GDM equations (\texttt{advWave.bf90}, \texttt{stop 4242}).
-  \item GDM start-up: the default Taylor-series first step (\texttt{takeFirstStep}) does not assign the polarization
-        vectors at $t=\dt$; GDM computations currently use the known solution for the first step
-        (\texttt{use known for first step}).
   \item GDM interfaces: none of the interface test grids has a curved interface, so the terms in the curvilinear
         interface routines involving derivatives of the metrics have not been verified.
+  \item GDM, three dimensions, fourth order, Neumann boundary conditions: the scheme is unstable for the cylinder eigenmodes
+        (Section~\ref{sec:diskEigenmodesGDM}). The instability also occurs with all GDM coefficients zero and is associated with the
+        edge and corner ghost-point assignment (\texttt{cornersWave}) that is turned on for dispersive problems
+        (\texttt{assignCornerGhostPoints} in \texttt{applyBoundaryConditions.bC}); the edge and corner treatment for Neumann
+        boundaries with the default one-sided boundary conditions needs to be improved. Dirichlet boundaries and
+        two-dimensional problems are not affected. With the compatibility boundary conditions (\texttt{-bcApproach=cbc}) the
+        cylinder computations are stable.
+  \item Upwind dissipation with material interfaces on the \texttt{innerOuter} grids: after the fix of the extra ghost line (see above), the
+        disk scattering computations with \texttt{-upwind=1} converge on the \texttt{innerOuterFixed} grids (annular grid of fixed width) but
+        not yet on the original \texttt{innerOuter} grids, whose annular grid gets thinner as the grid is refined (Section~\ref{sec:diskScatteringResults};
+        Nov 29, 2026, under investigation). Without upwinding the disk scattering computations on overset grids become unstable for longer times.
+  \item The script \texttt{runs/tz/tz.cmd} still uses the fixed GDM domain names \texttt{leftDomain} and \texttt{rightDomain} for two-domain
+        problems (\texttt{runs/known/known.cmd} now has the options \texttt{-domain1} and \texttt{-domain2}).
+  \item Compatibility boundary conditions (\texttt{-bcApproach=cbc}) with GDM: the compatibility conditions do not include the
+        polarization term $-\alphaP\p_t^2 P$ from the equation for $u$. They can be used for non-dispersive problems and for the
+        GDM disk and cylinder eigenmodes (where $P$ satisfies the same homogeneous boundary conditions as $u$, so the missing terms
+        vanish on the boundary), but need to be fixed for general dispersive problems.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Other observations}
+
+\begin{itemize}
+  \item \textbf{Different accuracy of the fourth-order rectangular and curvilinear interface routines (no dispersion).}
+     For the plane wave hitting a planar interface (Section~\ref{sec:plane_interface_exact_solution}) on the
+     \texttt{twoSquaresInterface} and \texttt{twoNonSquaresInterface} grids (identical grid points; the latter is treated
+     as curvilinear), the non-dispersive fourth-order curvilinear routine (\texttt{assignInterfaceGhost24c}) is about
+     $4.7$ times more accurate than the rectangular routine (\texttt{assignInterfaceGhost24r}). For example, with
+     $\rho=(1,2)$, $\kappa=(2,3)$, $k_x=k_y=1$, $t=0.5$ and grid \texttt{e4}, the max errors are $2.0\times10^{-5}$ (24c)
+     and $9.2\times10^{-5}$ (24r). Both converge at fourth order, so this is a difference in the error constant
+     and not in the order of accuracy. The two routines use different discrete compatibility conditions: 24c solves a
+     coupled $4\times4$ system for the two ghost lines using the derivative macros adapted from cgmx
+     (\texttt{evalMagneticDerivsOrder4}), while 24r uses a different discretization (\texttt{getJumpOrder4Macro}).
+     The GDM routines (rectangular and curvilinear) behave like 24r: with all GDM coefficients set to zero
+     they reproduce the 24r error ($9.22\times10^{-5}$) on both grids. In three dimensions the non-dispersive
+     rectangular and curvilinear routines (34r, 34c) give the same errors. The codes have been left as they are for now
+     (Nov 29, 2026); it may be worth understanding why the 24c approximation is more accurate and whether the other
+     routines could be improved in the same way.
 \end{itemize}

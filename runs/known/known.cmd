@@ -2,7 +2,7 @@
 #  cgWave: Compute to some "known" solutions
 #
 #   cgWave [-noplot] known.cmd -g=<grid-name> 
-#           -known=[pw|pwi|gpw|boxHelmholtz|polyPeriodic|squareEig|diskEig|annulusEig|sphereEig|cylScat] 
+#           -known=[pw|pwi|gpw|boxHelmholtz|polyPeriodic|squareEig|diskEig|annulusEig|sphereEig|cylScat|diskScat] 
 #           -upwind=[0|1] -computeErrors=[0|1]
 #           -setKnownOnBoundaries=[0|1] -bcApproach=[cbc|lcbc|oneSided] -assignInterpNeighbours=[extrap|interp]
 #           -meApproach=[std,ha|stencil]
@@ -31,15 +31,19 @@ $orderInTime=-1;  # -1 = use default
 $degreeInSpace=2; $degreeInTime=2; 
 $assignInterpNeighbours="extrap"; # by default extrap interp neighbours 
 $nTheta=1; $mTheta=1; $mr=1; $mz=1.;  $rad=1;
+$radScat=.4; # radius of the disk for -known=diskScat (scattering from a material disk)
 $mPhi=1; $mr=1; 
 $show=""; $flushFrequency=100; 
 $solveri="yale"; $maxiti=2000; $rtoli=1.0e-10; $atoli=1.0e-10; # parameters for implicit time-stepping solver
 $dm="none"; # dispersion model 
 $numDomains=1;
-@rho = ();
-@kappa = ();
+$domain1=""; $domain2=""; # names of the two domains for GDM parameters (default: leftDomain, rightDomain; outerDomain, innerDomain for diskScat)
 # GDM parameters
 $npv=1; $alphaP=1.; $modeGDM=-1; 
+@a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
+$npvd2=1; $alphaPd2=1.; @a0d2 = (); @a1d2=(); @b0d2=(); @b1d2=(); # domain 2 values 
+@rho = ();
+@kappa = ();
 @a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
 GetOptions( "cfl=f"=>\$cfl,"amp=f"=>\$amp,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"debug=i"=>\$debug,"nuc=i"=>\$nuc,\
             "tf=f"=>\$tf,"tp=f"=>\$tp,"bc=s"=>\$bc,"dissFreq=i"=>\$dissFreq,"omega=f"=>\$omega,"beta2=f"=>\$beta2,"beta4=f"=>\$beta4,\
@@ -53,7 +57,8 @@ GetOptions( "cfl=f"=>\$cfl,"amp=f"=>\$amp,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz
             "debugOges=i"=>\$debugOges,"chooseTimeStepFromExplicitGrids=i"=>\$chooseTimeStepFromExplicitGrids,\
             "computeEnergy=i"=>\$computeEnergy,"ra=f"=>\$ra,"bcScat=i"=>\$bcScat,,"saveMaxErrors=i"=>\$saveMaxErrors,\
             "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
-            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,\
+            "alphaPd2=f"=>\$alphaPd2,"a0d2=f{1,}"=>\@a0d2,"a1d2=f{1,}"=>\@a1d2,"b0d2=f{1,}"=>\@b0d2,"b1d2=f{1,}"=>\@b1d2,"npvd2=i"=>\$npvd2,\
+            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"radScat=f"=>\$radScat,"domain1=s"=>\$domain1,"domain2=s"=>\$domain2,\
             "go=s"=>\$go );
 # 
 #
@@ -88,14 +93,36 @@ $ts
 #
 choose time step from explicit grids $chooseTimeStepFromExplicitGrids
 # For multi-domain problems: 
-rho, kappa: 0 $rho[0] $kappa[0] (domain, rho,kappa)
-rho, kappa: 1 $rho[1] $kappa[1] (domain, rho,kappa)
+$cmd="#";
+for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
+$cmd
+# rho, kappa: 0 $rho[0] $kappa[0] (domain, rho,kappa)
+# rho, kappa: 1 $rho[1] $kappa[1] (domain, rho,kappa)
 # pause
 $dm
-if( $dm eq "GDM" ){ $cmd ="GDM alphaP: $alphaP \nnumber of polarization vectors: 1\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)"; }else{ $cmd="#"; }
-if( ($dm eq "GDM") && ($npv eq 2) ){ $cmd ="GDM alphaP: $alphaP \nnumber of polarization vectors: 2\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM coeff: 1 $a0[1] $a1[1] $b0[1] $b1[1] (eqn, a0,a1,b0,b1)"; }
+$gdmCoeffLeft="";
+for( $iv=0; $iv<$npv;   $iv++ ){ $gdmCoeffLeft .= "GDM coeff: $iv $a0[$iv] $a1[$iv] $b0[$iv] $b1[$iv] (eqn, a0,a1,b0,b1)\n"; }
+$gdmCoeffRight="";
+for( $iv=0; $iv<$npvd2; $iv++ ){ $gdmCoeffRight .= "GDM coeff: $iv $a0d2[$iv] $a1d2[$iv] $b0d2[$iv] $b1d2[$iv] (eqn, a0,a1,b0,b1)\n"; }
+printf("gdmCoeffLeft:\n$gdmCoeffLeft");
+printf("gdmCoeffRight:\n$gdmCoeffRight");
+#
+if( $dm eq "GDM" ){ $cmd ="GDM alphaP: 1\nnumber of polarization vectors: $npv\n $gdmCoeffLeft"; }else{ $cmd="#"; }
+# if( $dm eq "GDM" ){ $cmd ="GDM alphaP: 1\nnumber of polarization vectors: 1\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)"; }else{ $cmd="#"; }
+#
+# if( ($dm eq "GDM") && ($npv eq 2) ){ $cmd ="GDM alphaP: 1\nnumber of polarization vectors: 2\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM coeff: 1 $a0[1] $a1[1] $b0[1] $b1[1] (eqn, a0,a1,b0,b1)"; }
 # printf(" cmd=$cmd\n");
+# Two domains named "leftDomain" and "rightDomain" (or "outerDomain" and "innerDomain" for diskScat)
+if( $domain1 eq "" ){ $domain1 = ($known eq "diskScat") ? "outerDomain" : "leftDomain"; }
+if( $domain2 eq "" ){ $domain2 = ($known eq "diskScat") ? "innerDomain" : "rightDomain"; }
+if( $dm eq "GDM" && $numDomains eq "2" ){ $cmd="GDM domain name: $domain1\n GDM alphaP: 1\nnumber of polarization vectors: $npv\n $gdmCoeffLeft  GDM domain name: $domain2\n GDM alphaP: 1\nnumber of polarization vectors: $npvd2\n $gdmCoeffRight";  }
+# if( $dm eq "GDM" && $numDomains eq "2" ){ $cmd="GDM domain name: leftDomain\n GDM alphaP: 1\nnumber of polarization vectors: $npv\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM domain name: rightDomain\n GDM alphaP: 1\nnumber of polarization vectors: $npvd2\n GDM coeff: 0 $a0d2[0] $a1d2[0] $b0d2[0] $b1d2[0] (eqn, a0,a1,b0,b1)\n";  }
 $cmd 
+#
+# if( $dm eq "GDM" ){ $cmd ="GDM alphaP: $alphaP \nnumber of polarization vectors: 1\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)"; }else{ $cmd="#"; }
+# if( ($dm eq "GDM") && ($npv eq 2) ){ $cmd ="GDM alphaP: $alphaP \nnumber of polarization vectors: 2\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM coeff: 1 $a0[1] $a1[1] $b0[1] $b1[1] (eqn, a0,a1,b0,b1)"; }
+# # printf(" cmd=$cmd\n");
+# $cmd 
 #
 tFinal $tf
 tPlot $tp
@@ -155,6 +182,8 @@ user defined known solution...
   if( $known eq "gpw" ){ $cmd="gaussian plane wave\n wave numbers: $kx $ky $kz\n beta: $beta\n k0: $k0\n offset: $x0 $y0 $z0"; }
   if( $known eq "planeWave" || $known eq "pw" ){ $cmd="plane wave\n $amp $kx $ky $kz"; }
   if( $known eq "planeWaveInterface" || $known eq "pwi" ){ $cmd="plane wave interface\n $amp $kx $ky $kz"; }
+  # scattering of a plane wave from a material disk (two domains: 0=outer, 1=inner)
+  if( $known eq "diskScat" ){ $cmd="scattering from a material disk\n $amp $kx $radScat"; }
   if( $known eq "boxHelmholtz"){ $cmd="box helmholtz\n $omega $kx $ky $kz"; }
   $degreeInSpaceForPolyPeriodic=1; 
   if( $known eq "polyPeriodic"){ $cmd="poly periodic\n $omega $degreeInSpaceForPolyPeriodic"; }

@@ -135,7 +135,7 @@
 !   ! ghost-loops will assign extra points in tangential directions
 !   beginGhostLoops3d()
 !     if( mask(i1,i2,i3).ne.0 )then
-          
+     
 !       ! -- extrapolate ghost ---
 !       do ghost=1,numGhost
 !         j1=i1-is1*ghost
@@ -145,7 +145,7 @@
 !         u(j1,j2,j3,uc) = EXTRAP(u,j1+is1,j2+is2,j3+is3,uc,is1,is2,is3) 
 
 !       end do
-              
+       
 !     end if ! mask .ne. 0
 !   endLoops3d()
 ! #endMacro
@@ -363,7 +363,7 @@
 !     else if( knownSolutionOption.eq.gaussianPlaneWave )then
 !       ! Do nothing for Gaussian plane wave solution for now
 !       ff = 0.
-            
+      
 !     else if( knownSolutionOption.eq.boxHelmholtz ) then
 !       ! --- evaluate RHS the boxHelmholtz solution ---
 !       if( nd.eq.2 )then
@@ -548,52 +548,52 @@ subroutine cornersWave( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange
 ! which is defined below. 
 ! ===================================================================================
 
-    implicit none
+  implicit none
 
-    integer nd, nd1a,nd1b,nd2a,nd2b,nd3a,nd3b, ndb, ierr
+  integer nd, nd1a,nd1b,nd2a,nd2b,nd3a,nd3b, ndb, ierr
 
-    real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
-    real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
-    integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
-    real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
-    real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1)
+  real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+  real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+  integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
+  real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
+  real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1)
 
-    real uTemp(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
-    real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
+  real uTemp(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
+  real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:0)
 
-    integer gridIndexRange(0:1,0:2),boundaryCondition(0:1,0:2), dimRange(0:1,0:2), isPeriodic(0:*)
-    real frequencyArray(0:*)
+  integer gridIndexRange(0:1,0:2),boundaryCondition(0:1,0:2), dimRange(0:1,0:2), isPeriodic(0:*)
+  real frequencyArray(0:*)
 
-    double precision pdb  ! pointer to data base
+  double precision pdb  ! pointer to data base
 
 
-    integer ipar(0:*)
-    real rpar(0:*)
+  integer ipar(0:*)
+  real rpar(0:*)
 
-    integer orderOfAccuracy
+  integer orderOfAccuracy
 
   ! extract parameters we need: 
-    orderOfAccuracy  = ipar( 4)
+  orderOfAccuracy  = ipar( 4)
 
-    if( nd.eq.2 )then
-        if( orderOfAccuracy.eq.2 )then
-            call cornersWave2dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-        elseif( orderOfAccuracy.eq.4 )then
-            call cornersWave2dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-        else
-            stop 6666
-        end if
+  if( nd.eq.2 )then
+    if( orderOfAccuracy.eq.2 )then
+      call cornersWave2dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+    elseif( orderOfAccuracy.eq.4 )then
+      call cornersWave2dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
     else
-        if( orderOfAccuracy.eq.2 )then
-            call cornersWave2dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-        elseif( orderOfAccuracy.eq.4 )then
-            call cornersWave2dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
-        else
-            stop 7777
-        end if    
-
+      stop 6666
     end if
+  else
+    if( orderOfAccuracy.eq.2 )then
+      call cornersWave2dOrder2( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+    elseif( orderOfAccuracy.eq.4 )then
+      call cornersWave2dOrder4( nd,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,gridIndexRange,dimRange,isPeriodic,u,un,mask,rsxy,xy,uTemp,v,boundaryCondition,frequencyArray,pdb,ipar,rpar,ierr )
+    else
+      stop 7777
+    end if    
 
-    return
-    end
+  end if
+
+  return
+  end
 

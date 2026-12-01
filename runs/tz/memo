@@ -6,6 +6,28 @@ set testHighDerivatives = /home/henshw/Dropbox/research/cgwave/bin/testHighDeriv
 
 
 *******************************************
+********* Sun Nov 29, 2026
+
+
+UPWINDING IS not working for interfaces -- maybe need to extrapolate an extra ghost
+
+**EXTRAP EXTRA GHOST AFTER ASSIGN INTERFACE ***
+
+FD44r
+cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order4.ng3 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=-1 -debug=3 -upwind=1 -bc=d -rho=1 2 -kappa=1 3 -dm=none -numDomains=2 -go=go
+
+cgWave:FD44u t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.33e-15, ||u||= 2.81e+00, cpu= 2.12e-03(s) np=1
+
+FD22r
+cgWave -noplot tz.cmd -g=twoSquaresInterfacee1.order2 -tz=poly -degreeInTime=2 -degreeInSpace=2 -tf=.03 -tp=0.01 -ts=explicit -cfl=.95 -dtMax=10 -orderInTime=-1 -debug=3 -upwind=1 -bc=d -rho=1 2 -kappa=1 3 -dm=none -numDomains=2 -go=go
+
+cgWave:FD22u t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 1.33e-15, ||u||= 2.81e+00, cpu= 1.83e-03(s) np=1
+
+
+-upwind: big errors at the interface
+cgWave:FD22u t=3.000e-02 (3 steps) dt=1.000e-02 maxErr= 2.29e-04, ||u||= 2.81e+00, cpu= 1.68e-03(s) np=1
+
+*******************************************
 ********* Sat Nov 28, 2026
 
 NEED TO FIX INTERFACE ROUTINES for npv>1 -- first change tz.cmd to support npv=2

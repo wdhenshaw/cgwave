@@ -1555,9 +1555,16 @@ getPointsPerWaveLength( const Real omega, const Real epsr,
 
   // -- Compute points-per-wavelength --- 
   RealArray & dxMinMax = cgWave.dbase.get<RealArray>("dxMinMax");
-  int domain=0;
-  assert( cg.numberOfDomains()==1 );
-  const Real & c = cd(domain);  
+
+  // For now compute the PPW based on the largest c over all domains. 
+  // We could instead compute a PPW per domain.
+  Real c=0.;
+  for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+  {
+    c = max(c,cd(domain));
+  }
+  // assert( cg.numberOfDomains()==1 );
+  // const Real & c = cd(domain);  
 
   kWaveNumber = omega/c;     // k = omega/c
   lambdaWaveLength = twoPi/kWaveNumber;   // lambda = 2*pi/k

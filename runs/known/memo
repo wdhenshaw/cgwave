@@ -1,6 +1,163 @@
 
 
 ***************************************************
+****** Sun Nov 29, 2026
+
+SCATTERING FROM A MATERIAL DISK: 
+
+upwinding broken for two domains ... fix found: extrapolate extra ghost after assign interface since upwind stencil needs more ghost
+
+FD44: GDM
+cgWave -noplot known.cmd -g=innerOuterFixede4.order4.ng3 -known=diskScat -kx=1 -tf=.5 -tp=.1 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -dm=gdm -domain1=outerDomain -domain2=innerDomain -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -upwind=1 -assignInterpNeighbours=interp -go=go
+
+G4:
+cgWave:FD44u t=5.000e-01 (110 steps) dt=4.545e-03 maxErr= 1.58e-06, ||u||= 1.21e+00, cpu= 3.08e+00(s) np=1
+G8
+cgWave:FD44u t=5.000e-01 (210 steps) dt=2.381e-03 maxErr= 1.23e-07, ||u||= 1.21e+00, cpu= 1.35e+01(s) np=1
+
+FD44:
+cgWave -noplot known.cmd -g=innerOuterFixede4.order4.ng3 -known=diskScat -kx=1 -tf=.5 -tp=.1 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -go=go
+
+G4:
+cgWave:FD44u t=5.000e-01 (110 steps) dt=4.545e-03 maxErr= 1.23e-06, ||u||= 1.28e+00, cpu= 2.28e+00(s) np=1
+
+G8:
+cgWave:FD44u t=5.000e-01 (210 steps) dt=2.381e-03 maxErr= 7.12e-08, ||u||= 1.28e+00, cpu= 9.33e+00(s) np=1
+
+FD22 TRY fixed-width annuluar grids: seems to work:
+cgWave -noplot known.cmd -g=innerOuterFixede4.order2 -known=diskScat -kx=1 -tf=.5 -tp=.1 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -go=go
+
+G4
+cgWave:FD22u t=5.000e-01 (110 steps) dt=4.545e-03 maxErr= 1.16e-03, ||u||= 1.28e+00, cpu= 1.64e+00(s) np=1
+G8
+cgWave:FD22u t=5.000e-01 (210 steps) dt=2.381e-03 maxErr= 3.00e-04, ||u||= 1.28e+00, cpu= 6.43e+00(s) np=1
+
+
+
+cgWave known.cmd -g=innerOutere4.order2 -known=diskScat -kx=1 -tf=.5 -tp=.01 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -go=halt
+
+cgWave -noplot known.cmd -g=innerOutere4.order2 -known=diskScat -kx=1 -tf=.5 -tp=.1 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -assignInterpNeighbours=interp -upwind=1 -go=go
+
+G8:
+cgWave:FD22u t=5.000e-01 (220 steps) dt=2.273e-03 maxErr= 3.36e-02, ||u||= 1.30e+00, cpu= 6.32e+00(s) np=1
+
+-upwind=1 after fix 
+cgWave:FD22u t=5.000e-01 (110 steps) dt=4.545e-03 maxErr= 2.83e-02, ||u||= 1.29e+00, cpu= 1.58e+00(s) np=1
+
+-upwind=1: **trouble**
+CgWave::getErrors: t=1.000e-01, freq=  0, omega=   3.000, maxRelErr=1.226e-01, l2RelErr=2.243e-02
+
+-upwind=0
+cgWave:FD22 t=5.000e-01 (110 steps) dt=4.545e-03 maxErr= 1.14e-03, ||u||= 1.28e+00, cpu= 8.29e-01(s) np=1
+
+
+>>>>> CYLINDER (PIPE)
+
+upwind may be needed here for longer runs
+We also may need -bcApproach=cbc for better corners and edges treatment. This was used in provious runs, but does this work for GDM?
+
+FD44
+cgWave -noplot known.cmd -g=pipeze2.order4.ng3 -amp=1 -nTheta=2 -mr=1 -mz=1 -rad=.5 -tf=.5 -tp=.1 -known=diskEig -upwind=0 -ts=explicit -orderInTime=4 -debug=0 -assignInterpNeighbours=interp -bc=d -show=pipeG2O4.show -go=go
+
+
+G4:
+cgWave:FD44 t=5.000e-01 (55 steps) dt=9.091e-03 maxErr= 2.24e-04, ||u||= 3.13e-01, cpu= 3.06e+00(s) np=1
+G2:
+cgWave:FD44 t=5.000e-01 (30 steps) dt=1.667e-02 maxErr= 4.01e-03, ||u||= 2.99e-01, cpu= 3.35e-01(s) np=1
+
+FD22
+cgWave -noplot known.cmd -g=pipeze2.order2 -amp=1 -nTheta=2 -mr=1 -mz=1 -rad=.5 -tf=.5 -tp=.1 -known=diskEig -upwind=0 -ts=explicit -orderInTime=4 -debug=0 -assignInterpNeighbours=interp -bc=d -show=pipeG2O2.show -go=go
+
+G4
+cgWave:FD42 t=5.000e-01 (60 steps) dt=8.333e-03 maxErr= 1.47e-02, ||u||= 2.99e-01, cpu= 5.56e-01(s) np=1
+
+G2:
+cgWave:FD42 t=5.000e-01 (30 steps) dt=1.667e-02 maxErr= 4.76e-02, ||u||= 2.56e-01, cpu= 6.26e-02(s) np=1
+
+
+
+cgWave:FD42 t=5.000e-02 (5 steps) dt=1.000e-02 maxErr= 8.41e-03, ||u||= 3.10e-01, cpu= 1.94e-02(s) np=1
+
+>>>>> DISK EIGENFUNCTIONS:
+
+amp IS CURRENTLY IGNORED
+
+cgWave -noplot known.cmd -g=sice4.order4.ng3 -amp=1 -nTheta=1 -mr=1 -tp=.1 -tf=1 -known=diskEig -upwind=0 -go=go
+
+G4:
+cgWave:FD44 t=1.000e+00 (70 steps) dt=1.429e-02 maxErr= 1.01e-05, ||u||= 4.31e-01, cpu= 5.35e-02(s) np=1
+G8
+cgWave:FD44 t=1.000e+00 (130 steps) dt=7.692e-03 maxErr= 3.95e-07, ||u||= 4.33e-01, cpu= 2.06e-01(s) np=1
+
+
+--OLD: 
+cgWave:FD44 t=2.500e+00 ( 325 steps) dt=7.692e-03 maxErr= 6.58e-07, ||u||= 1.50e-01, cpu= 2.67e+01(s)
+cgWave:FD44 t=2.600e+00 ( 338 steps) dt=7.692e-03 maxErr= 5.26e-07, ||u||= 4.77e-01, cpu= 2.75e+01(s)
+
+
+
+>>>>>>>  TEST dispersive plane wave interface solution using new GDM interface routines.
+
+FD44 GDM:
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order4 -kx=0.5 -ky=1 -tf=0.2 -tp=0.01 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=gdm -numDomains=2 -rho=1 2 -kappa=2 3 -npv=1 -a0=1 1.1 -a1=.1 .15 -b0=10 1.5 -b1=.1 .2 -npvd2=1 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=30 2 -b1d2=.3 .25  -go=go
+
+
+
+FD44 GDM:
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.01 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=gdm -numDomains=2 -rho=1 2 -kappa=2 3 -npv=1 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=1 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25  -go=go
+
+G4:
+CgWave::getErrors: t=2.000e-01, freq=  0, omega=   3.000, maxRelErr=6.120e-05, l2RelErr=9.640e-06
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.325e-02 max-err = 1.194e-06
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=1.393e-02 max-err = 2.347e-06
+cgWave:FD44 t=2.000e-01 (20 steps) dt=1.000e-02 maxErr= 6.12e-05, ||u||= 1.30e+00, cpu= 1.48e+00(s) np=1
+
+G8
+CgWave::getErrors: t=2.000e-01, freq=  0, omega=   3.000, maxRelErr=3.712e-06, l2RelErr=5.995e-07
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.325e-02 max-err = 7.428e-08
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=1.393e-02 max-err = 1.459e-07
+cgWave:FD44 t=2.000e-01 (40 steps) dt=5.000e-03 maxErr= 3.71e-06, ||u||= 1.30e+00, cpu= 5.16e+00(s) np=1
+
+
+FD22 GDM:
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order2 -kx=1 -ky=1 -tf=0.2 -tp=0.01 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=gdm -numDomains=2 -rho=1 2 -kappa=2 3 -npv=1 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 -npvd2=1 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25  -go=go
+
+
+G4:
+CgWave::getErrors: t=2.000e-01, freq=  0, omega=   3.000, maxRelErr=3.511e-03, l2RelErr=1.190e-03
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.339e-02 max-err = 1.396e-04
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=1.406e-02 max-err = 1.663e-04
+cgWave:FD22 t=2.000e-01 (20 steps) dt=1.000e-02 maxErr= 3.51e-03, ||u||= 1.31e+00, cpu= 1.32e+00(s) np=1
+
+G8 
+CgWave::getErrors: t=2.000e-01, freq=  0, omega=   3.000, maxRelErr=8.772e-04, l2RelErr=3.005e-04
+                 : domain=0 (leftDomain) numPolarizationVectors=1 P-norm=1.328e-02 max-err = 3.496e-05
+                 : domain=1 (rightDomain) numPolarizationVectors=1 P-norm=1.396e-02 max-err = 4.173e-05
+cgWave:FD22 t=2.000e-01 (40 steps) dt=5.000e-03 maxErr= 8.77e-04, ||u||= 1.30e+00, cpu= 4.71e+00(s) np=1
+
+------------------- PlaneInterfaceExactSolution (scalar wave equation) ------------------------
+ numberOfDimensions=2, jumpConditions=tangential: [u]=0, [kappa u.n]=0, amp=1
+ interface: x0=[0,0.5,0] nv=[1,0,0]
+ domain 0: rho=1 kappa=2 c=1.41421 alphaP=1 numberOfPolarizationVectors=1 chiSum=( -6.3015e-03,  7.9823e-03) eta=(  1.0000e+00,  0.0000e+00)
+ domain 1: rho=2 kappa=3 c=1.22474 alphaP=1 numberOfPolarizationVectors=1 chiSum=( -1.2499e-02,  1.6370e-02) eta=(  1.0000e+00,  0.0000e+00)
+ s=(-5.0630081477e-02,-1.2605846977e+01)
+ k (incident)    =(  6.2832e+00,  0.0000e+00)(  6.2832e+00,  0.0000e+00)(  0.0000e+00,  0.0000e+00)
+ k (reflected)   =( -6.2832e+00,  0.0000e+00)(  6.2832e+00,  0.0000e+00)(  0.0000e+00,  0.0000e+00)
+ k (transmitted) =(  8.0716e+00,  5.5372e-02)(  6.2832e+00,  0.0000e+00)(  0.0000e+00,  0.0000e+00)
+ r=(-3.1671036589e-01,-3.0859720996e-03) tau=(6.8328963411e-01,-3.0859720996e-03)
+ -----------------------------------------------------------------------------------------------
+
+
+
+
+FD44 : NO GDM
+cgWave -noplot known.cmd -g=twoSquaresInterfacee4.order4 -kx=1 -ky=1 -tf=0.2 -tp=0.01 -known=planeWaveInterface -bc=e -debug=1 -setKnownOnBoundaries=0 -useKnownFirstStep=0 -dm=none -numDomains=2 -rho=1 2 -kappa=2 3 -go=go
+
+
+G4
+cgWave:FD44 t=2.000e-01 (20 steps) dt=1.000e-02 maxErr= 6.36e-05, ||u||= 1.32e+00, cpu= 1.40e+00(s) np=1
+
+***************************************************
 ****** Fri Nov 27, 2026
 
 revisit dispersive plane wave after changes to interfaceWave (fixed Jacobi update) and bcOptWave.bf90

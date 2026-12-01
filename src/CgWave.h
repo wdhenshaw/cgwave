@@ -170,8 +170,9 @@ int buildSuperGrid( );
 bool adjustBoundsForAbsorbingLayer( MappedGrid & mg, Index Iv[3], int extra =0 );
 
 int assignInterfaceBoundaryConditions( int cur, real t, real dt, 
-                                       bool assignInterfaceValues = true ,
-                                       bool assignInterfaceGhostValues = true );
+                                       bool assignInterfaceValues      = true ,
+                                       bool assignInterfaceGhostValues = true,
+                                       bool assignWaveHoltzSolution    = false );
 
 int checkDeflation();
 
@@ -197,6 +198,9 @@ void displayBoundaryConditions( FILE *file = stdout );
 Real evalBetaFunction( const Real lam, const int freq, Real dt );
 
 int formImplicitTimeSteppingMatrix();
+
+// find the grid face adjacent to (grid1,side1,axis1) on an interface
+int getAdjacentInterface( const int grid1, const int side1, const int dir1, int & grid2, int & side2, int & dir2 );
 
 int getAdjustedBoundaryIndex( MappedGrid & mg, int side, int axis, Index & Ib1, Index & Ib2, Index & Ib3 );
 

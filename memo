@@ -1,5 +1,308 @@
 **************************************
+***** Sun Nov 29, 2026
+
+
+>>>>>>>>>>>>> SCATTERING FROM A SOLID DISK <<<<<<<<<<<<
+
+❯ Next I would like to work on a two domain exact solution for scattering of a plane wave from a disk, both dispersive and non dispersive. The dispersive solution is briely described in ref/AHighOrderAccurateSchemeForMaxwellsEquationsGDMMaterialInterfaces_BanksEtAl2020.pdf, section 6.2, page 36, but most details are missing. I can find a document with more details if you need it. This solution was implemented in cgmx for Maxwell's equations. I have put two of the relevant cgmx files in the new cgwave/cgmxFiles folder. The option is called "scatteringFromADiskKnownSolution". There is a fortran routine to evaluate the solution. Can you make a plan to add a description of this exact solution to the documentation, first for the non-dispersive case.
+
+  Ran 9 shell commands
+
+I've read the cgmx driver and the coefficient set-up for the dielectric cylinder; now checking how the series is summed and what time convention it uses.
+
+  Ran 1 shell command
+
+cgmx solves Hz via a Bessel series, which maps onto CgWave's jump conditions with 1/ε as κ and μ = 1 as ρ, with the interior radius hardcoded at 0.4. I'm checking which two-domain disk grids exist next. · summary
+
+  Listed 1 directory, ran 3 shell commands
+Interrupted · What should Claude do instead?
+
+❯ I just made some innerOuter grids for you in the ~/grids folder, using io.cmd
+
+  Ran 3 shell commands
+
+The new grids fit the cgmx set-up: an outer domain covering the square [−1, 1]² outside r = 0.4, and an inner domain inside the circle. Here is my plan for documenting the non-dispersive two-domain disk scattering solution. It's a plan only: nothing is written or changed yet.
+
+What cgmx does (cgmxFiles/scatCyl.bf, routine scatDielectricCyl, called from getInitialConditions.bC):
+- Field: it evaluates the TE field Hz for a plane wave e^{i(kx − ωt)} travelling in +x and hitting a dielectric cylinder of radius a = 0.4 (hardcoded). Domain 0 is outside the cylinder and domain 1 inside.
+- Series: outside, the incident wave plus Σ aₙ Hₙ(kr) e^{inθ}; inside, Σ aₙ Jₙ(mkr) e^{inθ}, with m = c₁/c₂ (complex for dispersive materials). The series has max(7ka, 16) terms, capped at 30.
+- Time convention: it works with Hankel functions of the second kind and i⁻ⁿ, then flips signs at the end, which amounts to a conjugate. In the documentation I'd use the standard e^{−iωt} convention with H⁽¹⁾ and iⁿ, and note the correspondence.
+- Mapping to CgWave: for Hz, the jump conditions are [Hz] = 0 and [(1/ε) ∂_r Hz] = 0. These are CgWave's interface conditions [u] = 0 and [κ ∂_r u] = 0 with κ ↔ 1/ε and ρ ↔ μ, and cgmx has μ = 1. So the documentation should derive the coefficients for general ρ and κ in each domain rather than copy the cgmx special case. I checked that the general formula reduces to cgmx's when κ₂/κ₁ = 1/m².
+
+New section: doc/tex/diskScatteringExactSolution.tex, "Scattering of a plane wave from a material disk", input after the disk-eigenmode section.
+1. Problem:
+   - outer domain r > a with (ρ₁, κ₁), inner domain r < a with (ρ₂, κ₂), and c_j = √(κ_j/ρ_j);
+   - the same interface conditions as the plane-interface solution: [u] = 0, [κ ∂_r u] = 0 at r = a;
+   - incident wave u_I = e^{i(kx − ωt)} with ω = c₁k.
+2. Solution as a Bessel series:
+   - the Jacobi–Anger expansion e^{ikr cos θ} = Σ iⁿ Jₙ(kr) e^{inθ};
+   - outside, u = e^{ikx} + Σ iⁿ aₙ Hₙ⁽¹⁾(kr) e^{inθ} (outgoing scattered wave);
+   - inside, u = Σ iⁿ bₙ Jₙ(k₂r) e^{inθ}, with k₂ = ω/c₂ = mk;
+   - since aₙ and bₙ are the same for n and −n, the series can be written as sums of cos(nθ) over n ≥ 0.
+3. Coefficients: solving the 2×2 system from the two jump conditions gives, with γ = κ₂k₂/(κ₁k):
+   - aₙ = [γ Jₙ(ka) Jₙ′(mka) − Jₙ′(ka) Jₙ(mka)] / Dₙ;
+   - bₙ, from the Wronskian, = (2i/(πka)) / Dₙ;
+   - where Dₙ = Hₙ′(ka) Jₙ(mka) − γ Hₙ(ka) Jₙ′(mka).
+   - I'll check the signs in the derivation. I'll also note why cgmx divides through by Hₙ′: the ratio Hₙ/Hₙ′ avoids overflow for large n.
+4. Real-valued solution: the real part of u e^{−iωt}, written out, plus u_t, which the initial conditions and first step need.
+5. Evaluation notes:
+   - how many terms to keep and checking the size of the last term;
+   - Hₙ is singular at r = 0, so the outer formula is only used in the outer domain; ghost points just inside r = a are fine (cgmx limits r ≥ 0.75a);
+   - the outer square boundary needs exact boundary conditions (-bc=e), because the solution is for an unbounded domain.
+6. Grids: io.cmd (in Overture sampleGrids) builds the innerOutere<j>.order<p> grids, plus .ng3 and .ng4 versions.
+   - The outer domain is a square [−1, 1]² with an annulus just outside r = 0.4; the inner domain is a square with an annulus just inside.
+   - The interface is marked with share = 100, and the domain names are outerDomain and innerDomain.
+   - With kx = 1, k = 2π, so ka ≈ 2.5.
+7. Correspondence with cgmx: the Maxwell TE mapping, the H⁽²⁾ convention, and the fixed a = 0.4.
+8. Planned implementation (for later):
+   - a scatteringFromADisk option in userDefinedKnownSolution.bC, choosing the exterior or interior formula by domain;
+   - real Bessel functions are already in CgWave (rjbesl, rybesl; the existing single-domain cylScat uses them);
+   - complex Bessel functions (zbesj) will only be needed for the dispersive case, where m is complex.
+
+Checking the formulas: before writing the coefficients into the documentation, I'd check numerically that the series satisfies the jump conditions at r = a. numpy has no Bessel functions, so I'd need either scipy (python3 -m pip install --user scipy) or a short series evaluator written for the purpose. scipy is simpler and more reliable.
+
+Defaults I'll use unless you say otherwise:
+- incidence along +x only, as in cgmx; any other direction is just a rotation in θ;
+- the real part of u e^{−iωt}.
+
+You mentioned a more detailed document. It would help mostly for the dispersive part later; for the non-dispersive case the derivation above is standard.
+
+Shall I go ahead? If yes, please install scipy, or tell me if you'd rather I write the Bessel check without it.
+
+
+
+The plan for the dispersive solution is below; nothing is written yet. One point first: cBessel.f only contains wrappers (cBesselJ, cBesselY) that call zbesj and zbesy. The routines themselves are the AMOS package, which in the cg tree is overtureFramework/cg/common/src/zbsubs.f. That file will need to come along too, possibly with the machine-constant helpers it uses (d1mach, i1mach).
+
+How it differs from the non-dispersive case:
+- Time dependence: u = a_u û(r,θ) e^{st}, P_m = (a_u/α_P) χ̂_{j,m}(s) û e^{st}, where j is the domain. In each domain the GDM equations reduce to a Helmholtz equation Δû + K_j² û = 0 with K_j² = −s²(1 + Σ_m χ̂_{j,m}(s))/c_j².
+- Outer domain: the incident wave number k is real, and s is the root of the outer dispersion relation for k, chosen the same way as for the plane wave (evaluateDispersionRelation). So K₁ = k, and the outer series keeps real arguments: Jₙ(kr) and Hₙ(kr).
+- Inner domain: for that s, K₂ is complex, computed by evaluateComplexWaveNumber, which the plane-interface solution already uses. So m = K₂/k is complex and the inner series needs Jₙ(mkr) with a complex argument.
+- Interface conditions: CgWave's GDM interface conditions are [u] = 0 and [κ ∂_n u] = 0, as documented in gdmInterface.tex and used by the plane-interface solution. With those, the coefficient formulas are unchanged, just with complex m and γ = κ₂K₂/(κ₁k).
+  - This differs from cgmx. For Maxwell's equations the flux condition involves the complex permittivity, [(1/ε̂(s)) ∂_r H_z] = 0, so cgmx's coefficients can't be copied directly for CgWave. Our derivation is the right one for CgWave's jump conditions.
+  - I'd also mention the "normal" alternative from the plane-interface section, [ρ(1 + χ̂)u] = 0, but use the tangential conditions because that's what the code implements.
+
+Planned content: a new subsection, "Dispersive materials", in doc/tex/diskScatteringExactSolution.tex.
+1. Ansatz and reduction to Helmholtz equations in each domain, as above.
+2. Choice of s and K₂:
+   - s is the outer root with the most negative imaginary part, so e^{st} ~ e^{−i|s_i|t}, which matches the e^{−iωt} convention. That's why H⁽¹⁾ is the outgoing choice here. If a root with s_i > 0 were used, H⁽²⁾ would be needed instead.
+   - The sign of the square root for K₂ doesn't matter. Because Jₙ(−z) = (−1)ⁿ Jₙ(z), the inner field bₙ Jₙ(K₂r) is the same for either sign.
+   - The time dependence decays when s_r < 0, while the incident wave stays undamped in space because k is real.
+3. Coefficients: the same aₙ, bₙ and Dₙ formulas with complex m and γ. They reduce to the non-dispersive ones when χ̂ = 0, where s = −iω and m = c₁/c₂.
+4. Real-valued solution:
+   - u = a_u Re(û e^{st}) and P_m = (a_u/α_P) Re(χ̂_{j,m} û e^{st});
+   - their time derivatives (factors s and sχ̂), written out the same way as for the GDM disk eigenmodes.
+5. Evaluation notes:
+   - Jₙ(mkr) for complex m needs complex Bessel functions (AMOS zbesj; cgmx uses cBessel.f and zbsubs.f);
+   - the outer series needs only real rjbesl/rybesl;
+   - how many terms to keep and the overflow handling are the same as before.
+6. Example parameters with checked values:
+   - the paper's case: outer N_P = 1 with (1, .1, 1, .2); inner N_P = 2 with (1.2, 1.4), (.1, .15), (.8, 1.2), (.05, .09); k = 3·2π; a = 0.4. For Maxwell it reports s = (−0.050417, −18.8755) for the non-resonant mode and (−0.099583, −0.993642) for the resonant one.
+   - That s depends only on the outer material. So I can check that our root solver reproduces the paper's s, after converting their ε₀ and coefficients to CgWave's scaling (the scaling needs care). The interior and the coefficients will differ from cgmx because of the different flux condition.
+   - Also a CgWave-style example (k = 2π, the ρ and κ values we used for the plane interface, N_P = 1 and 2) with a table of s, K₂, m and the first few aₙ.
+7. Numerical verification with scipy (which handles complex arguments in jv/jvp):
+   - the interface conditions to round-off with complex m;
+   - the GDM equations in each domain, including P;
+   - the χ̂ → 0 limit agreeing with the non-dispersive coefficients.
+8. Resonant mode: a remark that the outer dispersion relation also has material roots (like the paper's "R-mode"). Every root gives an exact solution; by default the code picks the wave-like one.
+9. Planned implementation: compute s, K₂ and the coefficients once; fill P in each dispersive domain; bring in the complex Bessel routines. An alternative would be to evaluate Jₙ(K₂r) for complex argument with a power series or recurrence; that's fine for |K₂a| ≈ 3, but AMOS is more robust.
+
+Two questions before I start:
+- Should the solution follow CgWave's own interface conditions ([u] = 0, [κ ∂_n u] = 0)? I recommend that, so it can verify the code. The alternative is matching cgmx's Maxwell-form conditions.
+- Would the more detailed document you mentioned help? For the dispersive case it could confirm the cgmx conventions (the ε̂ scaling and root choice), mostly so that our comparison with the paper's s values is right.
+
+Cooked for 29s · done 3:46 PM
+
+❯ Use the CgWave interface conditions and go ahead with the documentation
+
+I'll check the dispersive version numerically first, then write the section.
+
+  Verifying dispersive disk scattering solution numerically
+
+Your ghost-line fix works: on the innerOuterFixed grids, disk scattering with -upwind=1 converges at the expected rates for both the non-dispersive and the GDM (case B) problems.
+
+Max errors at t=0.5 with upwinding (same parameters as your memo examples):
+
+┌──────────────────┬───────┬────────┬────────┬────────┬─────────┐
+│       case       │ order │   e2   │   e4   │   e8   │   e16   │
+├──────────────────┼───────┼────────┼────────┼────────┼─────────┤
+│ no dispersion, u │ 2     │ 4.5e-3 │ 1.2e-3 │ 3.0e-4 │ 7.6e-5  │
+├──────────────────┼───────┼────────┼────────┼────────┼─────────┤
+│ GDM B, u         │ 2     │ 4.4e-3 │ 1.1e-3 │ 2.9e-4 │ 7.3e-5  │
+├──────────────────┼───────┼────────┼────────┼────────┼─────────┤
+│ GDM B, P         │ 2     │ 4.4e-4 │ 1.1e-4 │ 2.8e-5 │ 6.9e-6  │
+├──────────────────┼───────┼────────┼────────┼────────┼─────────┤
+│ no dispersion, u │ 4     │ 6.2e-3 │ 1.2e-6 │ 7.1e-8 │ 4.4e-9  │
+├──────────────────┼───────┼────────┼────────┼────────┼─────────┤
+│ GDM B, u         │ 4     │ 6.3e-3 │ 1.6e-6 │ 1.2e-7 │ 8.8e-9  │
+├──────────────────┼───────┼────────┼────────┼────────┼─────────┤
+│ GDM B, P         │ 4     │ 1.0e-3 │ 1.6e-7 │ 1.2e-8 │ 7.5e-10 │
+└──────────────────┴───────┴────────┴────────┴────────┴─────────┘
+
+- Order 2 has ratios of about 3.9. Order 4 has ratios of about 13–17 from e4 to e16.
+- Order-4 e2 is a large outlier (6e-3). It's probably just too coarse for the .order4.ng3 grid, but you may want to look at it.
+- Long runs to t=5 on e8 with upwinding stay bounded. Without upwinding these runs went unstable. Final max errors were about 3e-3 at order 2, 7e-7 at order 4, and 4e-7 at order 4 GDM.
+  
+
+>>>>>>>>>>>>> GDM and non-GDM disk eigenmodes <<<<<<<<<<<<<<<<<
+
+
+I've put the corner flag back and rebuilt cgWave. applyBoundaryConditions.bC now has the P interpolation fix and the original assignCornerGhostPoints line ("this is needed for 3D order 4"). The checkWave run I had started with the flag disabled never ran.
+
+What the cylinder runs show (pipeze*, mode n=2, m=1, m_z=1, radius 0.5):
+- Roots: cgWave's k values are right, k = 17.1251 (Dirichlet) and 13.7753 (Neumann), and the GDM roots it prints look reasonable.
+- Dirichlet: stable to t=1.5 at order 4, with or without upwinding. GDM and non-dispersive errors are essentially the same.
+- Order 2 and 2D: order 2 in 3D is stable. The 2D disk at order 4 with Neumann conditions is stable to t=5.
+- Neumann, order 4, 3D: unstable when GDM is on.
+
+┌────────────────────────────────────────┬────────────────────────────────────────────────────────────┐
+│    Run (pipeze4, Neumann, order 4)     │                           Result                           │
+├────────────────────────────────────────┼────────────────────────────────────────────────────────────┤
+│ non-dispersive, no upwinding           │ grows from about t=0.9                                     │
+├────────────────────────────────────────┼────────────────────────────────────────────────────────────┤
+│ non-dispersive, upwinding              │ stable to t=2                                              │
+├────────────────────────────────────────┼────────────────────────────────────────────────────────────┤
+│ GDM, upwinding                         │ blows up from about t=1                                    │
+├────────────────────────────────────────┼────────────────────────────────────────────────────────────┤
+│ GDM with all coefficients zero (P ≡ 0) │ same blow-up, so the problem isn't the dispersive coupling │
+├────────────────────────────────────────┼────────────────────────────────────────────────────────────┤
+│ GDM, corner flag disabled (experiment) │ stable to t=2, matching the non-dispersive errors exactly  │
+└────────────────────────────────────────┴────────────────────────────────────────────────────────────┘
+
+So GDM switches on the corner and edge ghost assignment in cornersWave. With the default one-sided boundary conditions, that assignment is unstable at Neumann edges in 3D at order 4. If it only extrapolates the edge and corner ghosts there, that would fit what we're seeing. A non-dispersive run with -bcApproach=cbc also uses the corner assignment and is stable, so the compatibility-condition version of the edge treatment seems to be fine.
+
+
+I added three GDM disk regression tests and updated the documentation, including the Neumann trouble. make -C checkWave passes all 71 tests (68 old plus the 3 new ones). The PDF builds with no errors, no overfull boxes and no undefined references (69 pages).
+
+Regression tests (in checkWave/testsWave, all on sice2 with the Taylor first step, t = 0.2; the cgWave-printed roots match the doc table):
+- diskGDMOrder2: order 2, Dirichlet, N_P = 2.
+- diskGDMOrder4: order 4, Dirichlet, N_P = 2.
+- diskGDMOrder4Neumann: order 4, Neumann, the stronger GDM set.
+
+All three are 2D, which has no Neumann instability. I didn't add a cylinder test: there's no pipe grid in checkWave/grids, and only Dirichlet would be safe there.
+
+doc/tex/diskEigenmodeExactSolution.tex:
+- amp: the non-dispersive formula now includes the amplitude, and the options table lists -amp. The "amp is ignored" note is now a history note saying the diskEig* check files were regenerated.
+- Implementation: "Implementation (planned)" is now "Implementation", with an example command. It notes these were the first GDM tests on overset grids and that they exposed the missing P interpolation.
+- Disk results: a convergence table for mode (1,1) at t = 1. It shows u and P at orders 2 and 4, Dirichlet and Neumann, for no dispersion, N_P = 1, N_P = 2 and the stronger set, with the sice16 error and the sice8/sice16 ratio. It also says 2D Neumann at order 4 is stable to at least t = 5.
+- Cylinder results: the pipe grids, mode (2,1,1) with its k values, and an example command. With Dirichlet the scheme converges and is stable to t = 1.5; at t = 0.5 the order-4 errors are 3.9e-3 on pipeze2 and 2.2e-4 on pipeze4.
+- "Trouble with Neumann boundary conditions in 3D":
+  - order-4 GDM is unstable on pipeze4, from about t = 0.5 without upwinding and about t = 1 with it;
+  - the non-dispersive run is stable with upwinding;
+  - the same blow-up happens with all GDM coefficients zero;
+  - turning off the edge and corner ghost assignment for GDM made it stable, so that treatment needs improving (it may only be extrapolating).
+
+  For now the section recommends Dirichlet conditions for cylinder tests.
+- Regression tests: a short paragraph listing the three new tests.
+
+doc/tex/implementationNotes.tex:
+- Bugs found and fixed: a new entry for the P interpolation bug and its fix.
+- Known limitations: a new entry for the 3D order-4 Neumann GDM instability and its link to cornersWave.
+
+Memory: I deleted the amp note now that it's fixed.
+
+All uncommitted changes from this work:
+- src/userDefinedKnownSolution.{bC,C} (GDM eigenmodes, amp)
+- src/applyBoundaryConditions.{bC,C} and src/CgWave.C (P interpolation)
+- checkWave/testsWave, the 3 new results/diskGDM*.check files and the 6 regenerated results/diskEig*.check files
+- doc/tex/diskEigenmodeExactSolution.tex, doc/tex/implementationNotes.tex, doc/tex/numericalResults.tex, doc/cgWave.tex and doc/cgWave.pdf
+
+The plane-wave interface work from earlier is also still uncommitted: conv/tests.conv, conv/Makefile and the tables in doc/tables/.
+
+
+>>>>>>>>>>>>>>>>>>>> plane wave interface <<<<<<<<<<<<<<<<<<<<<<<<
+I have a plan for the plane-wave interface convergence tables, covering both the dispersive and non-dispersive cases. I haven't run anything or changed any files yet.
+
+What I checked
+- The exact solution reads the interface position and normal from the grid. It works in 2D and 3D and supports several polarization vectors on each side.
+- Your memo runs on twoSquares FD44 GDM already converge at fourth order: 6.1e-5 at G4, 3.7e-6 at G8, a ratio of about 16.5.
+- Interface grids in ~/grids:
+  - twoSquares and twoNonSquares go from e1 to e128 at orders 2 and 4.
+  - twoBoxes and twoNonBoxes go from e1 to e16, but twoBoxes e16 exists only at order 4.
+  - There are no rotated or curved interface grids.
+
+Step 1: add a planeWaveInterface option to conv/tests.conv
+
+conv.p can't run these cases yet: it passes GDM coefficients for domain 1 only. The new option would:
+- use runs/known/known.cmd with -known=planeWaveInterface -bc=e -setKnownOnBoundaries=0 -numDomains=2;
+- use the grid names <cg>Interfacee<N>.order<order>;
+- accept -npvd2, -a0d2, -a1d2, -b0d2, -b1d2 and -alphaPd2, and pass them on;
+- pass both values of rho and kappa;
+- label output files and captions with both domains' GDM settings (for example _GDM1-1), so dispersive and non-dispersive tables don't overwrite each other.
+
+Before building tables, I'll do one run to confirm that cgWave.check gives the P error the way conv.p expects when there are two GDM domains. If it doesn't, I'll adjust the parsing.
+
+Step 2: quick checks before the full runs
+
+Short runs at G2, G4 and G8 for each case, to confirm the rates and catch problems:
+- 2D: twoSquares, which uses the 22r/24r routines, and twoNonSquares, which uses 22c/24c.
+- 3D: twoBoxes and twoNonBoxes, with kz=1.
+
+Step 3: the runs
+
+Settings shared by all runs:
+- -rho=1 2 -kappa=2 3 -kx=1 -ky=1, plus -kz=1 in 3D. Oblique incidence makes both the reflected and transmitted waves non-trivial.
+- -tf=.5, which is long enough for several reflections at the interface.
+- -useKnownFirstStep=0, so the new Taylor first step is part of what's being verified.
+
+┌──────┬──────────────────────────────────────────────────────────────┬──────────────────────────────────────┬────────────────────────┐
+│ Case │                            Model                             │        2D grids (orders 2, 4)        │ 3D grids (orders 2, 4) │
+├──────┼──────────────────────────────────────────────────────────────┼──────────────────────────────────────┼────────────────────────┤
+│ A    │ non-dispersive (-dm=none)                                    │ twoSquares, twoNonSquares, e2 to e32 │ twoNonBoxes, e1 to e8  │
+├──────┼──────────────────────────────────────────────────────────────┼──────────────────────────────────────┼────────────────────────┤
+│ B    │ GDM, 1 polarization vector per side (your memo coefficients) │ same                                 │ same                   │
+├──────┼──────────────────────────────────────────────────────────────┼──────────────────────────────────────┼────────────────────────┤
+│ C    │ GDM, 2 vectors on the left and 1 on the right                │ twoNonSquares only                   │ —                      │
+└──────┴──────────────────────────────────────────────────────────────┴──────────────────────────────────────┴────────────────────────┘
+
+Case C exercises the fix for coupling several polarization vectors. Each table reports u and P errors with their rates.
+
+Step 4: conv/Makefile targets
+
+Add planeWaveInterface and dispersivePlaneWaveInterface targets, following the pattern of gdmTZ. Each runs conv.p and copies the tables to doc/tables/ with relabelled \labels, so the tables can be regenerated later.
+
+Step 5: documentation
+
+Add a subsection "Numerical verification" at the end of doc/tex/planeInterfaceExactSolution.tex, with one non-dispersive group and one dispersive group of tables. I'll also add a cross-reference from the verification part of gdmInterface.tex.
+
+Defaults I'll use unless you say otherwise
+- 3D: twoNonBoxes only, because the 2D runs already cover both the rectangular and curvilinear routines.
+- Table location: the exact-solution section rather than numericalResults.tex.
+- Not in scope: fixing the missing curved-interface test.
+
+Say go to start with steps 1–2, or let me know if you want different grids, settings or table placement.
+
+
+
+**************************************
 ***** Sat Nov 28, 2026
+
+---------- ADD takeFirstStep for GDM ----------
+
+------------ COMMIT FILES TO THE REPO ------------
+
+The commit is complete: a fresh clone of the committed HEAD (2bae13b) builds and passes all the regression tests.
+
+- Build: make -j4 in the clone builds bin/cgWave and bin/cgwh with no errors (about 3 minutes). So nothing the build needs is left uncommitted.
+- Regression tests (make check) in the clone:
+  - cgWave: all 62 tests pass, including the 26 new GDM tests;
+  - WaveHoltz: all 16 pass;
+  - EigenWave: all 4 pass, with 4 warnings.
+- The EigenWave warnings are changed iteration counts on the WaveHoltz/EigenWave side. For example, box1Order2 now takes 154 wave solves where the reference has 105, and finds 23 eigenvalues instead of 18. Your working copy shows the same warnings (checkEigen/checkEigen.results), so the commit didn't cause them; they're older and unrelated to the GDM work. You may want to look at them, or refresh those reference counts, at some point.
+
+The clone is in /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/cleanclone; it's in the scratchpad, so it can just be left there.
+
+Still to do:
+- Untracked leftovers (42): unreferenced doc/codes and doc/fig files, 10 older src/ variants, checkOld files and doc/bib/Makefile.
+- Code:
+  - remove or quiet the debug>2 residual prints in the GDM interface routines;
+  - takeFirstStep doesn't assign P for GDM;
+  - possibly cache the 24c and 34c interface matrices.
+- Testing: a curved-interface grid test, for the metric-derivative terms in the curvilinear routines.
+- Docs and tables:
+  - the off-by-one nonBox row labels in the conv tables;
+  - the duplicate table:planeWaveOrder{2,4}max labels;
+  - the \cite{??} on page 15.
+- cgmx: check it for the domain-2 dr1,dx1 bug and for the N_P > 1 interface coupling, as noted in section 11 of the doc.
 
 
 ------------ FIX INTERFACE npv>1 ------------

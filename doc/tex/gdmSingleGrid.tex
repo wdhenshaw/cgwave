@@ -163,7 +163,7 @@ at all points. The combination of fourth order in space with second order in tim
 (\texttt{orderInTime=2}) is not implemented for the GDM equations.
 
 % ---------------------------------------------------------------------------------------------------
-\subsection{Boundary conditions, time-step and start-up} \label{sec:gdmBCs}
+\subsection{Boundary conditions and time-step} \label{sec:gdmBCs}
 
 \mni\textbf{Boundary conditions.} The boundary conditions on $u$ are the same as for the non-dispersive problem.
 There are no physical boundary conditions on $P_m$; the values of $P_m$ on the ghost points
@@ -175,10 +175,139 @@ These ghost values are only needed by the fourth-order scheme, which uses $\Lap_
 (no reduction is made for the GDM terms). The schemes have been observed to be stable with \texttt{cfl=.9}
 for the test cases considered here.
 
-\mni\textbf{Start-up.} The scheme requires $U$ and $P_m$ at $t=0$ and $t=\dt$.
-For the computations reported here the solution at $t=\dt$ is set from the known (or TZ) solution
-(command \texttt{use known for first step}). Note: the default Taylor-series first step
-(\texttt{takeFirstStep}) does not currently assign $P_m$ at $t=\dt$.
+% ---------------------------------------------------------------------------------------------------
+\subsection{The first time step} \label{sec:gdmFirstStep}
+
+The three-level schemes of Sections~\ref{sec:gdmOrder2} and~\ref{sec:gdmOrder4} require $U$ and $P_m$ at $t=0$ and
+$t=\dt$. For the non-dispersive wave equation CgWave computes the solution at $t=\dt$ from a Taylor series in time
+(routine \texttt{takeFirstStep}),
+\ba
+  U^1 = u_0 + \dt\, u_1 + \f{\dt^2}{2}\big( c^2\Lap_h u_0 + \fu \big)
+        + \f{\dt^3}{6}\big( c^2\Lap_h u_1 + \p_t\fu \big)
+        + \f{\dt^4}{24}\big( c^4\Lap_h^2 u_0 + c^2\Lap_h\fu + \p_t^2\fu \big) + \ldots, \label{eq:firstStepNonDispersive}
+\ea
+where $u_0(\xv)=u(\xv,0)$ and $u_1(\xv)=\p_t u(\xv,0)$ are the initial conditions, the forcing is evaluated at $t=0$,
+and the terms are retained up to order $\dt^p$ for a scheme of order $p$ (the time derivatives of $u$ have been
+replaced by spatial derivatives using the equation $\p_t^2 u = c^2\Lap u + \fu$). The same approach is used for the GDM
+equations, with the time derivatives of $u$ and $P_m$ at $t=0$ replaced using the equations~\eqref{eq:gdmScaled}.
+
+\mni\textbf{Initial conditions.} For the GDM equations the initial conditions must provide
+\ba
+  u(\xv,0)=u_0(\xv), \quad \p_t u(\xv,0)=u_1(\xv), \quad
+  P_m(\xv,0)=P_{m,0}(\xv), \quad \p_t P_m(\xv,0)=P_{m,1}(\xv), \qquad m=1,\ldots,\Npv .
+\ea
+(For twilight-zone or known solutions these are obtained from the exact solution; in the code
+\texttt{getInitialConditions(\ldots,getTimeDerivative=true)} returns $u_1$ and $P_{m,1}$.)
+
+\mni\textbf{Second-order accurate first step.}
+A second-order accurate scheme requires the solution at $t=\dt$ with a local error of $O(\dt^3)$, so the Taylor series
+\ba
+  w(\xv,\dt) = w(\xv,0) + \dt\,\p_t w(\xv,0) + \f{\dt^2}{2}\,\p_t^2 w(\xv,0) + O(\dt^3), \qquad w=u,~P_m,
+\ea
+is used. The second time derivatives at $t=0$ are given by the GDM equations~\eqref{eq:gdmScaled}. The equation for
+$P_m$ gives $\p_t^2 P_m$ directly in terms of the initial data,
+\bse
+\label{eq:gdmFirstStep2}
+\ba
+  & \p_t^2 P_m(\xv,0) = -b_{1,m} P_{m,1} - b_{0,m} P_{m,0} + a_{0,m} u_0 + a_{1,m} u_1 + f_{P,m}(\xv,0), \qquad m=1,\ldots,\Npv,
+       \label{eq:gdmFirstStepPtt}
+\ea
+and then the equation for $u$ gives
+\ba
+  & \p_t^2 u(\xv,0) = c^2\Lap_h u_0 - \alphaP \sum_{m=1}^{\Npv} \p_t^2 P_m(\xv,0) + \fu(\xv,0) .  \label{eq:gdmFirstStepUtt}
+\ea
+The solution at the first time step is then
+\ba
+  & P_m^1 = P_{m,0} + \dt\, P_{m,1} + \f{\dt^2}{2}\, \p_t^2 P_m(\xv,0), \qquad m=1,\ldots,\Npv, \\
+  & U^1   = u_0 + \dt\, u_1 + \f{\dt^2}{2}\, \p_t^2 u(\xv,0) .
+\ea
+\ese
+Note that:
+\begin{itemize}
+  \item The first step is explicit and only requires the Laplacian of $u_0$ (no spatial derivatives of $P_m$ are needed).
+  \item For a non-dispersive domain ($\Npv=0$) it reduces to the existing first step~\eqref{eq:firstStepNonDispersive}
+        (to second order).
+  \item The polarization vectors are coupled only through the sum in~\eqref{eq:gdmFirstStepUtt}, which
+        uses the values of $\p_t^2 P_m$ already computed from~\eqref{eq:gdmFirstStepPtt}; no linear system needs to be
+        solved (in contrast to the interface conditions, Section~\ref{sec:gdmPtt}, where $u$ and $P_m$ are needed at the
+        new time).
+  \item For twilight-zone forcing, $\fu$ and $f_{P,m}$ are given by~\eqref{eq:gdmTZforcing} evaluated at $t=0$.
+        Note that $\fu$ includes the term $\alphaP\sum_m \p_t^2 P_{m,e}$, which is not present in the non-dispersive
+        forcing that is currently added in \texttt{takeFirstStep}.
+  \item The approximation is exact for solutions that are quadratic in time (when $\Lap_h u_0$ is exact),
+        so polynomial twilight-zone solutions of degree two in time (and degree $p$ in space) are computed exactly.
+  \item After the first step the boundary conditions are applied to $U^1$, the ghost values of $P_m^1$ are assigned by
+        extrapolation, and the interface conditions are applied; these use $U^1$, $P_m^1$ (new time) and
+        $u_0$, $P_{m,0}$ (current time), all of which are available.
+\end{itemize}
+\mni\textbf{Fourth-order accurate first step.}
+A fourth-order accurate scheme requires the solution at $t=\dt$ with a local error of $O(\dt^5)$,
+\ba
+  w(\xv,\dt) = w(\xv,0) + \dt\,\p_t w + \f{\dt^2}{2}\,\p_t^2 w + \f{\dt^3}{6}\,\p_t^3 w + \f{\dt^4}{24}\,\p_t^4 w + O(\dt^5),
+        \qquad w=u,~P_m,
+\ea
+with the time derivatives evaluated at $t=0$. The second time derivatives are given by~\eqref{eq:gdmFirstStepPtt}
+and~\eqref{eq:gdmFirstStepUtt}. Differentiating the GDM equations~\eqref{eq:gdmScaled} in time gives the third and
+fourth time derivatives in terms of lower time derivatives that have already been computed
+(all quantities at $t=0$):
+\bse
+\label{eq:gdmFirstStep4}
+\ba
+  & \p_t^3 P_m = -b_{1,m}\,\p_t^2 P_m - b_{0,m} P_{m,1} + a_{0,m} u_1 + a_{1,m}\,\p_t^2 u + \p_t f_{P,m},  \label{eq:gdmFirstStepPttt}\\
+  & \p_t^3 u   = c^2\Lap_h u_1 - \alphaP\sum_m \p_t^3 P_m + \p_t\fu,                                        \label{eq:gdmFirstStepUttt}\\
+  & \p_t^4 P_m = -b_{1,m}\,\p_t^3 P_m - b_{0,m}\,\p_t^2 P_m + a_{0,m}\,\p_t^2 u + a_{1,m}\,\p_t^3 u + \p_t^2 f_{P,m}, \label{eq:gdmFirstStepPtttt}\\
+  & \p_t^4 u   = c^2\Lap_h\big(\p_t^2 u\big) - \alphaP\sum_m \p_t^4 P_m + \p_t^2\fu .                       \label{eq:gdmFirstStepUtttt}
+\ea
+The term $c^2\Lap_h(\p_t^2 u)$ in~\eqref{eq:gdmFirstStepUtttt} is evaluated by applying $c^2\Lap_h$ to~\eqref{eq:gdmFirstStepUtt}
+and~\eqref{eq:gdmFirstStepPtt},
+\ba
+  & c^2\Lap_h\big(\p_t^2 u\big) = c^4\Lap_h^2 u_0 - \alphaP\sum_m c^2\Lap_h\big(\p_t^2 P_m\big) + c^2\Lap\fu, \\
+  & c^2\Lap_h\big(\p_t^2 P_m\big) = c^2\Big( -b_{1,m}\Lap_h P_{m,1} - b_{0,m}\Lap_h P_{m,0} + a_{0,m}\Lap_h u_0 + a_{1,m}\Lap_h u_1
+             + \Lap f_{P,m} \Big) .
+\ea
+\ese
+The solution at the first time step is then
+\bse
+\label{eq:gdmFirstStep4Update}
+\ba
+  & P_m^1 = P_{m,0} + \dt\, P_{m,1} + \f{\dt^2}{2}\,\p_t^2 P_m + \f{\dt^3}{6}\,\p_t^3 P_m + \f{\dt^4}{24}\,\p_t^4 P_m , \\
+  & U^1   = u_0 + \dt\, u_1 + \f{\dt^2}{2}\,\p_t^2 u + \f{\dt^3}{6}\,\p_t^3 u + \f{\dt^4}{24}\,\p_t^4 u .
+\ea
+\ese
+Notes:
+\begin{itemize}
+  \item As in the second-order case, the polarization vectors are coupled only through sums of quantities that have
+        already been computed, so the formulas are evaluated in the order
+        $\p_t^2 P_m \rightarrow \p_t^2 u \rightarrow \p_t^3 P_m \rightarrow \p_t^3 u \rightarrow \p_t^4 P_m \rightarrow \p_t^4 u$.
+  \item Accuracy of the spatial operators: the $\dt^2$ term requires a fourth-order accurate $\Lap_h u_0$, while the
+        terms multiplying $\dt^3$ and $\dt^4$ only require second-order accuracy (as in the non-dispersive first step,
+        where $\Lap_h^2 u_0$ is evaluated with second-order accurate operators). Using fourth-order accurate Laplacians for
+        $\Lap_h u_1$, $\Lap_h P_{m,0}$ and $\Lap_h P_{m,1}$ costs little and makes the first step exact for polynomial
+        twilight-zone solutions of degree four in space (a second-order accurate Laplacian of a quartic polynomial has a
+        constant error). Note that $P_m^1$ only requires $\Lap_h u_0$ and $\Lap_h u_1$; the Laplacians of $P_{m,0}$ and
+        $P_{m,1}$ only appear in $\p_t^4 u$.
+  \item The Laplacians of $u_1$, $P_{m,0}$ and $P_{m,1}$ use values on the ghost points at $t=0$. For twilight-zone and known
+        solutions these are assigned from the exact solution; for other initial conditions the ghost values of $u_1$,
+        $P_{m,0}$, $P_{m,1}$ must be assigned (e.g.~by the boundary conditions or extrapolation) before the first step.
+  \item The forcing terms $\fu$, $\p_t\fu$, $\p_t^2\fu$, $\Lap\fu$, $f_{P,m}$, $\p_t f_{P,m}$, $\p_t^2 f_{P,m}$ and
+        $\Lap f_{P,m}$ are evaluated at $t=0$; for twilight-zone forcing they follow from~\eqref{eq:gdmTZforcing} and are
+        the same quantities as those used in the fourth-order scheme (macro \texttt{getGDMForcing44}).
+  \item For a non-dispersive domain ($\Npv=0$) the formulas reduce to the existing first step~\eqref{eq:firstStepNonDispersive}.
+  \item The Taylor series is exact for polynomials of degree four in time. (The fourth-order GDM scheme itself is not exact
+        for degree four in time, see Section~\ref{sec:gdmVerification}, so polynomial tests of the full scheme should use
+        degree two in time.)
+\end{itemize}
+
+\mni\textbf{Current status.} The second and fourth-order accurate GDM first steps~\eqref{eq:gdmFirstStep2}
+and~\eqref{eq:gdmFirstStep4}--\eqref{eq:gdmFirstStep4Update} are implemented in \texttt{takeFirstStep} (Nov 28, 2026)
+and are used when the option \texttt{use known for first step} is turned off. With polynomial twilight-zone solutions the
+error at $t=\dt$ is at round-off level (degree two in time for the second-order version; degree up to four in time and
+space for the fourth-order version) on single grids and across interfaces, for any number of polarization vectors.
+With trigonometric twilight-zone solutions the expected convergence rates are obtained, with errors close to those obtained
+with the exact solution at $t=\dt$. (Across an interface the ghost values at $t=\dt$ are determined by the interface
+conditions rather than the exact solution; for polynomials of degree four in time this gives the truncation-level errors of
+the fourth-order interface conditions, see Table~\ref{tab:gdmInterfaceDt}, which decrease as $\dt\rightarrow0$.)
+Several cases are included in the regression tests (\texttt{*GDMFirstStep*}).
 
 % ---------------------------------------------------------------------------------------------------
 \subsection{Twilight-zone forcing} \label{sec:gdmTZ}

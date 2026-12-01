@@ -46,6 +46,48 @@ gdmTZ:
 	conv.p tests.conv $(GDMTZ) -cg=nonBox -order=4 -ng=3
 	sed 's/label{table:tzOrder4max}/label{table:gdmTZnonBoxOrder4}/' results/tz_nonBox_Order4_std_oneSided_GDM1maxNormConvTable.tex > ../doc/tables/tz_nonBox_Order4_std_oneSided_GDM1maxNormConvTable.tex
 
+# --- Plane wave hitting a planar material interface (two domains) *new* Nov 29, 2026 ---
+#   planeWaveInterface           : no dispersion
+#   dispersivePlaneWaveInterface : GDM (npv=1 in both domains, and npv=2 / npv=1)
+# Note: tests.conv finds cgWave through $CGWAVE, which is set here to this repo.
+PWI = CGWAVE=$(abspath ..) ./conv.p tests.conv -option=planeWaveInterface -tf=.5 -tp=.1 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0
+PWI2D = -kx=1 -ky=1 -resStart=2 -ng=6
+PWI3D = -kx=1 -ky=1 -kz=1 -ng=4
+PWIGDMR = -npvd2=1 -a0d2=2 1.5 -a1d2=.2 .25 -b0d2=3 2 -b1d2=.3 .25
+PWIGDM11 = -dm=gdm -npv=1 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 $(PWIGDMR)
+PWIGDM21 = -dm=gdm -npv=2 -a0=1 1.1 -a1=.1 .15 -b0=1 1.5 -b1=.1 .2 $(PWIGDMR)
+# copy a table to the doc with a new label: $(call pwiTable,<cg>,<order>,<dmName>,<label>)
+pwiTable = sed 's/label{table:planeWaveInterfaceOrder$(2)max}/label{table:$(4)}/' results/planeWaveInterface_$(1)_Order$(2)_std_oneSided$(3)maxNormConvTable.tex > ../doc/tables/planeWaveInterface_$(1)_Order$(2)_std_oneSided$(3)maxNormConvTable.tex
+
+planeWaveInterface:
+	for o in 2 4; do \
+	  $(PWI) $(PWI2D) -dm=none -cg=twoSquaresInterface    -order=$$o; \
+	  $(PWI) $(PWI2D) -dm=none -cg=twoNonSquaresInterface -order=$$o; \
+	  $(PWI) $(PWI3D) -dm=none -cg=twoNonBoxesInterface   -order=$$o; \
+	done
+	$(call pwiTable,twoSquaresInterface,2,,pwiTwoSquaresOrder2)
+	$(call pwiTable,twoSquaresInterface,4,,pwiTwoSquaresOrder4)
+	$(call pwiTable,twoNonSquaresInterface,2,,pwiTwoNonSquaresOrder2)
+	$(call pwiTable,twoNonSquaresInterface,4,,pwiTwoNonSquaresOrder4)
+	$(call pwiTable,twoNonBoxesInterface,2,,pwiTwoNonBoxesOrder2)
+	$(call pwiTable,twoNonBoxesInterface,4,,pwiTwoNonBoxesOrder4)
+
+dispersivePlaneWaveInterface:
+	for o in 2 4; do \
+	  $(PWI) $(PWI2D) $(PWIGDM11) -cg=twoSquaresInterface    -order=$$o; \
+	  $(PWI) $(PWI2D) $(PWIGDM11) -cg=twoNonSquaresInterface -order=$$o; \
+	  $(PWI) $(PWI2D) $(PWIGDM21) -cg=twoNonSquaresInterface -order=$$o; \
+	  $(PWI) $(PWI3D) $(PWIGDM11) -cg=twoNonBoxesInterface   -order=$$o; \
+	done
+	$(call pwiTable,twoSquaresInterface,2,_GDM1-1,pwiTwoSquaresOrder2GDM11)
+	$(call pwiTable,twoSquaresInterface,4,_GDM1-1,pwiTwoSquaresOrder4GDM11)
+	$(call pwiTable,twoNonSquaresInterface,2,_GDM1-1,pwiTwoNonSquaresOrder2GDM11)
+	$(call pwiTable,twoNonSquaresInterface,4,_GDM1-1,pwiTwoNonSquaresOrder4GDM11)
+	$(call pwiTable,twoNonSquaresInterface,2,_GDM2-1,pwiTwoNonSquaresOrder2GDM21)
+	$(call pwiTable,twoNonSquaresInterface,4,_GDM2-1,pwiTwoNonSquaresOrder4GDM21)
+	$(call pwiTable,twoNonBoxesInterface,2,_GDM1-1,pwiTwoNonBoxesOrder2GDM11)
+	$(call pwiTable,twoNonBoxesInterface,4,_GDM1-1,pwiTwoNonBoxesOrder4GDM11)
+
 # ++++++++++++++++++++++++++++++++++++++++++++++++++++
 # +++++++++++++++ RUNS FOR WIMP PAPER ++++++++++++++++
 # ++++++++++++++++++++++++++++++++++++++++++++++++++++

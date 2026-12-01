@@ -867,23 +867,15 @@ end if
 #endMacro
 
 
-! *********************************************************************
-! ********** MACROS FOR DISPERSIVE INTERFACE CONDITIONS ***************
-! *********************************************************************
-#Include "dispersiveInterfaceMacros.h"
-
-#Include "dispersiveInterfaceMacros2d.h"
+! Note: the Maxwell dispersive and unified interface macros (dispersiveInterfaceMacros.h,
+!  dispersiveInterfaceMacros2d.h, unifiedInterfaceMacros.h) are no longer included -- the scalar wave
+!  GDM interface uses gdmInterfaceMacros.h  *wdh* Nov 28, 2026
 
 ! *********************************************************************
 ! ********** MACROS FOR NONLINEAR INTERFACE CONDITIONS ****************
 ! *********************************************************************
 ! #Include "nonlinearInterfaceMacros.h"
 ! #Include "nonlinearInterfaceMacros24r.h"
-
-! *********************************************************************
-! ********** MACROS FOR Unified INTERFACE CONDITIONS ****************
-! *********************************************************************
-#Include "unifiedInterfaceMacros.h"
 
 ! *********************************************************************
 ! ********** MACROS FOR GDM INTERFACE CONDITIONS (scalar wave) ********
@@ -2214,7 +2206,7 @@ end if
 #beginMacro assignInterfaceMacro22r(MODEL)
 
 
- write(*,'("assignInterfaceMacro22r called: for dispersive=",i3," model=MODEL...")') dispersive
+ ! write(*,'("assignInterfaceMacro22r called: for dispersive=",i3," model=MODEL...")') dispersive
 
 
 #perl $DIM=2; $GRIDTYPE="rectangular"; $ORDER=2;
@@ -2305,19 +2297,14 @@ end if
     #If #MODEL eq "none"
       assignInterfaceGhost22c()
     #End
-  else if( useUnifiedInterfaceMacros.eq.1 ) then
-    ! Use Qing's unified interface macros
+  else if( useNonlinearModel.eq.0 ) then
+    ! dispersive (GDM)
     #If #MODEL eq "gdm"
       ! *new* Nov 27, 2026 -- scalar wave GDM interface
       assignGDMInterfaceGhost22c()
       ! Maxwell version: assignUnifiedInterfaceGhost22c()
     #End
 
-  else if( useNonlinearModel.eq.0 )then
-    ! dispersive case
-    #If #MODEL eq "gdm"
-      assignDispersiveInterfaceGhost22c()
-    #End 
   else
     ! nonlinear model
     #If #MODEL eq "mla"
@@ -2461,9 +2448,9 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
        assignInterfaceGhost22r( PREDICT_ORDER_4 )
      #End
 
-   else if( useUnifiedInterfaceMacros.eq.1 ) then
+   else
 
-     ! Use Qing's unified interface macros
+     ! dispersive (GDM)
      #If #MODEL eq "gdm"
        ! *new* Nov 27, 2026 -- scalar wave GDM interface
        assignGDMInterfaceGhost22r( PREDICT_ORDER_4 )
@@ -2493,20 +2480,14 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
        assignInterfaceGhost24r()
      #End
 
-   else if( useUnifiedInterfaceMacros.eq.1 ) then
-    ! Use Qing's unified interface macros
+   else if( useNonlinearModel.eq.0 ) then
+    ! dispersive (GDM)
     #If #MODEL eq "gdm"
       ! *new* Nov 27, 2026 -- scalar wave GDM interface
       assignGDMInterfaceGhost24r()
       ! Maxwell version: assignUnifiedInterfaceGhost24r()
     #End
 
-   else if( useNonlinearModel.eq.0 )then
-     ! dispersive case
-     #If #MODEL eq "gdm"
-       ! *new* Feb 1, 2021
-       assignDispersiveInterfaceGhost24r()
-     #End 
    else
      ! nonlinear dispersive case
      #If #MODEL eq "mla"
@@ -2536,7 +2517,7 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
 !================================================================================================
 #beginMacro assignInterfaceMacro24c(MODEL)
 
-write(*,'("assignInterfaceMacro24c: model=MODEL dispersive=",i4)')  dispersive
+!write(*,'("assignInterfaceMacro24c: model=MODEL dispersive=",i4)')  dispersive
 
 #perl $DIM=2; $GRIDTYPE="curvilinear"; $ORDER=4;
   
@@ -2605,8 +2586,8 @@ write(*,'("assignInterfaceMacro24c: model=MODEL dispersive=",i4)')  dispersive
         assignInterfaceGhost22c()
       #End 
 
-   else if( useUnifiedInterfaceMacros.eq.1 ) then
-     ! Use Qing's unified interface macros
+   else
+     ! dispersive (GDM)
      #If #MODEL eq "gdm"
        ! *new* Nov 27, 2026 -- scalar wave GDM interface (residuals are 4th-order since $ORDER=4 here)
        assignGDMInterfaceGhost22c()
@@ -2738,8 +2719,8 @@ write(*,'("assignInterfaceMacro24c: model=MODEL dispersive=",i4)')  dispersive
        assignInterfaceGhost24c()
      #End
 
-   else if( useUnifiedInterfaceMacros.eq.1 ) then
-     ! Use Qing's unified interface macros
+   else
+     ! dispersive (GDM)
      #If #MODEL eq "gdm"
        ! *new* Nov 27, 2026 -- scalar wave GDM interface
        assignGDMInterfaceGhost24c()
@@ -2909,19 +2890,14 @@ end if
        assignInterfaceGhost23c()
      #End 
 
-   else if( useUnifiedInterfaceMacros.eq.1 ) then
-    ! Dispersive: Use Qing's unified interface macros
+   else if( useNonlinearModel.eq.0 ) then
+    ! dispersive (GDM)
     #If #MODEL eq "gdm"
       ! *new* Nov 28, 2026 -- scalar wave GDM interface
       assignGDMInterfaceGhost32c()
       ! Maxwell version: assignUnifiedInterfaceGhost23c() 
     #End
 
-   else if( useNonlinearModel.eq.0 )then
-     ! dispersive case
-     #If #MODEL eq "gdm"
-       assignDispersiveInterfaceGhost23c()
-     #End 
    else
      ! nonlinear model
      #If #MODEL eq "mla"
@@ -3432,7 +3408,7 @@ implicit none
       #Include "knownSolutionFortranInclude.h"
       integer knownSolutionOption
 
-      integer useJacobiUpdate, useUnifiedInterfaceMacros
+      integer useJacobiUpdate
       integer dispersionModel1, dispersionModel2, dispersive, jv, pxc
       integer gdmParOption
       integer maxNumberOfParameters,maxNumberOfPolarizationVectors,maxPolarizationComponents
@@ -3721,7 +3697,7 @@ implicit none
       knownSolutionOption       = ipar(36)
       numParallelGhost          = ipar(37)
       internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
-      useUnifiedInterfaceMacros = ipar(39)
+      ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
       useJacobiUpdate           = ipar(40)
 
       useImpedanceInterfaceProjection=1 ! always do this 
@@ -3862,7 +3838,6 @@ implicit none
         write(*,'("  ... useJacobiUpdate=",i2," numParallelGhost=",i2)') useJacobiUpdate,numParallelGhost
         write(*,'("  ... useImpedanceInterfaceProjection=",i2)') useImpedanceInterfaceProjection
         write(*,'("  ... avoidInterfaceIterations=",i2)') avoidInterfaceIterations
-        write(*,'("  ... useUnifiedInterfaceMacros=",i2)') useUnifiedInterfaceMacros
         write(*,'("  ... initialized=",i6)') initialized
         write(*,'("  ... interface its (4th-order) relativeTol=",e12.3," absoluteTol=",e12.3)') relativeErrorTolerance,absoluteErrorTolerance
         write(*,'("  ... bc1=",6i6)') ((boundaryCondition1(i1,i2),i1=0,1),i2=0,nd-1)
@@ -3913,7 +3888,7 @@ implicit none
       ! write(*,'("n1a,n1b,...=",6i5)') n1a,n1b,n2a,n2b,n3a,n3b
       ! write(*,'("m1a,m1b,...=",6i5)') m1a,m1b,m2a,m2b,m3a,m3b
 
-      ! write(*,'(" dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,useUnifiedInterfaceMacros,...=",8i5)') dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,useUnifiedInterfaceMacros
+      ! write(*,'(" dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC,...=",7i5)') dispersionModel1,dispersionModel2,pxc,knownSolutionOption,useJacobiUpdate,numParallelGhost,internalGhostBC
 
 
       if( debug.gt.1 )then
@@ -4335,12 +4310,12 @@ buildFile(interfaceWaveGDM3dOrder4c,3,4,curvilinear,gdm)
   ! nonlinearModel1     = ipar(49)
   ! nonlinearModel2     = ipar(50)
 
-  write(*,'("interfaceWave called...")') 
+  ! write(*,'("interfaceWave called...")') 
   
 
   if( nd.eq.2 .and. orderOfAccuracy.eq.2 .and. gridType.eq.rectangular )then
 
-    write(*,'("interfaceWave: call 22r...")') 
+    ! write(*,'("interfaceWave: call 22r...")') 
 
     callInterfaceRoutine( 2dOrder2r )
 
@@ -4354,7 +4329,7 @@ buildFile(interfaceWaveGDM3dOrder4c,3,4,curvilinear,gdm)
 
   else if( nd.eq.2 .and. orderOfAccuracy.eq.4 .and. gridType.eq.curvilinear )then
 
-    write(*,'("interfaceWave: call 24c...")') 
+    ! write(*,'("interfaceWave: call 24c...")') 
     callInterfaceRoutine( 2dOrder4c )
 
   else if( nd.eq.3 .and. orderOfAccuracy.eq.2 .and. gridType.eq.rectangular )then

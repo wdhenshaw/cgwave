@@ -142,7 +142,7 @@ else
 		CCFLAGS += -w -g -finit-real=snan
 		FFLAGS  += -g
 		FFLAGSO += -g
-		FFLAGSSO += g   
+		FFLAGSSO += -g   
 	else
 		# default case:
 		CCFLAGS += -w -g 
@@ -279,7 +279,8 @@ OBJC = obj/CgWave.o obj/advance.o obj/plot.o obj/applyBoundaryConditions.o obj/u
 			 obj/rjbesl.o obj/rybesl.o obj/buildSuperGrid.o obj/residual.o \
 			 obj/coefficientsByDelta.o  obj/getEnergyNorm.o  obj/matrixUtilities.o obj/optFilterParameters.o obj/adjustTimeStepAndFrequencies.o \
 			 obj/assignInterfaceBoundaryConditions.o obj/DispersiveMaterialParameters.o obj/ComplexArray.o obj/PlaneInterfaceExactSolution.o \
-       obj/evalDispersionRelation.o obj/setupGridFunctions.o obj/setupDispersiveGridFunctions.o obj/PlaneWaveExactSolution.o
+       obj/evalDispersionRelation.o obj/setupGridFunctions.o obj/setupDispersiveGridFunctions.o obj/PlaneWaveExactSolution.o \
+       obj/DiskScatteringExactSolution.o obj/zbsubs.o
 			 
 # LCBC files: 
 OBJC += obj/initializeLCBC.o obj/LCBC.o obj/LCBC1.o obj/LCBC2.o obj/LCBC_data.o \
@@ -488,6 +489,7 @@ obj/DispersiveMaterialParameters.o : src/DispersiveMaterialParameters.C; $(CXX) 
 obj/ComplexArray.o : src/ComplexArray.C; $(CXX) $(CCFLAGS) -o $*.o -c $<  
 
 obj/PlaneInterfaceExactSolution.o : src/PlaneInterfaceExactSolution.C; $(CXX) $(CCFLAGS) -o $*.o -c $<    
+obj/DiskScatteringExactSolution.o : src/DiskScatteringExactSolution.C src/DiskScatteringExactSolution.h; $(CXX) $(CCFLAGS) -o $*.o -c $<    
 
 obj/PlaneWaveExactSolution.o : src/PlaneWaveExactSolution.C; $(CXX) $(CCFLAGS) -o $*.o -c $<   
 
@@ -749,7 +751,7 @@ obj/setupDispersiveGridFunctions.o : src/setupDispersiveGridFunctions.C src/CgWa
 # compile these files optimized:
 obj/implicit.o : src/implicit.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/applyBoundaryConditions.o : src/applyBoundaryConditions.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<
-obj/userDefinedKnownSolution.o : src/userDefinedKnownSolution.C src/CgWave.h src/knownSolutionMacros.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<
+obj/userDefinedKnownSolution.o : src/userDefinedKnownSolution.C src/CgWave.h src/knownSolutionMacros.h src/DiskScatteringExactSolution.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/residual.o : src/residual.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<  
 obj/matrixUtilities.o : src/matrixUtilities.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<  
 obj/getEnergyNorm.o : src/getEnergyNorm.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*.o -c $<  
@@ -762,6 +764,8 @@ obj/takeFirstStep.o : src/takeFirstStep.C src/CgWave.h; $(CXX) $(CCFLAGSO) -o $*
 
 obj/rjbesl.o : src/rjbesl.f; $(FC) $(FFLAGSO) -o $@ -c $<  
 obj/rybesl.o : src/rybesl.f; $(FC) $(FFLAGSO) -o $@ -c $<  
+# AMOS complex Bessel functions (explicit double precision: compile WITHOUT auto-double flags) *new* Nov 29, 2026
+obj/zbsubs.o : src/zbsubs.f; $(FC) $(FFLAGSSO) -o $@ -c $<  
 
 # For regression testing:
 obj/checkCheckFiles.o : src/checkCheckFiles.C; $(CXX) $(CCFLAGS) -o $*.o -c $<

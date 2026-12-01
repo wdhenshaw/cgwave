@@ -521,7 +521,7 @@ evaluateDispersionRelation( const real c, const real k, real & sr, real & si, re
       
     int neig = 2*Np+2; // total number of eigenvalues "s"
     RealArray srv(neig), siv(neig);
-    // (sr,si) = eigenvalue with largest imaginary part
+    // (sr,si) = eigenvalue with the most negative imaginary part by default
     evalEigGDM( mode, Np, c, k, a0v(0),a1v(0),b0v(0),b1v(0), srv(0), siv(0), sr0,si0, chir0(0),chii0(0),chiSumr0,chiSumi0 );
     if( false )
     {
@@ -2136,7 +2136,7 @@ setNumberOfPolarizationVectors(  const int numPolarizationVectors )
 // ==========================================================================================
 /// \brief Specify the mode (i.e. the root of the dispersion relation to use for exact solutions.
 /// \parammodeToCHoose (input) : mode number=0,1,2,... . Choose modeToChoose=-1 for default.
-///     The default root is the one with largest imaginary part. 
+///     The default root is the one with the most negtiave imaginary part. 
 // ==========================================================================================
 int DispersiveMaterialParameters::
 setMode( const int modeToChoose )

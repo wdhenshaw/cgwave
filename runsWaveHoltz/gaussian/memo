@@ -16,6 +16,151 @@ set cgwh = /home/henshw/codes/cgwaveSerial/bin/cgwh  : serial cgwh
 
 
 **************************************************
+****** Tues Dec 1, 2926
+
+Start on 2 domain WaveHoltz:
+
+FIXED: add assignInterfaceBC to takeFirstStepHelmholtz ... done 
+
+FIXED: getActivePointIndex : include ghost points on interfaces in active points -- needed for GMRES
+
+>>>>>>>> GMRES <<<<<<<<<<
+
+Higher freq: vary kappa --ok
+$cgwh gaussian.cmd -g=twoSquaresInterfacee8.order4 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=15 -amp=225 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 .5 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=halt
+
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=1.87e-13
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=1.87e-13
+CgWaveHoltz::residual: freq= 0, omega=  15.000, max-rel-res=2.133e-08.
+solveHelmholtz: max-rel-res=2.133e-08 (gmres, numIts=147, ave-CR= 0.87 , ACR=-1.00, cpu=3.00e+00(s), np=1)
+
+
+FD44: G8 
+$cgwh -noplot gaussian.cmd -g=twoSquaresInterfacee8.order4 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 1 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=k
+
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=2.42e-13
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=2.42e-13
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=2.999e-10.
+solveHelmholtz: max-rel-res=2.999e-10 (gmres, numIts=15, ave-CR= 0.26 , ACR=-1.00, cpu=9.66e-01(s), np=1)
+
+
+
+Higher freq: vary kappa --ok
+$cgwh gaussian.cmd -g=twoSquaresInterfacee8.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=15 -amp=225 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 .5 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=halt
+
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=6.66e-14
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=6.66e-14
+CgWaveHoltz::residual: freq= 0, omega=  15.000, max-rel-res=6.158e-10.
+solveHelmholtz: max-rel-res=6.158e-10 (gmres, numIts=123, ave-CR= 0.86 , ACR=-1.00, cpu=2.12e+00(s), np=1)
+
+
+FD22: G8: GMRES : OK 
+$cgwh -noplot gaussian.cmd -g=twoSquaresInterfacee8.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 1 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=k
+
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=5.33e-14
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=5.33e-14
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=2.427e-10.
+solveHelmholtz: max-rel-res=2.427e-10 (gmres, numIts=15, ave-CR= 0.26 , ACR=-1.00, cpu=7.71e-01(s), np=1)
+
+
+
+GMRES? ... WORKS 
+$cgwh gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 1 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=halt
+
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=1.44e-14
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=1.44e-14
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=2.093e-10.
+solveHelmholtz: max-rel-res=2.093e-10 (gmres, numIts=15, ave-CR= 0.26 , ACR=-1.00, cpu=3.25e-01(s), np=1)
+
+
+
+
+
+>>>>>>>>> FPI <<<<<<<<<
+WAVEHOLTZ For two domains with different rho : This is better
+$cgwh -noplot gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=.25 1 -kappa=1 1 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=f
+
+>> rho=[.25,1]
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=1.55e-14
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=1.55e-14
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=3.575e-10.
+solveHelmholtz: max-rel-res=3.575e-10 (FP, numIts=94, ave-CR= 0.80 , ACR=-1.00, cpu=3.81e+00(s), np=1)
+
+
+>> rho=[1,.25]
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=1.05e-15
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=1.05e-15
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=3.576e-10.
+solveHelmholtz: max-rel-res=3.576e-10 (FP, numIts=84, ave-CR= 0.79 , ACR=-1.00, cpu=3.39e+00(s), np=1)
+
+
+WAVEHOLTZ For two domains with different rho : slow convergence 
+$cgwh -noplot gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=2 1 -kappa=1 1 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=f
+
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=1.78e-15
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=1.78e-15
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=9.058e-08.
+solveHelmholtz: max-rel-res=9.058e-08 (FP, numIts=1000, ave-CR= 0.98 , ACR=-1.00, cpu=2.05e+01(s), np=1)
+
+
+WAVEHOLTZ For two domains with different kappa
+$cgwh -noplot gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 4 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=f
+
+rho=[1,1] kappa=[1,4] : looks ok 
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(0,1,0) and (grid2,side2,dir2)=(1,0,0) : [v]=0.00e+00, [kappa v.n]=3.89e-15
+CgWaveHoltz:residual: interfaceBoundaryCondition for (grid,side,axis)=(1,0,0) and (grid2,side2,dir2)=(0,1,0) : [v]=0.00e+00, [kappa v.n]=3.89e-15
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=4.515e-10.
+solveHelmholtz: max-rel-res=4.515e-10 (FP, numIts=115, ave-CR= 0.84 , ACR=-1.00, cpu=4.68e+00(s), np=1)
+
+
+$cgwh gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 1 -kappa=1 4 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=halt
+
+
+
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=4.515e-10.
+solveHelmholtz: max-rel-res=4.515e-10 (FP, numIts=115, ave-CR= 0.84 , ACR=-1.00, cpu=4.44e+00(s), np=1)
+
+
+FD22 -- residuals are small now.
+$cgwh gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=halt
+
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=4.933e-10.
+solveHelmholtz: max-rel-res=4.933e-10 (FP, numIts=240, ave-CR= 0.92 , ACR=-1.00, cpu=4.73e+00(s), np=1)
+
+
+**************************************************
+****** MOn Nov 30, 2026
+
+Start on 2 domain waveholtz:
+
+FD22 -- two squares FPI thinks it converges but residual is not so small
+$cgwh gaussian.cmd -g=twoSquaresInterfacee4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=none.show -go=halt
+
+cgWave:FD22 t=0.000e+00 ( 0 steps) dt=1.675e-02 ||u||= 6.61e-01, cpu= 0.00e+00(s) np=1
+cgWave:FD22 t=1.256e+00 (75 steps) dt=1.675e-02 ||u||= 6.60e-01, cpu= 1.87e-02(s) np=1
+it=239:  l2Norm( v-vOld )=9.48e-11 (tol=1e-10)
+#################### CgWaveHoltz Fixed-Point Iteration: it=239, L2h-norm(v-vOld)= 9.48e-11, ratio= 0.92 #########################
+
+
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=1.943e-03.
+solveHelmholtz: max-rel-res=1.943e-03 (FP, numIts=240, ave-CR= 0.92 , ACR=-1.00, cpu=4.65e+00(s), np=1)
+
+G8:
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=6.111e-04.
+solveHelmholtz: max-rel-res=6.111e-04 (FP, numIts=241, ave-CR= 0.92 , ACR=-1.00, cpu=1.32e+01(s), np=1)
+
+FD22 
+$cgwh -noplot gaussian.cmd -g=square32.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -show=none.show -go=dk
+
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=1.933e-09.
+solveHelmholtz: max-rel-res=1.933e-09 (gmres, numIts=10, ave-CR= 0.14 , ACR=-1.00, cpu=1.02e-01(s), np=1)
+solveHelmholtz: rel-max-diff=5.20e-11, |v|_max= 9.89e-01 (between WaveHoltz and Direct Helmholtz solution, all frequencies)
+
+
+
+
+
+**************************************************
 ****** Thurs Sept 10, 2026
 
 
