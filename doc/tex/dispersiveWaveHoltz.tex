@@ -176,12 +176,12 @@ Consider the full-state iteration on a single domain with homogeneous boundary c
 boundary-value problem $c^2\Delta\phi_j=-\lambda_j^2\phi_j$, $B\phi_j=0$. For each $j$ the coefficients of $\Wv$ satisfy a linear system of ODEs of size $2+2\Npv$
 whose eigenvalues $s_{j,n}$, $n=1,\ldots,2+2\Npv$, are the roots of the GDM dispersion relation with $c^2k^2$ replaced by $\lambda_j^2$,
 \ba
-   s^2 + \lambda_j^2 + s^2 \sum_{m=1}^{\Npv} \chiHat_m(s) = 0 .
+   s^2 + \lambda_j^2 + s^2 \sum_{m=1}^{\Npv} \chiHat_m(s) = 0 . \label{eq:gdmModeDispersionRelation}
 \ea
 If the ODE system is diagonalizable, the WaveHoltz iteration matrix for mode $j$ has eigenvalues $\beta(s_{j,n})$, where
 \ba
    \beta(s) \eqdef \f{2}{T}\int_0^T \Big( \cos(\omega t) - \f{1}{4} \Big)\, e^{st}\, dt
-            = \f{2}{T}\,\big(e^{sT}-1\big)\Big( \f{s}{s^2+\omega^2} - \f{1}{4s} \Big) .
+            = \f{2}{T}\,\big(e^{sT}-1\big)\Big( \f{s}{s^2+\omega^2} - \f{1}{4s} \Big) . \label{eq:gdmBetaOfS}
 \ea
 Some properties (the second and third were checked numerically):
 \begin{itemize}
@@ -370,7 +370,11 @@ The full-state fixed-point iteration (option B) was implemented on Dec 5, 2026 (
   \item \textbf{Regression tests} (checkWaveHoltz, GMRES): \texttt{square32GDMExpGMRES} (explicit), \texttt{twoSquaresInterfaceGDMImp}
         (implicit, GDM in both domains) and \texttt{twoNonSquaresInterfaceGDMO4Imp} (implicit, order four, $\Npv=2$ in domain 1 and no GDM in domain 2).
         The check file includes \texttt{relDiffPolarization}, the relative difference between $P$ in the iterate and $\chiHat_m\uHat/\alphaP$.
-  \item \textbf{To do:} damping with GDM in the first steps; deflation and augmented GMRES with GDM.
+  \item \textbf{To do:} damping with GDM in the first steps; augmented GMRES with GDM; deflation with several materials (Section~\ref{sec:gdmDeflation});
+        damping with the complex iteration and the default (Taylor) first step: for the non-dispersive problem on \texttt{square64.order2} with
+        \texttt{damp=1}, $\omega=5$, \texttt{filterTimeDerivative=1}, the WaveHoltz solution differs from the direct solution by about $8\times10^{-3}$
+        (explicit and implicit, with or without deflation), while with \texttt{-takePeriodicFirstStep=1} (explicit) the two agree to $4\times10^{-10}$
+        with and without deflation. The first step with damping needs to be fixed.
 \end{enumerate}
 
 % ---------------------------------------------------------------------------------------------------
@@ -457,3 +461,326 @@ while the difference from the direct solution is smaller.
   Two-domain cases use $\rho=1,2$ and $\kappa=2,3$.}
 \label{tab:gdmWaveHoltzGMRES}
 \end{table}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Deflation for the GDM equations} \label{sec:gdmDeflation}
+
+This section describes how deflation (Section~\ref{sec:deflationDirect}) could be extended to the full-state WaveHoltz iteration for the GDM equations.
+It has been implemented (Dec 6, 2026) for a single domain; implementation notes and results are given at the end of this section.
+
+\mni\textbf{Deflation for the non-dispersive problem.} Let $(\lambda_j,\phi_j)$, $j=1,2,\ldots$, be eigenpairs of the discrete operator,
+$c^2\Delta_h\phi_j = -\lambda_j^2\phi_j$ with the discrete boundary conditions (computed by \texttt{genEigs} and read from a show file),
+normalized and assumed to be orthogonal in the discrete inner product $(u,v)_h$ (\texttt{Integrate}; \texttt{genEigs} orthogonalizes them). Let $\Jc$ be the set of eigenvectors to deflate,
+chosen as those with the largest $\vert\beta(\lambda_j)\vert$ (the slowest modes of the iteration). The current algorithm
+\begin{enumerate}
+  \item deflates the forcing and the initial guess, $f\leftarrow f-\sum_{j\in\Jc}(\phi_j,f)_h\phi_j$, $v\leftarrow v-\sum_{j\in\Jc}(\phi_j,v)_h\phi_j$
+        (\texttt{deflateSolution});
+  \item solves with WaveHoltz (fixed-point or GMRES), projecting the eigenvectors out of $v$ after each iteration to remove round-off growth;
+  \item inflates the solution, $v\leftarrow v+\sum_{j\in\Jc} \f{f_j}{\omega^2-\lambda_j^2}\,\phi_j$ with $f_j=(\phi_j,f)_h$ (\texttt{inflateSolution}).
+\end{enumerate}
+Only the first \texttt{numberOfFrequencies} components of $v$ are deflated. With \texttt{filterTimeDerivative=1} the imaginary part $u_i$ is not deflated;
+this is correct only because $u_i=0$ when there is no damping.
+
+\mni\textbf{Why the same eigenvectors can be used for GDM.} Consider a single domain (or several grids with the same material) so that $\epsHat$
+is constant. The GDM terms couple $u$ and $P_m$ only pointwise, and the Dirichlet boundary condition sets both $u$ and $P_m$ to zero,
+consistent with $\phi_j=0$ on the boundary. Thus, if the state is expanded as
+\ba
+   u = \sum_j \hat u_j(t)\,\phi_j, \qquad P_m = \sum_j \hat P_{m,j}(t)\,\phi_j ,
+\ea
+the time-stepping scheme (explicit or implicit, with the adjusted coefficients of Section~\ref{sec:gdmDiscrete}) decouples into a small system
+of $2+2\Npv$ unknowns $(\hat u_j,\hat P_{1,j},\ldots,\hat P_{\Npv,j})$ and their time derivatives for each $j$. The filter is also applied pointwise.
+Therefore the full-state map $\Pi$ maps the space
+\ba
+  {\mathcal V}_j \eqdef \operatorname{span}\{\phi_j\} \otimes \Real^{2+2\Npv} = \big\{ \vv = \phi_j\,\mathbf{a} \,:\, \mathbf{a}\in\Real^{2+2\Npv} \big\}
+\ea
+into itself: each eigenvector $\phi_j$ of the non-dispersive problem spans an invariant subspace of $\Pi$ of dimension $2+2\Npv$
+(one copy of $\phi_j$ for each component of $\vv=[u_r,u_i,p_{1,r},p_{1,i},\ldots]$). The non-dispersive eigenvectors are therefore the right ones to use,
+but all components of $\vv$ must be deflated.
+
+\mni\textbf{Exact inflation.} Projecting the Helmholtz equation~\eqref{eq:gdmHelmholtzEqn} onto $\phi_j$ gives
+$(\omega^2\epsHat-\lambda_j^2)\,\uHat_j = f_j$. Hence, if $\tilde u$ solves the problem with the deflated forcing $\tilde f = f - \sum_{j\in\Jc} f_j\phi_j$,
+the solution of the original problem is
+\bse
+\label{eq:gdmInflation}
+\ba
+  & \uHat = \tilde u + \sum_{j\in\Jc} \uHat_j\,\phi_j , \qquad \uHat_j = \f{f_j}{\omega^2\epsHat(\omega)-\lambda_j^2} , \label{eq:gdmInflationU} \\
+  & \Phat_m = \tilde P_m + \sum_{j\in\Jc} \f{\chiHat_m(\sigma i\omega)}{\alphaP}\,\uHat_j\,\phi_j . \label{eq:gdmInflationP}
+\ea
+\ese
+Since $\phi_j$ is an eigenvector of the discrete operator, \eqref{eq:gdmInflation} holds for the discrete problem.
+The approach does assume that the eigenvectors are orthogonal in $(\cdot,\cdot)_h$, as in the non-dispersive case: then the deflated forcing
+and the solution $\tilde u$ have no components along the deflated eigenvectors, and projecting the eigenvectors out of $\vv$ after each iteration
+does not change the converged solution. On overset grids the discrete operator is not symmetric and the relevant discrete eigenvectors are
+only nearly orthogonal; in practice the non-dispersive approach still gives accurate answers, and the same is expected for GDM.
+The coefficients $\uHat_j$ are complex: the real part is added to $u_r$ and the imaginary part to $u_i$ (scaled by $1/\texttt{viFactor}$), and similarly for
+the polarization components. As in the direct solver, $\epsHat$ and $\chiHat_m$ are evaluated with the original (unadjusted) $\omega$ and GDM coefficients
+and $\sigma=-1$ (\texttt{getEpsHat}). For $\epsHat=1$ (no dispersion) \eqref{eq:gdmInflationU} reduces to the current formula.
+
+\mni\textbf{Choice of the eigenvectors to deflate.} For the non-dispersive problem the slow modes are those with $\lambda_j$ close to $\omega$.
+For GDM the slow modes are those whose time-domain frequency is close to $\omega$; roughly, $\lambda_j\approx\omega\sqrt{\Re\epsHat(\omega)}$.
+From Section~\ref{sec:gdmWaveHoltzConvergence}, the iteration matrix on ${\mathcal V}_j$ has eigenvalues $\beta(s_{j,n})$, where $s_{j,n}$,
+$n=1,\ldots,2+2\Npv$, are the roots of the mode dispersion relation~\eqref{eq:gdmModeDispersionRelation}. Multiplying by
+$\prod_m (b_{0,m}+b_{1,m}s+s^2)$ gives a polynomial of degree $2+2\Npv$ whose roots can be computed as the eigenvalues of the
+companion matrix (or of the first-order form of the mode ODE system) with \texttt{dgeev}. The convergence factor of mode $j$ is
+\ba
+   \rho_j \eqdef \max_n \big\vert \beta(s_{j,n}) \big\vert ,
+\ea
+with $\beta(s)$ given by~\eqref{eq:gdmBetaOfS}, and the \texttt{numToDeflate} eigenvectors with the largest $\rho_j$ are deflated
+(complete eigenspaces for multiple eigenvalues, as now). The predicted asymptotic convergence rate of the fixed-point iteration is the largest $\rho_j$
+of the eigenvectors that are not deflated. The formula~\eqref{eq:gdmBetaOfS} uses the continuous filter; this should be accurate enough for choosing the modes.
+
+\mni\textbf{Algorithm (GDM).}
+\begin{enumerate}
+  \item Read the eigenpairs; compute $\rho_j$ and choose the set $\Jc$.
+  \item Deflate the forcing (component $0$ of $f$, which is real) and all $2+2\Npv$ components of the initial guess $\vv$.
+  \item Solve with WaveHoltz (fixed-point or GMRES); after each iteration project the eigenvectors out of all components of $\vv$.
+  \item Inflate with~\eqref{eq:gdmInflation}.
+\end{enumerate}
+
+\mni\textbf{Restrictions.} The approach requires $\epsHat$ to be the same on all grids. With several domains with different materials
+(or a dispersive domain next to a non-dispersive one) the eigenvectors of the non-dispersive operator, even those of an interface problem,
+are not invariant under the dispersive $\Pi$, and~\eqref{eq:gdmInflation} is no longer exact. Possible approaches for this case, once \texttt{genEigs}
+supports interfaces, are
+\begin{itemize}
+  \item augmented GMRES, which does not require the deflation vectors to be invariant subspaces;
+  \item a Galerkin inflation: write $\uHat = \tilde u + \sum_{j\in\Jc} a_j\phi_j$ and solve the small $\vert\Jc\vert\times\vert\Jc\vert$ complex system
+        $\big(\omega^2 M_\epsilon - \Lambda\big)\mathbf{a} = \mathbf{f}$, with $(M_\epsilon)_{ij} = (\phi_i,\epsHat\,\phi_j)_h$ and $\Lambda=\operatorname{diag}(\lambda_j^2)$;
+        the deflated subspaces are then only approximately invariant.
+\end{itemize}
+Deflation with super-grid, upwinding or damping is not considered here.
+
+\mni\textbf{Implementation.}
+\begin{itemize}
+  \item \texttt{CgWave::initialize}: deflation is allowed with GDM, but only for a single domain (abort otherwise); augmented GMRES is not allowed.
+  \item \texttt{initializeDeflation}: for GDM the convergence factor $\rho_j$ replaces $\vert\beta(\lambda_j)\vert$ when sorting the eigenvectors
+        (\texttt{gdmModeConvergenceFactor}: the eigenvalues of the $(2+2\Npv)\times(2+2\Npv)$ first-order form of the mode ODE system are computed with
+        \texttt{dgeev}, and $\beta(s)$ is evaluated with the continuous filter, $T=\texttt{periodArray(0)}$ which includes the number of periods).
+        With \texttt{debug>1} the non-dispersive $\beta(\lambda_j)$ and $\rho_j$ are printed for each eigenvalue.
+  \item \texttt{deflateSolution}: for GDM all $2+2\Npv$ components of $\vv$ are deflated (initial guess and after each iteration); the forcing has one component.
+  \item \texttt{inflateSolution}: for GDM the complex formula~\eqref{eq:gdmInflation} is used; $\epsHat$ from \texttt{getEpsHat}, $\chiHat_m$ as in the
+        ``rel-max-diff in $P$'' diagnostic, unadjusted $\omega$, $\sigma=-1$.
+  \item Two fixes were needed: \texttt{getHelmholtzForcing} (called by \texttt{inflateSolution}) aborted for dispersive materials unless the direct solver was used
+        (the boundary-condition fill does not use $P$, so the abort was removed); and \texttt{deflateSolution} aborted with \texttt{-deflateForcing=1}
+        since the branch for deflating the forcing had been commented out (this affected all problems, not just GDM).
+  \item The same complex inflation (with $\epsHat=1$ and no polarization vectors) is now used for the non-dispersive complex iteration
+        (\texttt{filterTimeDerivative=1}), and all components of $\vv$ (including $u_i$) are deflated. Previously only $u_r$ was deflated: with deflation
+        GMRES did not converge in 1000 iterations and the imaginary part was wrong (relative error $0.2$ on \texttt{cice4.order2}). Now the complex iteration
+        converges in about 48 iterations and gives the same real part as the real iteration. The inflation includes the damping term in the same form
+        as the direct solver, $\uHat_j = f_j/(\omega^2\epsHat-\lambda_j^2-i\sigma\omega\,\texttt{damp})$ (unadjusted \texttt{damp}); this was checked with
+        \texttt{-takePeriodicFirstStep=1} (see the to-do list in Section~\ref{sec:gdmWaveHoltzImplementation} about damping and the first step).
+  \item With eigenvectors that are only approximate eigenvectors of the WaveHoltz discretization (for example on overset grids, where the discrete eigenvectors
+        are only nearly orthogonal), the WaveHoltz solution with deflation only approximately matches the direct solution, as for the non-dispersive problem:
+        on \texttt{cice4.order2} ($\omega=10$, 64 eigenvectors) the difference is $2.7\times10^{-3}$ for GDM and $1.8\times10^{-3}$ for the non-dispersive problem;
+        on \texttt{square128.order4} ($\omega=31$, 32 eigenvectors) it is $1.7\times10^{-4}$ for both. Without deflation the GDM solution matches the direct solution.
+\end{itemize}
+
+\mni\textbf{Results.} Table~\ref{tab:gdmDeflation} shows results for the Gaussian source problem of Section~\ref{sec:gdmWaveHoltzResults} on \texttt{square64.order2}
+with implicit time-stepping (cfl$=1$), using the eigenvectors in \texttt{squareG64O2Ev256.show} (computed by \texttt{genEigs} for the non-dispersive problem).
+The number of eigenvectors deflated is larger than \texttt{numToDeflate} since complete eigenspaces of multiple eigenvalues are deflated.
+Deflation reduces the number of fixed-point iterations from 456 to 27, and for the lossless model from more than 1000 (not converged) to 28;
+the number of GMRES iterations is reduced from 18 to 12 or 13. With deflation the fixed-point solution agrees with the direct solution to about $2\times10^{-13}$.
+The results with \texttt{-deflateForcing=1} are the same.
+
+The estimated convergence rate ($0.53$) does not decrease when more than 8 eigenvectors are deflated. Every mode has, besides the two roots near $\pm i\lambda_j$,
+roots associated with the material (near $s=\pm i\sqrt{b_0}$, damped by $b_1$), and $\beta(s)$ at these low frequencies is close to $\beta(0)=-1/2$.
+These roots cannot be removed by deflating more eigenvectors, so the asymptotic rate of the fixed-point iteration is bounded below by about $0.5$,
+as for the low-frequency modes of the non-dispersive problem. The observed average rate is $0.47$.
+
+\begin{table}[htb]
+\begin{center}\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|c|c|c|c|c|} \hline
+ case & deflated & est.\ rate & its (CR) & WH$-$direct $[\Re,\Im]$ & $P$ diff \\ \hline
+ FPI                       & 0               & --   & 456 (0.96)    & $1.1\times10^{-9}$, $4.4\times10^{-10}$  & $1.2\times10^{-9}$ \\
+ FPI                       & 8 (15), 16 (31), 32 (64) & 0.53 & 27 (0.47) & $2.5\times10^{-13}$, $2.4\times10^{-13}$ & $1.4\times10^{-9}$ \\
+ GMRES                     & 0               & --   & 18 (0.33)     & $6.3\times10^{-11}$, $1.9\times10^{-10}$ & $1.8\times10^{-9}$ \\
+ GMRES                     & 8, 16, 32       & 0.53 & 12 (0.22)     & $9.3\times10^{-11}$, $3.3\times10^{-10}$ & $7.7\times10^{-9}$ \\
+ lossless, FPI             & 0               & --   & $>1000$ (0.99) & $2.5\times10^{-5}$, $5.4\times10^{-6}$  & $3.0\times10^{-5}$ \\
+ lossless, FPI             & 16 (31)         & 0.55 & 28 (0.48)     & $7.1\times10^{-13}$, $3.3\times10^{-13}$ & $2.2\times10^{-9}$ \\
+ lossless, GMRES           & 0               & --   & 18 (0.34)     & $1.0\times10^{-10}$, $2.9\times10^{-10}$ & $7.7\times10^{-10}$ \\
+ lossless, GMRES           & 16 (31)         & 0.55 & 13 (0.23)     & $2.1\times10^{-11}$, $5.3\times10^{-11}$ & $2.1\times10^{-9}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Deflation for the GDM equations, \texttt{square64.order2}, $\omega=5$, implicit time-stepping, tolerance $10^{-10}$, $a_0=1$, $a_1=.1$, $b_0=1$, $b_1=.1$
+  (lossless: $a_1=b_1=0$). ``deflated'' is the requested number of eigenvectors, with the number including multiplicities in parentheses.
+  The estimated rate is the largest $\rho_j$ of the eigenvectors that are not deflated.}
+\label{tab:gdmDeflation}
+\end{table}
+
+\mni\textbf{The polarization differences.} The difference between the polarization vectors in the WaveHoltz iterate and
+$\chiHat_m\uHat/\alphaP$ computed from the direct solution is about $1$--$2\times10^{-9}$ (relative to $\max\vert\Phat\vert$) with tolerance $10^{-10}$,
+even when $u$ agrees with the direct solution to $2\times10^{-13}$ (fixed-point iteration with deflation). The same is seen without deflation and on all grids in
+Tables~\ref{tab:gdmWaveHoltzFPI} and~\ref{tab:gdmWaveHoltzGMRES}. This is not a floor. The maximum difference occurs at an interior point at the centre
+of the Gaussian source (not at the boundary), and it decreases with the WaveHoltz tolerance (\texttt{square64.order2}, implicit, deflation of 16 (31) eigenvectors):
+\begin{center}\small
+\begin{tabular}{|c|c|c|c|} \hline
+  tol & its & WH$-$direct ($u$) & $P$ diff \\ \hline
+  $10^{-8}$  & 18 & $2.7\times10^{-10}$ & $1.2\times10^{-6}$ \\
+  $10^{-10}$ & 27 & $2.5\times10^{-13}$ & $1.4\times10^{-9}$ \\
+  $10^{-12}$ & 33 & $1.2\times10^{-13}$ & $9.6\times10^{-11}$ \\
+  $10^{-14}$ & 41 & $1.3\times10^{-13}$ & $3.5\times10^{-13}$ \\ \hline
+\end{tabular}
+\end{center}
+The polarization components converge more slowly than $u$ relative to their size: the stopping test uses the maximum of $\vert\vv^{k+1}-\vv^k\vert$ over all components,
+and $\max\vert\Phat\vert\approx0.05$ is small compared to $\max\vert\uHat\vert\approx1.2$, so an absolute change below the tolerance is a larger relative change in $P$.
+In addition, the slowest remaining modes are those associated with the material roots (near $s=\pm i\sqrt{b_0}$), which are dominated by $P$ and have little
+$u$ content. A relative stopping test for each group of components (or scaling the $P$ components) could be used if $P$ is needed to the same relative accuracy as $u$.
+The diagnostic also prints the location of the maximum difference and the maximum over interior points; it is saved in the check files (\texttt{relDiffPolarization}).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Augmented GMRES for the complex and GDM iterations (plan)} \label{sec:gdmAugmentedGMRES}
+
+Augmented GMRES (Section~\ref{sec:augmentedGMRES}) adds the deflation vectors $\wv_1,\ldots,\wv_p$ to the Krylov space instead of removing their components
+from the forcing and the iterates. It does not require the vectors to be exact or orthogonal eigenvectors, so the WaveHoltz solution should converge to the
+discrete Helmholtz solution even with approximate eigenvectors (for example on overset grids), unlike direct deflation (Section~\ref{sec:gdmDeflation}).
+It should also apply, in principle, to problems with interfaces or several materials once \texttt{genEigs} supports interfaces.
+This section describes the state before the changes and a plan. Steps 1, 2(a), 3 and 4 of the plan were implemented on Dec 6, 2026, using $p$ rather than $np$ augmented vectors (see the end of this section);
+the block shortcut 2(b) is left for later.
+
+\mni\textbf{Current state.} For the real non-dispersive iteration (\texttt{filterTimeDerivative=0}) augmented GMRES works: on \texttt{square64.order2},
+$\omega=5$, 32 (59 with multiplicities) eigenvectors, it converges in 6 iterations and agrees with the direct solution to $10^{-12}$. For the complex
+non-dispersive iteration (\texttt{filterTimeDerivative=1}, 2 components) and for GDM (4 components) the result is wrong (relative difference from the
+direct solution about $0.9$, residual $O(1)$). The reasons are (\texttt{solveAugmentedKrylov.bC}):
+\begin{enumerate}
+  \item \textbf{The augmented vectors only fill the first component.} The matrix $W$ of augmented vectors is dimensioned for all components
+        (\texttt{W.redim(numberOfActivePoints,numToDeflate)}), but only the rows of the first component ($u_r$) are assigned $\phi_j$; the rows for the
+        other components are never assigned (and \texttt{redim} does not zero them). Moreover, $W$ has the wrong number of columns: the invariant subspace
+        of mode $j$ is $\phi_j$ in every component, Section~\ref{sec:gdmDeflation}.
+  \item \textbf{The eigenvalue shortcut is not valid with more than one component.} When \texttt{augmentedVectorsAreEigenvectors=1}, \texttt{AugmentedKrylov}
+        does not compute $AW$ with matrix-vector products but uses $A\wv_j=(1-\beta_j)\wv_j$. This holds only if $\phi_j$ is an eigenvector of $\Pi$.
+        With several components $\Pi$ acts on mode $j$ as a small $n\times n$ matrix $B_j$ ($n=2$ or $2+2\Npv$), not as a scalar. (For GDM the
+        array \texttt{betaDeflate} now holds the convergence factors $\rho_j$, not eigenvalues of $\Pi$.)
+  \item \textbf{GDM is not checked.} The option \texttt{use augmented gmres} is set after \texttt{CgWave::initialize}, so the abort for augmented GMRES with GDM
+        in \texttt{initialize} is never reached.
+\end{enumerate}
+
+\mni\textbf{Plan.} Let $n=\texttt{numCompWaveHoltz}$ and $p$ the number of deflated eigenvectors.
+\begin{enumerate}
+  \item \textbf{Augmented vectors.} Use $np$ augmented vectors $\wv_{k,j}=\phi_j\,\ev_k$, $k=0,\ldots,n-1$, $j=1,\ldots,p$: $\phi_j$ at the active points of
+        component $k$ and zero elsewhere (with the component-major ordering used by \texttt{matVectFunction}). Initialize $W$ to zero.
+  \item \textbf{Computing $AW$.}
+  \begin{enumerate}
+    \item \textbf{General approach} (\texttt{augmentedVectorsAreEigenvectors=0}): compute each column $A\wv_{k,j}$ with a WaveHoltz solve (matrix-vector product).
+          This exists already and costs $np$ solves. It does not require the augmented vectors to be exact or invariant.
+    \item \textbf{Block shortcut} (\texttt{augmentedVectorsAreEigenvectors=1}, $n>1$; \emph{to be considered later}). Since the modes are decoupled,
+          the matrices $B_j$ can be measured with only $n$ solves: for each component $k$ apply $A$ to $\xv_k=\sum_j\phi_j\,\ev_k$ and project the result onto each $\phi_j$
+          (\texttt{Integrate} inner product) to get column $k$ of $I-B_j$ for all $j$; then $A\wv_{k,j}=\sum_l (I-B_j)_{lk}\,\phi_j\,\ev_l$. This requires exact,
+          orthogonal eigenvectors and a single material (as for direct deflation), and costs $n$ solves instead of $np$.
+          For the real case ($n=1$) the existing scalar shortcut is kept.
+  \end{enumerate}
+  \item \textbf{AugmentedKrylov interface.} For $n>1$ do not call \texttt{setAugmentedEigenvalues} (use the general approach). For the block shortcut later, add
+        a function to pass a precomputed $AW$ (e.g.\ \texttt{setAugmentedMatrixProduct(AW)}) so that each Krylov variant (GMRES, BiCGStab, CG) skips its own
+        computation of $AW$.
+  \item \textbf{Checks.} Remove the ineffective check in \texttt{initialize}; check the options in \texttt{solveAugmentedKrylov} where they are known.
+        For the block shortcut, add an option to compare some columns of $AW$ with true matrix-vector products (as \texttt{checkEigenvectorMatVect} does now)
+        and require a single domain.
+  \item \textbf{Tests.} \texttt{square64.order2}, $\omega=5$, 32 eigenvectors: real (unchanged), complex non-dispersive and GDM; compare with the direct solution and
+        count the iterations, including the solves used to form $AW$. \texttt{cice4.order2} with the general approach, which should match the direct solution
+        (direct deflation gives a difference of $2.7\times10^{-3}$ for this case).
+  \item \textbf{Regression test and documentation}: a checkWaveHoltz test for augmented GMRES with GDM (e.g.\ \texttt{square32.order4}).
+\end{enumerate}
+
+\mni\textbf{How many augmented vectors? (Dec 6, 2026)} With $AW$ computed by matrix-vector products each augmented vector costs one wave solve,
+and the goal is to minimize the total CPU cost, roughly the total number of wave solves (those used to form $AW$ plus the GMRES iterations).
+The first implementation used the full set of $np$ vectors $\phi_j\,\ev_k$; this works but forming $AW$ is expensive
+($np$ solves, e.g.\ $4\times59=236$ for GDM with $\Npv=1$ on \texttt{square64.order2} with 32 (59) eigenvectors, compared to 18 GMRES iterations without augmentation).
+The following considerations apply.
+\begin{itemize}
+  \item On mode $j$, $\Pi$ acts as an $n\times n$ real matrix $B_j$ with eigenvalues $\beta(s_{j,n})$, where $s_{j,n}$ are the roots of the mode dispersion
+        relation~\eqref{eq:gdmModeDispersionRelation}. The two \emph{wave} roots $s\approx\pm i\lambda_j/\sqrt{\epsHat}$ form a complex-conjugate pair with
+        $\vert\beta\vert$ close to one for modes near resonance; since $\Pi$ is real, the slow invariant subspace of each such mode is two-dimensional and
+        mixes $u_r$, $u_i$ (and $P$). The $2\Npv$ \emph{material} roots (near $\pm i\sqrt{b_{0,m}}$) have $\vert\beta\vert\approx0.5$ and are handled by GMRES in a few iterations.
+  \item Real iteration ($n=1$): $p$ vectors. Complex non-dispersive iteration ($n=2$): the slow subspace is span$\{\phi_j\ev_0,\phi_j\ev_1\}$, so $2p$ vectors capture it,
+        while $p$ vectors ($\phi_j\ev_0$ only) leave one slow direction per mode for GMRES. GDM ($n=2+2\Npv$): only the two wave directions per mode are slow,
+        so $2p$ vectors (rather than $np$) should suffice, either $\phi_j\ev_0$ and $\phi_j\ev_1$ (with zero $P$ components), or, closer to the slow eigenvectors,
+        including the time-harmonic polarization, $\phi_j[1,0,\Re(\chiHat_m/\alphaP),\Im(\chiHat_m/\alphaP),\ldots]$ and $\phi_j[0,1,-\Im(\chiHat_m/\alphaP),\Re(\chiHat_m/\alphaP),\ldots]$
+        with $\chiHat_m$ evaluated at $\omega$.
+  \item The optimal choice depends on the problem: how close the eigenvalues are to resonance, the number $p$, how many slow modes GMRES can resolve cheaply,
+        and whether $AW$ is reused (several right-hand sides or frequencies). Augmentation with computed $AW$ pays off mainly for problems that are hard for
+        plain GMRES, or when $AW$ is reused, or once $AW$ can be formed cheaply with the block shortcut (which needs only $n$ solves for any $p$).
+\end{itemize}
+For now the code uses the $p$ vectors $\phi_j\,\ev_0$ (the $u_r$ component; \texttt{numAugmentedComponents=1} in \texttt{solveAugmentedKrylov.bC}, where
+\texttt{numAugmentedComponents=}$n$ gives the full set), and the user can adjust the number of eigenvectors (\texttt{numToDeflate}) for a given problem.
+A numerical study of the total cost (wave solves) versus the number of augmented vectors, and of the choices $p$, $2p$ and $np$, is left for the future.
+
+\mni\textbf{First results.} Table~\ref{tab:gdmAugmentedGMRES} gives the total number of wave solves (including the solves used to form $AW$) for GDM
+($a_0=1$, $a_1=.1$, $b_0=1$, $b_1=.1$, implicit, cfl$=1$, tolerance $10^{-10}$). The augmented GMRES solution agrees with the direct solution to round-off
+(about $10^{-11}$ for $u$ and $P$), also on the overset grid \texttt{cice4.order2} where the eigenvectors are only approximate and direct deflation gives
+a difference of $2.7\times10^{-3}$. For the easy problem on \texttt{square64.order2} (plain GMRES converges in 18 iterations) augmentation does not reduce the
+cost, and with the $p$ vectors $\phi_j\ev_0$ the number of GMRES iterations is not reduced (19); the full set of $np$ vectors reduces the GMRES iterations to 15
+but the cost of forming $AW$ dominates. For the harder problem on \texttt{cice4.order2} ($\omega=10$, plain GMRES 546 iterations) augmentation reduces the total
+cost, and the full set of $np$ vectors gives the smallest total (285 solves with 32 (43) eigenvectors, compared to 343 with $p$ vectors).
+For the real non-dispersive iteration the scalar shortcut forms $AW$ without wave solves (6 iterations in total on \texttt{square64.order2}).
+For the complex non-dispersive iteration the $p$ vectors $\phi_j\ev_0$ capture only one of the two slow directions of each mode
+(Section~\ref{sec:gdmAugmentedGMRES}); on \texttt{square64.order2} the GMRES iterations are reduced to 13--15, while on \texttt{cice4.order2} 725 solves were
+needed (plain GMRES was not run for this case). These results confirm that the best choice is problem dependent.
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|c|c|c|} \hline
+ grid, $\omega$          & eigenvectors (with mult.) & augmented vectors & total solves & GMRES its \\ \hline
+ \multicolumn{5}{|l|}{GDM} \\ \hline
+ square64.order2, 5      & --          & --            & 18  & 18  \\
+ square64.order2, 5      & 2, 8, 32 (3, 15, 64) & $p$ = 3, 15, 64 & 22, 34, 83 & 19 \\
+ square64.order2, 5      & 8 (15)      & $np$ = 60     & 75  & 15  \\
+ square64.order2, 5      & 32 (64)     & $np$ = 256    & 271 & 15  \\
+ cice4.order2, 10        & --          & --            & 546 & 546 \\
+ cice4.order2, 10        & 16 (21)     & $p$ = 21      & 413 & 392 \\
+ cice4.order2, 10        & 32 (43)     & $p$ = 43      & 343 & 300 \\
+ cice4.order2, 10        & 64 (85)     & $p$ = 85      & 323 & 238 \\
+ cice4.order2, 10        & 16 (21)     & $np$ = 84     & 310 & 226 \\
+ cice4.order2, 10        & 32 (43)     & $np$ = 172    & 285 & 113 \\ \hline
+ \multicolumn{5}{|l|}{non-dispersive, real iteration (\texttt{filterTimeDerivative=0}), scalar shortcut for $AW$} \\ \hline
+ square64.order2, 5      & 32 (59)     & $p$ = 59 (no solves for $AW$) & 6 & 6 \\ \hline
+ \multicolumn{5}{|l|}{non-dispersive, complex iteration (\texttt{filterTimeDerivative=1}, $n=2$)} \\ \hline
+ square64.order2, 5      & 8 (13)      & $p$ = 13      & 28  & 15  \\
+ square64.order2, 5      & 32 (59)     & $p$ = 59      & 72  & 13  \\
+ cice4.order2, 10        & 32 (42)     & $p$ = 42      & 725 & 683 \\ \hline
+\end{tabular}
+\end{center}
+\caption{Augmented GMRES: total number of wave solves (including the solves to form $AW$) and GMRES iterations, for $p$ augmented vectors
+  ($\phi_j$ in the $u_r$ component) and for the full set of $np$ vectors ($n=4$ for GDM with $\Npv=1$). In all cases the WaveHoltz solution agrees with the
+  direct solution to about $10^{-11}$ or better ($u$ and $P$).}
+\label{tab:gdmAugmentedGMRES}
+\end{table}
+
+\mni\textbf{Augmented BiCGStab.} The augmented bi-conjugate-gradient-stabilized method (\texttt{-krylovType=bicgstab}, \texttt{-go=da}) uses less memory than
+augmented GMRES since it does not store a Krylov basis. It works for the complex and GDM iterations with no further changes (the corrected
+matrix of augmented vectors in \texttt{solveAugmentedKrylov} is used by all Krylov types). Table~\ref{tab:gdmAugmentedBiCGStab} compares the total number
+of wave solves with augmented GMRES (same parameters as Table~\ref{tab:gdmAugmentedGMRES}, $p$ augmented vectors). BiCGStab needs about $10\%$ more
+wave solves on the easy problem on \texttt{square64.order2} and $40$--$65\%$ more on \texttt{cice4.order2}; augmentation reduces the cost of BiCGStab on
+\texttt{cice4.order2} from 926 to 485 solves. The BiCGStab solutions agree with the direct solution to about $10^{-8}$ (its stopping test gives a residual of
+about $3\times10^{-10}$, compared to $10^{-12}$ for augmented GMRES).
+
+\begin{table}[htb]
+\begin{center}\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|c|c|c|c|c|} \hline
+ case & eigs (mult.) & BiCGStab & GMRES & WH$-$direct $[\Re,\Im]$ & $P$ diff \\ \hline
+ square64, GDM, no augmentation   & --       & 22  & 18  & $1.6\times10^{-10}$, $7.9\times10^{-10}$ & \\
+ square64, GDM                    & 8 (15)   & 37  & 34  & $2.1\times10^{-11}$, $1.1\times10^{-10}$ & $3.6\times10^{-9}$ \\
+ square64, GDM                    & 32 (64)  & 86  & 83  & $2.0\times10^{-11}$, $1.1\times10^{-10}$ & $3.6\times10^{-9}$ \\
+ square64, real (shortcut)        & 32 (59)  & 6   & 6   & $6.7\times10^{-11}$ & \\
+ square64, complex non-dispersive & 8 (13)   & 31  & 28  & $1.2\times10^{-10}$, $3.0\times10^{-10}$ & \\
+ cice4, GDM, no augmentation      & --       & 926 & 546 & $1.1\times10^{-8}$, $1.3\times10^{-8}$ & \\
+ cice4, GDM                       & 32 (43)  & 485 & 343 & $2.3\times10^{-9}$, $2.1\times10^{-8}$ & $1.2\times10^{-8}$ \\
+ cice4, GDM                       & 64 (85)  & 538 & 323 & $1.1\times10^{-9}$, $3.2\times10^{-8}$ & $1.8\times10^{-8}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Augmented BiCGStab compared to augmented GMRES: total number of wave solves (including the solves used to form $AW$), $p$ augmented vectors;
+  the differences from the direct solution are for BiCGStab.
+  ``No augmentation'' uses the PETSc solvers (\texttt{-go=dk}). square64 = \texttt{square64.order2} ($\omega=5$), cice4 = \texttt{cice4.order2} ($\omega=10$).}
+\label{tab:gdmAugmentedBiCGStab}
+\end{table}
+
+\mni\textbf{Regression tests for deflation (checkWaveHoltz).} Using the overset grids \texttt{cice2.order2} and \texttt{cice2.order4} ($\omega=7$) with the
+eigenvectors \texttt{checkEigen/grids/cicG2O2Ev128.show} and \texttt{cicG2O4Ev128.show}, and \texttt{square32.order2} with \texttt{squareG32O2Ev64.show}:
+\begin{itemize}
+  \item \texttt{cice2O2GDMDeflateGMRES}, \texttt{cice2O4GDMDeflateGMRES}: direct deflation with GDM and GMRES, 64 eigenvectors (26 and 29 iterations;
+        approximate eigenvectors, WaveHoltz--direct difference $1.7\times10^{-3}$ and $1.2\times10^{-3}$).
+  \item \texttt{cice2O2GDMAugGMRES}, \texttt{cice2O4GDMAugBiCGStab}: augmented GMRES and BiCGStab with GDM, 16 eigenvectors, $p$ augmented vectors;
+        to reduce the run time the tolerances are $10^{-8}$ and $10^{-6}$ (difference $1.2\times10^{-8}$ and $2.5\times10^{-4}$).
+  \item \texttt{square32O2GDMDeflateFPI}: direct deflation with GDM and the fixed-point iteration (32 iterations, difference $5.8\times10^{-14}$, $P$ $4\times10^{-11}$).
+  \item \texttt{square32O2ComplexDeflateGMRES}: direct deflation for the non-dispersive complex iteration, deflating $u_r$ and $u_i$ (11 iterations, difference $1.2\times10^{-12}$).
+\end{itemize}
+With exact eigenvectors (Cartesian grid) direct deflation matches the direct solution to round-off. (The older eigenvectors in \texttt{square32O4EigsEv64.show}
+are only approximate eigenvectors of the \texttt{square32.order4.ng3} discretization: the existing non-dispersive direct-deflation tests with this file differ
+from the direct solution by $2$--$5\times10^{-4}$, while augmented GMRES agrees to $10^{-13}$.)

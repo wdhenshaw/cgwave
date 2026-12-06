@@ -1,8 +1,119 @@
 ********************************************************
 ***** Sun Dec 6, 2026
 
-
 -------------- DISPERSIVE WAVE HOLTZ -------------------
+
+
+>>>>>>>>>>>>>>>>>> AUGMENTED KRYLOV DEFLATION >>>>>>>>>
+
+
+❯ I would now like to work on using the augmented krylov methods for deflation. I have added an example near the top of the memo file that runs with augmented GMRES for delation for a non-GDM real case. Can you make a plan to fix the augmented GMRES option?
+
+I have enough to write the plan. Nothing is changed yet.
+
+What's wrong now (in solveAugmentedKrylov.bC)
+
+The real non-dispersive case works (6 iterations, matches the direct solver to 1e-12). The complex case (filterTimeDerivative=1, 2 components) and GDM (4 components) both give O(1) errors. Two bugs, and one missing check:
+
+1. Augmented vectors only fill the first component. W.redim(numberOfActivePoints, numToDeflate) sizes W for all components, but only the u_r rows are filled with φ_j. The rows for the other components are never set, and redim doesn't zero them, so they hold garbage. W also has the wrong shape. The invariant subspace for each mode is φ_j in every component (2 for complex, 2+2M for GDM). So W needs one column per (component k, eigenvector j): φ_j in component block k and zero elsewhere, numComp × numToDeflate columns in all.
+2. The eigenvalue shortcut is wrong for more than one component. When augmentedVectorsAreEigenvectors=1 (your example), AugmentedKrylov skips the matrix-vector products and sets A·w_j = (1 − β_j) w_j. That only holds if each φ_j is an eigenvector of Π. With several components, Π acts on each mode as a small n×n block B_j (n = 2 or 2+2M), not a scalar. For GDM, betaDeflate is also now the convergence factor ρ_j, not an eigenvalue of Π.
+3. GDM isn't actually blocked. use augmented gmres is set after CgWave::initialize, so the abort there never fires.
+
+Plan
+
+1. Build the full W. Fill column (k, j) with φ_j at the active points of component k, matching the component-major ordering used by matVectFunction. Zero W first.
+2. Compute A·W. Two paths:
+   - (a) General path, augmentedVectorsAreEigenvectors=0: compute every column with a WaveHoltz solve. This already exists, at a cost of n·p solves (p = number of eigenvectors). It doesn't need the eigenvectors to be exact or invariant, so it should give the direct-solver answer even on overset grids with approximate eigenvectors. Unlike direct deflation, it should also work with interfaces or several materials once genEigs supports interfaces.
+   - (b) Block shortcut, augmentedVectorsAreEigenvectors=1, numComp>1: the modes don't interact, so B_j can be measured with only n WaveHoltz solves in total:
+     - for each component k, apply A to x_k = Σ_j φ_j e_k (all deflated modes at once, in component k);
+     - project the result onto each φ_j with the Integrate inner product to get column k of (I − B_j) for every j;
+     - then A·(φ_j e_k) = Σ_l (I − B_j)_{lk} φ_j e_l.
+
+     This needs exact, orthogonal eigenvectors and a single material, the same conditions as direct deflation. It costs 2 (complex) or 4 (GDM, M = 1) solves instead of 128 or 256.
+   - Real case (n = 1): keep the existing scalar shortcut unchanged.
+3. AugmentedKrylov interface. Add setAugmentedMatrixProduct(AW), so solveAugmentedKrylov can pass in the precomputed A·W. Each Krylov variant (GMRES, BiCGStab, CG) then skips its own A·W loop when it's set. For n > 1, don't call setAugmentedEigenvalues.
+4. Checks. Add an option to compare the shortcut columns of path (b) against true solves for a few columns, using the existing checkEigenvectorMatVect pattern. That will catch ghost-point or orthogonality problems. Abort in solveAugmentedKrylov, where the option is known, if path (b) is used with more than one domain. Remove the ineffective augmented-GMRES abort in initialize.
+5. Tests (square64, ω = 5, 32 eigenvectors):
+   - real (unchanged), complex non-dispersive, and GDM, each with paths (a) and (b): compare against the direct solver and count iterations, including the solves spent building A·W;
+   - cice4.order2 with path (a): it should match the direct solver, unlike direct deflation (2.7e-3).
+6. Regression test and docs. Add a checkWaveHoltz augmented-GMRES GDM test on square32 order 4. Add a subsection on augmented GMRES for GDM, covering the block structure, the n-solve probe, and when each path applies.
+
+Shall I go ahead with steps 1–4?
+
+>>>>>>>>>>>>>>>>>> DIRECT DEFLATION >>>>>>>>>
+
+❯I would like to start on deflation. I have put a test example near the top of runsWaveHoltz/gaussian/memo. The command line includes a file with the computed eigenvectors for the non-dispersive problem but these should be the same ones to use for
+  GDM. These eigenvectors are computed by the genEigs program found in ~/Dropbox/research/eigSolvers. Eventually we will need to add interfaces to this eigenvalue solver but that can wait. Can you make a plan for deflation?
+
+I'm reading the existing deflation code (deflation.bC, advance, updateTimeIntegral) to see what it assumes before writing the plan.
+
+  Searched for 1 pattern, ran 5 shell commands
+
+I've read the existing deflation code. Here's the plan; nothing is changed yet.
+
+How deflation works now (non-dispersive)
+- initializeDeflation reads the eigenpairs (λ_j, φ_j) from the show file. It then picks the numToDeflate modes with the largest |β(λ_j)|, the slowest under the WaveHoltz filter.
+- The forcing f and the initial v have their φ_j components projected out (deflateSolution), and so does v after every iteration in updateTimeIntegral.
+- After the solve, inflateSolution adds back φ_j · f_j/(ω² − λ_j²).
+- All of this only touches components 0..numberOfFrequencies-1 of v. So with filterTimeDerivative=1, only u_r is deflated. That works today only because u_i = 0 without damping.
+
+Why the same eigenvectors work for GDM
+
+On a single domain with one material, ε̂ is constant and the GDM terms couple u and P only pointwise. The Dirichlet boundary condition sets P = 0, which matches φ_j = 0 on the boundary. So in the eigenvector basis the full-state time-stepping splits into one small (2+2M)-component system per mode. Two things follow:
+- The space span{φ_j} × (u_r, u_i, p_r, p_i, …) and its complement are each mapped into themselves by Π.
+- The exact time-harmonic solution in each mode is known in closed form:
+  - û_j = f_j / (ω² ε̂(ω) − λ_j²), which is complex;
+  - P̂_{m,j} = χ̂_m(σiω) · û_j / α_P.
+
+So deflation stays exact; only the inflation formula and the choice of modes change.
+
+Steps
+
+1. Allow it. In CgWave::initialize, remove deflateWaveHoltz from the GDM abort list, keeping augmented GMRES there. Abort if GDM deflation is used with interfaces or with different materials on different grids, since the argument above needs a constant ε̂.
+2. Deflate all components (deflateSolution). For GDM, project φ_j out of every component of v (all 2+2M), both for the initial condition and after each iteration. The forcing f is real, so only component 0 is deflated there. The non-GDM paths stay unchanged, so the existing deflation tests are unaffected.
+3. Complex inflation (inflateSolution). For GDM, compute f_j as now, then:
+   - û_j = f_j/(ω² ε̂ − λ_j²), using getEpsHat with σ = −1 and the unadjusted ω and GDM parameters, as the direct solver does;
+   - add Re û_j φ_j to u_r and (Im û_j / viFactor) φ_j to u_i;
+   - add P̂_{m,j} φ_j to p_{m,r} and p_{m,i} in the same way, with the same χ̂ formula the "rel-max-diff in P" check uses.
+4. Choosing the slow modes. For GDM, the slow modes are those whose time-domain frequency is near ω. That is roughly λ_j ≈ ω√(Re ε̂), not λ_j ≈ ω.
+   - For each λ_j, find the 2+2M roots s_{j,n} of the per-mode dispersion relation from Section 9.4: s² + λ_j² + s² Σ χ̂_m(s) = 0. Use the first-order system matrix and dgeev, which is already wrapped in DispersiveMaterialParameters.C.
+   - Rank modes by max_n |β(s_{j,n})|, with β(s) from the same section.
+   - Print the predicted asymptotic rate, β of the first mode not deflated, as is done now.
+   - A simpler first step would be to reuse the existing β at λ_j/√(Re ε̂). That's probably fine for weak dispersion, but the root version also handles lossy modes properly. I'd do the root version.
+5. Tests, starting from your square64 example:
+   - FPI and GMRES with numToDeflate = 0, 8, 16, 32: check that the FPI rate drops as predicted, and compare against the direct solver for u and P;
+   - explicit stepping, two polarization vectors, and a lossless model (a1 = b1 = 0), where the modes are undamped and deflation matters most.
+6. Regression test. checkWaveHoltz already has square32.order4.ng3 and its eigenvector file ../checkEigen/grids/square32O4EigsEv64.show. I'd add a GDM test with deflation, using FPI or GMRES.
+7. Doc. Add a short subsection on deflation for GDM to dispersiveWaveHoltz.tex: why the Laplacian eigenvectors stay invariant, the inflation formula, the mode selection with β(s), and the single-material restriction.
+
+Later, with interfaces: with different ε̂ in each domain, even interface-aware Laplacian eigenvectors are no longer invariant under the dispersive Π, so the closed-form inflation is lost. Possible routes when genEigs gets interfaces:
+- augmented GMRES, which doesn't need invariant vectors;
+- a Galerkin inflation: solve a small k×k complex system (ω² M_ε − Λ)a = F, where M_ε is the ε̂-weighted Gram matrix of the eigenvectors (its entries are integrals of φ_i ε̂ φ_j over the domains).
+
+Shall I go ahead with steps 1–4 and hold off on tests until you've had a look?
+
+I've implemented steps 1–4 and cgwh builds, but I haven't run any GDM deflation cases yet. The existing checkWaveHoltz suite still passes (21/21), including the three non-dispersive deflation tests.
+
+1. Deflation is allowed with GDM (src/CgWave.C). deflateWaveHoltz is off the GDM abort list; augmented GMRES is still blocked. A new check aborts if you deflate with GDM and more than one domain, since the method needs the same material everywhere.
+2. All components are deflated (deflateSolution in src/deflation.bC). For GDM, all 2+2M components of v are deflated, both in the initial guess and after each iteration. The forcing is real, so only its first component is deflated. Non-dispersive runs behave exactly as before.
+3. Complex inflation (inflateSolution). For GDM it uses û_j = f_j/(ω²ε̂ − λ_j²) and P̂_{m,j} = χ̂_m(σiω) û_j/α_P:
+   - Real parts are added to u_r and p_{m,r}, imaginary parts (divided by viFactor) to u_i and p_{m,i}.
+   - ε̂ comes from getEpsHat, and χ̂_m uses the same formula as the "rel-max-diff in P" check.
+   - Both use the unadjusted ω and σ = −1.
+   - The non-dispersive inflation is unchanged.
+4. Mode selection (initializeDeflation). For GDM, each λ_j now gets ρ_j = max_n |β(s_{j,n})|:
+   - The roots s_{j,n} are the eigenvalues of the (2+2M)×(2+2M) first-order mode system, found with dgeev.
+   - β(s) is the continuous filter function, using T = periodArray(0), which includes numPeriods.
+   - The existing code then sorts by ρ, deflates the largest (with multiplicities), and prints the predicted asymptotic rate.
+   - With debug>1 it prints β (non-dispersive) and ρ (GDM) side by side for each eigenvalue, which is useful for checking the choice.
+
+When you're ready to test, your square64 command from the memo should run as is with -go=dk (GMRES) or -go=df (fixed-point). Two things worth checking:
+- that the predicted rate matches the fixed-point convergence rate as numToDeflate varies;
+- that the WaveHoltz-vs-direct and P differences stay at the tolerance level.
+
+
+>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>GMRES  >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+
 
 ❯ Can you make a plan for adding GMRES?
 

@@ -8,7 +8,214 @@ set cgwh = /home/henshw/codes/cgwaveSerial/bin/cgwh  : serial cgwh
 **************************************************
 ****** Sun Dec 6, 2026
 
-CONTINUE dispersive waveholtz
+CONTINUE dispersive waveholtz -- DEFLATION
+
+>>>>>>>>>>>>> AUGMENTED DEFLATION <<<<<<<<<<<
+
+Smaller overset grids for regression tests:
+
+FD44
+$cgwh -noplot gaussian.cmd -g=cice2.order4 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.75 -y0=0.6 -nf=1 -freq=7 -amp=50 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-12 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/cicG2O4Ev128.show -deflateWaveHoltz=1 -numToDeflate=64 -show=none.show -go=dk
+
+solveHelmholtz: max-rel-residual [Re,Im]=[8.50e-05,9.99e-07] (gmres, numIts=29, ave-CR= 0.47 deflate=85, cpu=1.73e+00(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[1.20e-03,8.71e-04],  norm [Re,Im]=[1.91e-01,1.99e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=1.12e-03, max|Phat|=6.53e-03 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(1,1,6,0) m=0 (real part), gridIndexRange=[0,94][0,10]; rel-max-diff in P (interior points only)=1.12e-03
+
+
+FD22
+$cgwh -noplot gaussian.cmd -g=cice2.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.75 -y0=0.6 -nf=1 -freq=7 -amp=50 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-12 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/cicG2O2Ev128.show -deflateWaveHoltz=1 -numToDeflate=64 -show=none.show -go=dk
+
+solveHelmholtz: max-rel-residual [Re,Im]=[1.76e-04,1.33e-06] (gmres, numIts=26, ave-CR= 0.43 deflate=99, cpu=9.60e-01(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[1.69e-03,1.51e-03],  norm [Re,Im]=[1.53e-01,2.63e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=1.85e-03, max|Phat|=6.36e-03 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(0,14,39,0) m=0 (real part), gridIndexRange=[0,80][0,80]; rel-max-diff in P (interior points only)=1.85e-03
+
+
+
+>>>> AUGMENTED BI-CG-STAB
+
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=8 -krylovType=bicgstab -show=none.show -go=da
+
+
+
+AUGMENTED BI-CG-STAB RESULTS (Claude, Dec 6, 2026): works with no further changes (the fix to W in solveAugmentedKrylov applies to all
+  Krylov types). Same parameters as the AGMRES table below, -krylovType=bicgstab. total = wave solves (incl. A*W and the RHS-1).
+  case                          eigs (mult)   aug vecs(p)  BiCGStab total   (AGMRES total)   WH-direct [Re,Im]       P diff
+  square64 GDM plain (PETSc)    -             -            22               (18)             [1.6e-10,7.9e-10]
+  square64 GDM                  8 (15)        15           37               (34)             [2.1e-11,1.1e-10]       3.6e-09
+  square64 GDM                  32 (64)       64           86               (83)             [2.0e-11,1.1e-10]       3.6e-09
+  square64 real (shortcut)      32 (59)       59           6                (6)              6.7e-11
+  square64 complex non-disp     8 (13)        13           31               (28)             [1.2e-10,3.0e-10]
+  cice4.order2 GDM plain (PETSc) -            -            926              (546)            [1.1e-08,1.3e-08]
+  cice4.order2 GDM              32 (43)       43           485              (343)            [2.3e-09,2.1e-08]       1.2e-08
+  cice4.order2 GDM              64 (85)       85           538              (323)            [1.1e-09,3.2e-08]       1.8e-08
+  Notes: BiCGStab needs ~10% more solves on the easy square64 problem and ~40-65% more on cic than GMRES, but much less memory
+   (no Krylov basis). Augmentation roughly halves the BiCGStab cost on cic (926 -> 485). BiCGStab results agree with DHS to ~1e-8
+   (its stopping test is less strict than AGMRES, residual 2-4e-10 vs 1e-12).
+
+>>>>>>> AUGMENTED GMRES
+
+AUGMENTED GMRES RESULTS (Claude, Dec 6, 2026) implicit cfl=1, GDM a0=1 a1=.1 b0=1 b1=.1, tol=1e-10, -go=da
+  total = total wave solves (numIts, includes the solves to form A*W); GMRES its = total - number of augmented vectors
+  p   = augmented vectors phi_j e_0 (ur only, current default);  n*p = all components (temporary build, numAugmentedComponents=n)
+  case                         eigs (with mult)  aug vectors   total   GMRES its   WH-direct [Re,Im]
+  square64 real (shortcut)     32 (59)           59 (no solves)   6      6         1.2e-12
+  square64 complex non-disp    32 (59)           59 (p)          72     13         [8.6e-13,2.4e-12]
+  square64 complex non-disp     8 (13)           13 (p)          28     15         [7.4e-13,1.2e-12]
+  square64 GDM  plain GMRES     -                 -              18     18
+  square64 GDM                 32/16/8/4/2       64/31/15/7/3 (p) 83/50/34/26/22  19 each   [1.3e-12,2.7e-12], P 2.7e-11
+  square64 GDM                  8 (15)           60 (n*p)        75     15
+  square64 GDM                 32 (64)           256 (n*p)      271     15
+  cice4.order2 GDM plain GMRES  -                 -             546    546         [6.5e-8,3.4e-8]
+  cice4.order2 GDM             16 (21)           21 (p)         413    392         [1.1e-11,3.9e-11]
+  cice4.order2 GDM             32 (43)           43 (p)         343    300         [2.9e-12,6.0e-11]
+  cice4.order2 GDM             64 (85)           85 (p)         323    238         [3.1e-12,5.7e-11], P 3.1e-11
+  cice4.order2 GDM             16 (21)           84 (n*p)       310    226         [2.7e-11,1.2e-11]
+  cice4.order2 GDM             32 (43)          172 (n*p)       285    113         [1.1e-11,9.6e-12]
+  cice4.order2 complex non-disp 32 (42)          42 (p)         725    683         [1.3e-12,2.0e-11]
+  Notes: AGMRES matches DHS to round-off on cic (direct deflation: 2.7e-3, approximate eigenvectors). Easy square64 problem:
+   augmentation does not reduce the cost (plain GMRES 18). cic: augmentation reduces total solves; the full n*p set is cheaper
+   overall (285 vs 343 solves for 32 eigs) => the optimal choice is problem dependent.
+
+
+CHANGED CRITERA for number deflated:
+
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=8  -show=none.show -go=da
+
+numToDeflate=6 ... num deflated =11
+solveHelmholtz: max-rel-residual [Re,Im]=[1.53e-11,5.95e-11] (agmres, numIts=30, ave-CR= 0.45 deflate=11, cpu=2.12e+00(s), np=1)
+
+numToDeflate=8 ... num deflated =15
+solveHelmholtz: max-rel-residual [Re,Im]=[1.53e-11,5.94e-11] (agmres, numIts=34, ave-CR= 0.50 deflate=15, cpu=2.38e+00(s), np=1)
+
+numToDeflate=16.. num deflated=31
+solveHelmholtz: max-rel-residual [Re,Im]=[2.03e-11,6.43e-11] (agmres, numIts=50, ave-CR= 0.62 deflate=31, cpu=3.47e+00(s), np=1)
+
+
+deflate less
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=2  -show=none.show -go=da
+
+solveHelmholtz: max-rel-residual [Re,Im]=[1.81e-11,5.29e-11] (agmres, numIts=27, ave-CR= 0.42 deflate=3, cpu=1.74e+00(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[1.38e-12,2.63e-12],  norm [Re,Im]=[1.19e+00,1.54e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=4.80e-11, max|Phat|=4.61e-02 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(0,35,39,0) m=0 (real part), gridIndexRange=[0,64][0,64]; rel-max-diff in P (interior points only)=4.80e-11
+
+-numToDelate=8
+solveHelmholtz: max-rel-residual [Re,Im]=[1.86e-11,5.26e-11] (agmres, numIts=75, ave-CR= 0.73 deflate=15, cpu=4.66e+00(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[1.38e-12,2.63e-12],  norm [Re,Im]=[1.19e+00,1.54e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=4.80e-11, max|Phat|=4.61e-02 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(0,35,39,0) m=0 (real part), gridIndexRange=[0,64][0,64]; rel-max-diff in P (interior points only)=4.80e-11
+
+
+Deflates numToDeflate*( 2 + npv*2 )
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=32  -show=none.show -go=da
+
+Check residual in absorbing BC: omega=  5.000000e+00, c=  1.000000e+00
+CgWaveHoltz::residual (complex): omega=   5.000000000, max-rel-res=[Re,Im]=[2.182e-11,5.223e-11].
+solveHelmholtz: max-rel-residual [Re,Im]=[2.18e-11,5.22e-11] (agmres, numIts=271, ave-CR= 0.92 deflate=64, cpu=1.74e+01(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[1.40e-12,2.63e-12],  norm [Re,Im]=[1.19e+00,1.54e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=4.78e-11, max|Phat|=4.61e-02 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(0,35,39,0) m=0 (real part), gridIndexRange=[0,64][0,64]; rel-max-diff in P (interior points only)=4.78e-11
+
+
+NO GDM: no filterTimeDerivative
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=none -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=32  -show=none.show -go=da
+
+CgWaveHoltz::residual: freq= 0, omega=   5.000, max-rel-res=1.258e-11.
+solveHelmholtz: max-rel-res=1.258e-11 (agmres, numIts=6, ave-CR= 0.02 deflate=59, ACR= 0.03, cpu=3.15e-01(s), np=1)
+solveHelmholtz: rel-max-diff=1.19e-12, |v|_max= 9.91e-01 (between WaveHoltz and Direct Helmholtz solution, all frequencies)
+
+
+>>>>>>>>>>>>>>>>>>>>>>>> Direct deflation <<<<<<<<<<<<<
+
+Circle in a channel grid:  
+$cgwh -noplot gaussian.cmd -g=cice4.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.75 -y0=0.6 -nf=1 -freq=10 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/cicG4O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=64 -show=none.show -go=dk
+
+CgWaveHoltz::residual (complex): omega=  10.000000000, max-rel-res=[Re,Im]=[7.481e-05,5.786e-07].
+solveHelmholtz: max-rel-residual [Re,Im]=[7.48e-05,5.79e-07] (gmres, numIts=49, ave-CR= 0.69 deflate=85, cpu=4.16e+00(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[2.73e-03,3.32e-03],  norm [Re,Im]=[4.20e-01,3.99e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=2.70e-03, max|Phat|=7.72e-03 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(0,116,94,0) m=0 (real part), gridIndexRange=[0,160][0,160]; rel-max-diff in P (interior points only)=2.70e-03
+
+plot: 
+$cgwh gaussian.cmd -g=cice4.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.75 -y0=0.6 -nf=1 -freq=10 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/cicG4O4Ev256.show -deflateWaveHoltz=1 -numToDeflate=64 -show=none.show -go=halt
+
+FD44 higher freq: 
+$cgwh -noplot gaussian.cmd -g=square128.order4 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=31 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-12 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG128O4Ev256.show -deflateWaveHoltz=1 -numToDeflate=32  -show=none.show -go=dks
+
+CgWaveHoltz::residual (complex): omega=  31.000000000, max-rel-res=[Re,Im]=[4.819e-06,1.693e-08].
+solveHelmholtz: max-rel-residual [Re,Im]=[4.82e-06,1.69e-08] (gmres, numIts=47, ave-CR= 0.62 deflate=63, cpu=5.21e+00(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[1.67e-04,1.42e-04],  norm [Re,Im]=[3.30e-01,2.66e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=1.80e-04, max|Phat|=1.22e-03 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(0,80,49,0) m=0 (imag part), gridIndexRange=[0,128][0,128]; rel-max-diff in P (interior points only)=1.80e-04
+
+
+COMPLEX DEFLATION FIX FOR NON-DISPERSIVE (Claude, Dec 6, 2026): deflateSolution deflates all components (ur and ui) when
+  filterTimeDerivative=1; inflateSolution uses the complex formula uHat_j = f_j/(omega^2*epsHat - lambda^2 - i*sigma*omega*damp) (epsHat=1).
+   cice4.order2 (cicG4O2Ev256, 64) non-disp FTD=1: 48 its, WH-direct [1.79e-03,2.2e-07] (was: not converged, Im 0.2); GDM: 49 its [2.7e-3,3.3e-3]
+   square128.order4 non-disp FTD=1: 47 its, [1.79e-04,1.1e-09];  square64.order2 FTD=1: 8 its, [1.0e-10,1.6e-10]
+  DAMPING (to-do, in doc): square64 damp=1 FTD=1: WH vs DHS 8e-3 even WITHOUT deflation (explicit and implicit, Taylor first step);
+   with -takePeriodicFirstStep=1 (explicit): 4e-10 with and without deflation (7 its with deflation) => inflation damping term OK,
+   first step with damping needs fixing.
+
+CHECK OF THE APPROXIMATE DHS MATCH WITH DEFLATION (Claude, Dec 6, 2026) -- same options as the two examples above (GMRES)
+  case                                         its    max-rel-res            WH-direct [Re,Im]
+  cice4.order2 (cicG4O4 eigs, 64)  GDM, defl     49     [7.5e-05,5.8e-07]      [2.7e-03,3.3e-03]   (user run above)
+                                   GDM, no defl  546    [2.8e-09,2.5e-09]      [6.5e-08,3.4e-08]   P 5.3e-08
+                                   non-disp FTD=0, defl  23   7.97e-05          1.79e-03
+                                   non-disp FTD=0, none 571   1.0e-08           9.9e-07
+                                   non-disp FTD=1, defl 1001 (not conv) [7.9e-05,1.8e-03]  [1.8e-03,2.0e-01]
+  square128.order4 (squareG128O4 eigs, 32) GDM, defl  47  [4.8e-06,1.7e-08]   [1.7e-04,1.4e-04]   (user run above)
+                                   GDM, no defl  245    [6.0e-12,1.3e-11]      [1.1e-10,1.4e-11]   P 6.0e-10
+                                   non-disp FTD=0, defl  23   4.70e-06          1.79e-04
+                                   non-disp FTD=0, none 117   1.3e-12           1.65e-10
+                                   non-disp FTD=1, defl 1001 (not conv) [4.7e-06,8.9e-05]  [1.8e-04,4.0e-02]
+  => the approximate match with deflation is the same size as for the non-dispersive problem (eigenvectors not exact eigenvectors of the
+     WaveHoltz discretization; cic uses order-4 eigenvectors on an order-2 grid). Without deflation GDM WH matches DHS.
+  => non-dispersive with -filterTimeDerivative=1 and deflation: GMRES does not converge, Im part wrong: only component 0 (ur) is deflated
+     (old code); the GDM path deflates all components. Could deflate ui too for the non-dispersive complex iteration.
+
+Does deflate forcing (only) work ? ... fixed 
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=32 -deflateForcing=1 -show=none.show -go=dk
+
+
+START TEST DEFLATION:
+$cgwh -noplot gaussian.cmd -g=square64.order2 -ts=implicit -cfl=1 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -matlab=junk -eigenVectorFile=/Users/henshaw/runs/eig/squareG64O2Ev256.show -deflateWaveHoltz=1 -numToDeflate=32  -show=none.show -go=dk
+
+
+
+  DEFLATION WITH GDM WORKS (Claude, Dec 6, 2026). Fix: getHelmholtzForcing aborted for dispersion unless solving directly
+  (needed by inflateSolution); the implicit-BC fill never touches P so the abort was removed.
+  square64.order2, implicit cfl=1, a0=1 a1=.1 b0=1 b1=.1 (and lossless a1=b1=0), eigenvectors squareG64O2Ev256.show
+  run                  numToDeflate(+mult)  est-rate  its (CR)        max-rel-res          WH-direct [Re,Im]     P diff
+  FPI, none            0                    -         456 (0.96)      [2.4e-10,6.0e-11]    [1.1e-09,4.4e-10]     1.2e-09
+  FPI                  8 (15)               0.53      27 (0.47)       [1.7e-12,2.2e-12]    [2.5e-13,2.4e-13]     1.4e-09
+  FPI                  16 (31)              0.53      27 (0.47)       same                 same                  1.4e-09
+  FPI                  32 (64)              0.53      27 (0.47)       same                 same                  1.4e-09
+  GMRES, none          0                    -         18 (0.33)       [4.4e-10,3.2e-09]    [6.3e-11,1.9e-10]     1.8e-09
+  GMRES                8,16,32              0.53      12 (0.22)       [1.0e-09,4.3e-09]    [9.3e-11,3.3e-10]     7.7e-09
+  lossless FPI, none   0                    -         >1000 (0.99)    [5.1e-06,1.1e-06]    [2.5e-05,5.4e-06]     3.0e-05
+  lossless FPI         16 (31)              0.55      28 (0.48)       [4.4e-12,2.7e-12]    [7.1e-13,3.3e-13]     2.2e-09
+  lossless GMRES none  0                    -         18 (0.34)       [6.9e-10,4.9e-09]    [1.0e-10,2.9e-10]     7.7e-10
+  lossless GMRES       16 (31)              0.55      13 (0.23)       [1.9e-10,6.8e-10]    [2.1e-11,5.3e-11]     2.1e-09
+  -deflateForcing=1 (Claude, Dec 6): aborted in deflateSolution ("unknown deflateOption") because the deflateOption==1 branch
+   was commented out (pre-existing, any -deflateForcing=1 run). Fixed. Results same as deflateForcing=0:
+   GMRES 12 its, WH-direct [9.3e-11,3.3e-10], P 7.7e-9;  FPI 27 its, WH-direct [2.6e-13,2.4e-13], P 1.4e-9.
+  Notes: estimated rate is the same for 8,16,32: the remaining slow roots are the low-frequency "material" roots (near s=+-i sqrt(b0))
+   and s~0 (beta(0)=-1/2), present in every mode, which deflation cannot remove. FPI with deflation converges to 1e-12 (WH-direct 2e-13),
+   but P diff stays ~1.4e-9 (as without deflation) -- a floor in P not related to deflation (to look at).
+  P DIFF RESOLVED (Claude, Dec 6): not a floor. Max P diff is at an interior point at the source centre (35,38) on square64 and
+   decreases with tol (deflated FPI, implicit cfl=1): tol=1e-8: 1.2e-6, 1e-10: 1.4e-9, 1e-12: 9.6e-11, 1e-14: 3.5e-13 (cfl=1000, tol=1e-12: 6.6e-13).
+   P converges more slowly relative to its size: stopping test is absolute max|v-vOld| over all components and max|P|~.05 << max|u|~1.2;
+   also the slow material-root modes are P-dominated. solveHelmholtz now prints the location of the max P diff and the interior-only max.
+
+NO deflation:
+
+solveHelmholtz: max-rel-residual [Re,Im]=[4.37e-10,3.20e-09] (gmres, numIts=18, ave-CR= 0.33 , cpu=1.30e+00(s), np=1)
+solveHelmholtz: rel-max-diff [Re,Im]=[6.29e-11,1.86e-10],  norm [Re,Im]=[1.19e+00,1.54e-01] (between WaveHoltz and Direct Helmholtz)
+solveHelmholtz: GDM: rel-max-diff in P=1.75e-09, max|Phat|=4.61e-02 (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)
+
 
 
 FD22r GDM FPI IMPLICIT + GMRES .. works!

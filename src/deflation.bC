@@ -22,6 +22,99 @@
 #define FOR_3(i1,i2,i3,I1,I2,I3) for( i3=I3.getBase(); i3<=I3.getBound(); i3++ )  for( i2=I2.getBase(); i2<=I2.getBound(); i2++ )  for( i1=I1.getBase(); i1<=I1.getBound(); i1++ )  
 #define FOR_3D(i1,i2,i3,I1,I2,I3) for( int i3=I3.getBase(); i3<=I3.getBound(); i3++ )  for( int i2=I2.getBase(); i2<=I2.getBound(); i2++ )  for( int i1=I1.getBase(); i1<=I1.getBound(); i1++ )
 
+// ===================== GDM deflation helpers *new* Dec 6, 2026 ===========================
+#ifdef OV_USE_DOUBLE
+  #define GEEV_DEFL  EXTERN_C_NAME(dgeev)
+#else
+  #define GEEV_DEFL  EXTERN_C_NAME(sgeev)
+#endif
+extern "C"
+{
+   void GEEV_DEFL( char *jobvl, char* jobvr, int & n, Real & a, const int & lda,
+                   Real & wr, Real & wi, Real &vl, int & ldvl, Real & vr, int & ldvr, Real & work, int & lwork, int & info );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Return E(z) = ( exp(z*T) - 1 )/z  for complex z=(zr,zi), (E(0)=T)
+// ---------------------------------------------------------------------------------------------
+static void gdmExpm1OverZ( const Real zr, const Real zi, const Real T, Real & er, Real & ei )
+{
+  const Real zAbs = sqrt( zr*zr + zi*zi );
+  if( zAbs*T < 1.e-6 )
+  { // E(z) = T*( 1 + zT/2 + ... )
+    er = T*( 1. + .5*zr*T );
+    ei = T*(      .5*zi*T );
+    return;
+  }
+  const Real ezr = exp(zr*T);
+  const Real nr = ezr*cos(zi*T) - 1., ni = ezr*sin(zi*T);  // numerator exp(zT)-1
+  const Real d = zr*zr + zi*zi;
+  er = ( nr*zr + ni*zi )/d;
+  ei = ( ni*zr - nr*zi )/d;
+}
+
+// ---------------------------------------------------------------------------------------------
+// |beta(s)| where beta(s) = (2/T) int_0^T ( cos(omega t) - 1/4 ) exp(s t) dt  (complex s)
+// ---------------------------------------------------------------------------------------------
+static Real gdmAbsBetaOfS( const Real sr, const Real si, const Real omega, const Real T )
+{
+  Real e1r,e1i, e2r,e2i, e3r,e3i;
+  gdmExpm1OverZ( sr, si+omega, T, e1r,e1i );
+  gdmExpm1OverZ( sr, si-omega, T, e2r,e2i );
+  gdmExpm1OverZ( sr, si,       T, e3r,e3i );
+  const Real br = (2./T)*( .5*(e1r+e2r) - .25*e3r );
+  const Real bi = (2./T)*( .5*(e1i+e2i) - .25*e3i );
+  return sqrt( br*br + bi*bi );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Convergence factor of the full-state GDM WaveHoltz iteration for the mode with eigenvalue lambda
+//   rho = max_n | beta( s_n ) |
+// where s_n are the 2+2*Npv eigenvalues of the first-order form of the mode ODE system
+//      w'' = -lambda^2 w - alphaP sum_m P_m''
+//      P_m'' + b1 P_m' + b0 P_m = ( a0 w + a1 w' )/alphaP
+// (the roots of the dispersion relation s^2 + lambda^2 + s^2 sum_m chiHat_m(s) = 0 )
+// ---------------------------------------------------------------------------------------------
+static Real gdmModeConvergenceFactor( const Real lambda, const DispersiveMaterialParameters & dmp,
+                                      const Real omega, const Real T, const int debug=0 )
+{
+  const int Npv = dmp.numberOfPolarizationVectors;
+  const Real alphaP = dmp.alphaP>0. ? dmp.alphaP : 1.;
+  int n = 2+2*Npv;
+  RealArray A(n,n); A=0.;
+  // state: q = [ w, w', P_0, P_0', P_1, P_1', ... ]
+  A(0,1)=1.;
+  // w'' = -lambda^2 w - alphaP*sum_m P_m''  with P_m'' = -b1 P_m' - b0 P_m + (a0 w + a1 w')/alphaP
+  A(1,0) = -lambda*lambda;
+  for( int m=0; m<Npv; m++ )
+  {
+    const Real a0=dmp.modelParameters(0,m), a1=dmp.modelParameters(1,m);
+    const Real b0=dmp.modelParameters(2,m), b1=dmp.modelParameters(3,m);
+    const int ip=2+2*m, ipt=3+2*m;
+    A(ip,ipt) = 1.;
+    A(ipt,0) = a0/alphaP; A(ipt,1) = a1/alphaP; A(ipt,ip) = -b0; A(ipt,ipt) = -b1;
+    A(1,0)  -= a0;  A(1,1) -= a1;  A(1,ip) += alphaP*b0;  A(1,ipt) += alphaP*b1;
+  }
+  RealArray wr(n), wi(n), vl(1,1), vr(1,1);
+  int lwork=8*n; RealArray work(lwork);
+  int info=0, ldv=1;
+  GEEV_DEFL( (char*)"N", (char*)"N", n, A(0,0), n, wr(0), wi(0), vl(0,0), ldv, vr(0,0), ldv, work(0), lwork, info );
+  if( info!=0 )
+  {
+    printF("gdmModeConvergenceFactor:ERROR return info=%d from dgeev\n",info);
+    OV_ABORT("error");
+  }
+  Real rho=0.;
+  for( int i=0; i<n; i++ )
+  {
+    const Real b = gdmAbsBetaOfS( wr(i),wi(i),omega,T );
+    if( debug>2 ) printF("gdmModeConvergenceFactor: lambda=%10.3e: s=(%10.3e,%10.3e) |beta(s)|=%10.3e\n",lambda,wr(i),wi(i),b);
+    rho = max(rho,b);
+  }
+  return rho;
+}
+// =========================================================================================
+
 
 // ======================================================================
 // Macro: Normalize an eigenvector 
@@ -635,6 +728,26 @@ int CgWave::initializeDeflation()
     // -----------------------------------------------------------------------------------------------
     getWaveHoltzIterationEigenvalue( lamv, beta );
 
+    // --- GDM full-state WaveHoltz: the convergence factor of mode j is rho_j = max_n |beta(s_{j,n})| where s_{j,n} are the
+    //     roots of the mode dispersion relation (see the cgwh doc, deflation for GDM)  *new* Dec 6, 2026
+    if( dbase.get<int>("numWaveHoltzPolarizationVectors")>0 )
+    {
+      const int domain = cg.domainNumber(0);  // single material (checked in initialize)
+      const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+      const RealArray & frequencyArrayGDM = dbase.get<RealArray>("frequencyArray");  // unadjusted omega
+      const RealArray & periodArrayGDM    = dbase.get<RealArray>("periodArray");     // includes numPeriods
+      const Real omegaGDM = frequencyArrayGDM(0), TGDM = periodArrayGDM(0);
+      printF("initializeDeflation: GDM: choose eigenvectors to deflate using rho_j = max_n |beta(s_{j,n})|, omega=%9.3e, T=%9.3e\n",
+             omegaGDM,TGDM);
+      for( int i=0; i<numberOfEigenvectors; i++ )
+      {
+        const Real rho = gdmModeConvergenceFactor( lamv(i), dmp, omegaGDM, TGDM, debug );
+        if( debug>1 )
+          printF("  GDM: i=%4d lambda=%12.4e beta(non-dispersive)=%10.3e rho(GDM)=%10.3e\n",i,lamv(i),beta(i),rho);
+        beta(i) = rho;
+      }
+    }
+
     RealArray betaSave; // save for below
     betaSave= beta;
 
@@ -1173,10 +1286,10 @@ deflateSolution( int deflateOption /* = 0 */  )
       printF("CgWave::deflateSolution: do NOT deflate solution since forcing was deflated.\n");
       return 0;
     }
-    // else if( deflateOption==1 )
-    // {
-    //   printF("\n ######### CgWave::deflateSolution: DEFLATE FORCING ##############\n\n");      
-    // }
+    else if( deflateOption==1 )
+    {
+      // deflate the forcing (message printed below) *fixed* Dec 6, 2026 (this case used to fall through to the abort)
+    }
     else if( deflateOption==2 )
     {
       printF("CgWave::deflateSolution: deflateForcing==1 BUT deflate the solution (must be the initial condition)\n");  
@@ -1240,8 +1353,15 @@ deflateSolution( int deflateOption /* = 0 */  )
 
  
 
+  // GDM full-state WaveHoltz: deflate all components of v = [ur,ui,p_{1,r},p_{1,i},...]; the forcing is real (one component) *new* Dec 6, 2026
+  const int numCompWaveHoltzD = dbase.get<int>("numCompWaveHoltz");
+  const bool isGDMWaveHoltz = dbase.get<int>("numWaveHoltzPolarizationVectors")>0;
+  // Complex WaveHoltz (filterTimeDerivative=1): also deflate ui (component 1) *new* Dec 6, 2026
+  const bool isComplexWaveHoltz = dbase.get<int>("filterTimeDerivative") && !dbase.get<int>("computeEigenmodes");
+  const int numCompToDeflate = ((isGDMWaveHoltz || isComplexWaveHoltz) && deflateOption!=1) ? numCompWaveHoltzD : numberOfFrequencies;
+
   Index I1,I2,I3;
-  for( int freq=0; freq<numberOfFrequencies; freq++ )
+  for( int freq=0; freq<numCompToDeflate; freq++ )
   {
     for( int ied=0; ied<numToDeflate; ied++ )
     {
@@ -1391,6 +1511,97 @@ inflateSolution()
 
   
   Index I1,I2,I3;
+
+  // ---------------------------------------------------------------------------------------------------
+  // Complex inflation for GDM full-state WaveHoltz and for the complex (filterTimeDerivative=1) iteration  *new* Dec 6, 2026
+  //    uHat_j = f_j/( omega^2*epsHat - lambda_j^2 - i*sigma*omega*damp ),   PHat_{m,j} = chiHat_m(sigma*i*omega)*uHat_j/alphaP
+  //  Real parts go into v(0) and v(2+2m), imaginary parts into v(1) and v(3+2m) (scaled by 1/viFactor).
+  //  epsHat (=1 if non-dispersive) and chiHat use the original (unadjusted) omega and GDM coefficients, sigma=-1, and the damping
+  //  term has the same form as in the direct solver: c^2 Delta ur + omega^2*(epsr*ur - epsi*ui) + sigma*omega*damp*ui = f, ...
+  // ---------------------------------------------------------------------------------------------------
+  const bool isGDMWaveHoltzI = dbase.get<int>("numWaveHoltzPolarizationVectors")>0;
+  if( isGDMWaveHoltzI || (dbase.get<int>("filterTimeDerivative") && numberOfFrequencies==1) )
+  {
+    const Real sigma = -1.;  // must match solveHelmholtzDirect
+    const Real & viFactor = dbase.get<Real>("viFactor");
+    const Real omega = frequencyArray(0);
+    const Real & dampA = dbase.get<Real>("damp");
+    const Real & dampSaveA = dbase.get<Real>("dampSave");
+    const Real dampOriginal = dampSaveA!=0. ? dampSaveA : dampA;  // unadjusted damping coefficient
+    const int domain = cg.domainNumber(0);  // single material (checked in initialize)
+    int Npv=0;
+    Real alphaP=1., epsr=1., epsi=0.;
+    if( isGDMWaveHoltzI )
+    {
+      const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+      Npv = dmp.numberOfPolarizationVectors;
+      alphaP = dmp.alphaP>0. ? dmp.alphaP : 1.;
+      getEpsHat( domain, omega, sigma, epsr, epsi );
+    }
+
+    // chiHat_m(sigma*i*omega)/alphaP for each polarization vector
+    RealArray chir(max(Npv,1)), chii(max(Npv,1));
+    for( int m=0; m<Npv; m++ )
+    {
+      const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+      const Real a0=dmp.modelParameters(0,m), a1=dmp.modelParameters(1,m);
+      const Real b0=dmp.modelParameters(2,m), b1=dmp.modelParameters(3,m);
+      const Real nr=a0, ni=a1*sigma*omega, dr=b0-omega*omega, di=b1*sigma*omega, dSq=dr*dr+di*di;
+      chir(m)=(nr*dr+ni*di)/dSq/alphaP;  chii(m)=(ni*dr-nr*di)/dSq/alphaP;
+    }
+    printF("inflateSolution: complex inflation: GDM=%d, omega=%9.3e epsHat=(%10.3e,%10.3e), damp=%9.3e, numToDeflate=%d\n",
+           (int)isGDMWaveHoltzI,omega,epsr,epsi,dampOriginal,numToDeflate);
+
+    for( int ied=0; ied<numToDeflate; ied++ )
+    {
+      const int eigNumber = onlyLoadDeflatedEigenVectors ? ied : eigNumbersToDeflate(ied);
+      const int eigenValueNumber = eigNumbersToDeflate(ied);
+
+      // f_j = (phi_j, f)
+      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+      {
+        MappedGrid & mg = cg[grid];
+        getIndex(mg.dimension(),I1,I2,I3);
+        OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
+        OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
+        OV_GET_SERIAL_ARRAY(real,f[grid],fLocal);
+        bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
+        if( ok )
+          uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,eigNumber)*fLocal(I1,I2,I3,0);
+      }
+      const Real phiDotF = integrate.volumeIntegral(u);
+      const Real lambda = eig(0,eigenValueNumber);
+
+      // uHat_j = f_j/( omega^2*epsHat - lambda^2 - i*sigma*omega*damp )
+      const Real dr = omega*omega*epsr - lambda*lambda, di = omega*omega*epsi - sigma*omega*dampOriginal, dSq = dr*dr+di*di;
+      const Real ur = phiDotF*dr/dSq, ui = -phiDotF*di/dSq;
+
+      if( debug>1 )
+        printF("inflateSolution: GDM: eigenvector %d, lambda=%12.4e, f_j=%10.3e, uHat_j=(%10.3e,%10.3e)\n",eigNumber,lambda,phiDotF,ur,ui);
+
+      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+      {
+        MappedGrid & mg = cg[grid];
+        getIndex(mg.dimension(),I1,I2,I3);
+        OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
+        OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
+        bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
+        if( !ok ) continue;
+        const int npvGrid = isGDMWaveHoltzI ? getNumberOfPolarizationVectors( grid ) : 0;
+        vLocal(I1,I2,I3,0) += ur*uevLocal(I1,I2,I3,eigNumber);
+        vLocal(I1,I2,I3,1) += (ui/viFactor)*uevLocal(I1,I2,I3,eigNumber);
+        for( int m=0; m<npvGrid; m++ )
+        {
+          const Real pr = chir(m)*ur - chii(m)*ui, pi = chir(m)*ui + chii(m)*ur;   // PHat_{m,j}
+          vLocal(I1,I2,I3,2+2*m) += pr*uevLocal(I1,I2,I3,eigNumber);
+          vLocal(I1,I2,I3,3+2*m) += (pi/viFactor)*uevLocal(I1,I2,I3,eigNumber);
+        }
+      }
+    }
+    timing(timeForDeflation) += getCPU()-cpuStart;
+    return 0;
+  }
+
   for( int freq=0; freq<numberOfFrequencies; freq++ )
   {
     for( int ied=0; ied<numToDeflate; ied++ )

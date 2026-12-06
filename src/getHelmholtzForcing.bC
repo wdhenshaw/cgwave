@@ -118,14 +118,10 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
                                       bcApproach==useLocalCompatibilityBoundaryConditions;
 
   // For dispersive grids getBcOptParameters passes pointers to the polarization arrays (time levels cur, prev).
-  // These are not used when filling the BC right-hand sides for the direct Helmholtz solver (assignBCForImplicit=2),
-  // since the Helmholtz forcing only enters the equation for u. *wdh* Dec 5, 2026
+  // These are not used when filling the BC right-hand sides (assignBCForImplicit=1 or 2: bcOptWave returns after
+  // assignImplicitBoundaryConditions, which only uses u), since the Helmholtz forcing only enters the equation for u.
+  // (Also used by inflateSolution for WaveHoltz with GDM and deflation.) *wdh* Dec 5, 2026, *updated* Dec 6, 2026
   int cur=0, prev=0;
-  if( dispersionModel!=noDispersion && !dbase.get<int>("solveHelmholtzDirect") )
-  {
-    printF("getHelmholtzForcing:ERROR: finish me for dispersion (only implemented for the direct Helmholtz solver)\n");
-    OV_ABORT("error");
-  }
 
   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
   {

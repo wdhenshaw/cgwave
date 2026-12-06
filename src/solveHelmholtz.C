@@ -892,7 +892,8 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
                             const Real sigma = -1.;  // must match solveHelmholtzDirect
                             const Real omegaP = cgWave.dbase.get<real>("omega");
                             const Real & viFactorP = cgWave.dbase.get<Real>("viFactor");
-                            Real maxPDiff=0., maxP=0.;
+                            Real maxPDiff=0., maxP=0., maxPDiffInterior=0.;
+                            int locP[6]={-1,-1,-1,-1,-1,-1}; // grid,i1,i2,i3,m,(0=real,1=imag) of the max difference
                             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
                             {
                                 const int numberOfPolarizationVectors = cgWave.getNumberOfPolarizationVectors( grid );
@@ -920,7 +921,17 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
                                         const Real ur=uHelmholtzLocal(i1,i2,i3,0), ui=uHelmholtzLocal(i1,i2,i3,1);
                                         const Real pr=(chir*ur-chii*ui)/alphaP, pi=(chir*ui+chii*ur)/alphaP;
                                         maxP     = max(maxP,max(fabs(pr),fabs(pi)));
-                                        maxPDiff = max(maxPDiff,max(fabs(vLocal(i1,i2,i3,2+2*m)-pr),fabs(viFactorP*vLocal(i1,i2,i3,3+2*m)-pi)));
+                                        const Real dpr = fabs(vLocal(i1,i2,i3,2+2*m)-pr), dpi = fabs(viFactorP*vLocal(i1,i2,i3,3+2*m)-pi);
+                                        const Real dp = max(dpr,dpi);
+                                        if( dp>maxPDiff )
+                                        {
+                                            maxPDiff=dp; locP[0]=grid; locP[1]=i1; locP[2]=i2; locP[3]=i3; locP[4]=m; locP[5]= dpr>=dpi ? 0 : 1;
+                                        }
+                    // interior points only (exclude points on the boundary of the grid index range)
+                                        const IntegerArray & gid = mg.gridIndexRange();
+                                        bool interior = i1>gid(0,0) && i1<gid(1,0) && i2>gid(0,1) && i2<gid(1,1) &&
+                                                                        ( mg.numberOfDimensions()==2 || (i3>gid(0,2) && i3<gid(1,2)) );
+                                        if( interior ) maxPDiffInterior = max(maxPDiffInterior,dp);
                                     }
                                 }
                             }
@@ -929,6 +940,13 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
                             printF("solveHelmholtz: GDM: rel-max-diff in P=%8.2e, max|Phat|=%8.2e (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)\n",
                                           maxPDiff/max(maxP,REAL_MIN*100),maxP);
                             dbase.get<Real>("relDiffPolarization") = maxPDiff/max(maxP,REAL_MIN*100);  // saved in the check file
+                            maxPDiffInterior = ParallelUtility::getMaxValue(maxPDiffInterior);
+                            printF("solveHelmholtz: GDM: max P diff at (grid,i1,i2,i3)=(%d,%d,%d,%d) m=%d (%s part), gridIndexRange=[%d,%d][%d,%d]; "
+                                          "rel-max-diff in P (interior points only)=%8.2e\n",
+                                          locP[0],locP[1],locP[2],locP[3],locP[4],(locP[5]==0 ? "real" : "imag"),
+                                          (locP[0]>=0 ? cg[locP[0]].gridIndexRange(0,0) : 0),(locP[0]>=0 ? cg[locP[0]].gridIndexRange(1,0) : 0),
+                                          (locP[0]>=0 ? cg[locP[0]].gridIndexRange(0,1) : 0),(locP[0]>=0 ? cg[locP[0]].gridIndexRange(1,1) : 0),
+                                          maxPDiffInterior/max(maxP,REAL_MIN*100));
                         }
                     }
                     errorBetweenWaveHoltzAndHelmholtz = maxDiff;

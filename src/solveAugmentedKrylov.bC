@@ -467,31 +467,57 @@ solveAugmentedKrylov(int argc,char **args)
     const IntegerArray & eigNumbersToDeflate = cgWave.dbase.get<IntegerArray>("eigNumbersToDeflate");
 
     realCompositeGridFunction & uev          = cgWave.dbase.get<realCompositeGridFunction>("uev");
-    W.redim(numberOfActivePoints,numToDeflate);
-
-    for( int ied=0; ied<numToDeflate; ied++ )
+    // ----------------------------------------------------------------------------------------------------
+    // Augmented vectors: with n=numCompWaveHoltz components (n=2 complex, n=2+2*Npv GDM full-state) the invariant
+    // subspace of mode j is phi_j in every component, w_{k,j} = phi_j e_k : phi_j at the active points of component k,
+    // zero elsewhere. Column number = ied + numToDeflate*k.
+    // To minimize the number of wave solves needed to form A*W we currently only use the p vectors phi_j e_0 (ur component)
+    // (numAugmentedComponents=1); numAugmentedComponents=n gives the full set of n*p vectors (see the cgwh doc).
+    // (Previously only the rows of component 0 were assigned and the other rows were not initialized.) *fixed* Dec 6, 2026
+    // ----------------------------------------------------------------------------------------------------
+    const int numComp = numCompWaveHoltz;
+    const int numActivePerComp = int(numberOfActivePoints+.5)/numComp;   // same active points for each component
+    if( numActivePerComp*numComp != int(numberOfActivePoints+.5) )
     {
-      const int eigNumber = onlyLoadDeflatedEigenVectors ? ied : eigNumbersToDeflate(ied); // deflate this eigenvector
-      int i=0;
-      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+      printF("solveAugmentedKrylov:ERROR: numberOfActivePoints=%g is not a multiple of numCompWaveHoltz=%d\n",numberOfActivePoints,numComp);
+      OV_ABORT("error");
+    }
+    const int numAugmentedComponents = 1;   // 1 = phi_j in the ur component only, numComp = all components
+    const int numAugmented = numAugmentedComponents*numToDeflate;
+    printF("solveAugmentedKrylov: numToDeflate=%d, numCompWaveHoltz=%d, numAugmentedComponents=%d : number of augmented vectors=%d\n",
+           numToDeflate,numComp,numAugmentedComponents,numAugmented);
+    W.redim(numberOfActivePoints,numAugmented);
+    W=0.;
+    for( int k=0; k<numAugmentedComponents; k++ )
+    {
+      const int offset = k*numActivePerComp;  // component-major ordering (as in matVectFunction)
+      for( int ied=0; ied<numToDeflate; ied++ )
       {
-        MappedGrid & mg = cg[grid];
-        OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
-        OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
-
-        cgWave.getActivePointIndex( mg, Iv );
-        FOR_3D(i1,i2,i3,I1,I2,I3)
+        const int eigNumber = onlyLoadDeflatedEigenVectors ? ied : eigNumbersToDeflate(ied); // deflate this eigenvector
+        const int col = ied + numToDeflate*k;
+        int i=0;
+        for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
         {
-          if( maskLocal(i1,i2,i3) > 0 )
+          MappedGrid & mg = cg[grid];
+          OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
+          OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
+          cgWave.getActivePointIndex( mg, Iv );
+          FOR_3D(i1,i2,i3,I1,I2,I3)
           {
-            W(i,ied) = uevLocal(i1,i2,i3,eigNumber);
-            i++;
+            if( maskLocal(i1,i2,i3) > 0 )
+            {
+              W(offset+i,col) = uevLocal(i1,i2,i3,eigNumber);
+              i++;
+            }
           }
         }
+        if( i!=numActivePerComp )
+        {
+          printF("solveAugmentedKrylov:ERROR: number of active points for eigenvector %d is %d, expected %d\n",eigNumber,i,numActivePerComp);
+          OV_ABORT("error");
+        }
       }
-
     }
-    assert( i==numberOfActivePoints );
 
   }
 
@@ -533,7 +559,14 @@ solveAugmentedKrylov(int argc,char **args)
   const int eigenvectorsAreTrueEigenvectors = cgWave.dbase.get<int>("eigenvectorsAreTrueEigenvectors");
   printF("\n $$$$$$$$$$$$$ AuKrylov:eigenvectorsAreTrueEigenvectors=%d, augmentedVectorsAreEigenvectors=%d $$$$$$$$ (both must be true to assume this) \n\n",
     eigenvectorsAreTrueEigenvectors,augmentedVectorsAreEigenvectors);
-  if( eigenvectorsAreTrueEigenvectors && augmentedVectorsAreEigenvectors)
+  // The scalar eigenvalue shortcut A*w_j = (1-beta_j) w_j is only valid for one component. With n>1 components Pi acts on
+  // mode j as an n x n matrix, so A*W is computed with matrix-vector products (WaveHoltz solves). *new* Dec 6, 2026
+  if( eigenvectorsAreTrueEigenvectors && augmentedVectorsAreEigenvectors && numCompWaveHoltz>1 )
+  {
+    printF("solveAugmentedKrylov: numCompWaveHoltz=%d > 1 : the eigenvalue shortcut for A*W is not valid,"
+           " A*W will be computed with matrix-vector products.\n",numCompWaveHoltz);
+  }
+  if( eigenvectorsAreTrueEigenvectors && augmentedVectorsAreEigenvectors && numCompWaveHoltz==1 )
   {
     // Supply beta eigevalues for the augmented eigenvectors -- these are used to avoid multiplying the augmented vectors by "A"
     const RealArray & betaDeflate = cgWave.dbase.get<RealArray>("betaDeflate");

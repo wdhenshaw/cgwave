@@ -1006,12 +1006,21 @@ int CgWave::initialize()
       const int orderInTimeWH = dbase.get<int>("orderOfAccuracyInTime")>0 ? dbase.get<int>("orderOfAccuracyInTime") :
                                                                             dbase.get<int>("orderOfAccuracy");  // -1 means order in space
       const int & deflateWaveHoltzWH    = dbase.get<int>("deflateWaveHoltz");
-      const int & useAugmentedGmresWH   = dbase.get<int>("useAugmentedGmres");
-      if( useSuperGridWH || upwindWH || orderInTimeWH!=2 || deflateWaveHoltzWH || useAugmentedGmresWH )
+      // Note: augmented GMRES is selected after initialize (option "use augmented gmres"), so it cannot be checked here;
+      //  solveAugmentedKrylov handles n=numCompWaveHoltz>1 components. *Dec 6, 2026*
+      if( useSuperGridWH || upwindWH || orderInTimeWH!=2 )
       {
         printF("CgWave::initialize:ERROR: WaveHoltz with dispersive materials is not implemented yet for: useSuperGrid=%d, upwind=%d,\n"
-               "  orderInTime=%d (must be 2), deflateWaveHoltz=%d, useAugmentedGmres=%d\n",
-               useSuperGridWH,upwindWH,orderInTimeWH,deflateWaveHoltzWH,useAugmentedGmresWH);
+               "  orderInTime=%d (must be 2)\n",
+               useSuperGridWH,upwindWH,orderInTimeWH);
+        OV_ABORT("finish me");
+      }
+      // Deflation with GDM requires the same material (epsHat) on all grids so that the non-dispersive eigenvectors
+      // are invariant under the full-state WaveHoltz map (see the cgwh doc, deflation for GDM) *new* Dec 6, 2026
+      if( deflateWaveHoltzWH && cg.numberOfDomains()>1 )
+      {
+        printF("CgWave::initialize:ERROR: deflation for WaveHoltz with dispersive materials currently requires a single domain\n"
+               "  (the same material on all grids), numberOfDomains=%d\n",cg.numberOfDomains());
         OV_ABORT("finish me");
       }
       for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
