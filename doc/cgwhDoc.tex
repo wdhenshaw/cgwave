@@ -127,23 +127,23 @@ keywordstyle=\bfseries\color{mygreen}
 %\maketitle
 \begin{frontmatter}
 \title{
-CgWaveHoltz: A Composite Grid Helmholtz Solver using the WaveHoltz Algorithm
+CgWaveHoltz User Guide: A Helmholtz and Eigenvalue Solver for Overset Grids using WaveHoltz
 }
 
-\author[cu]{D.A. Appel\"o}
-\author[rpi]{W.~D.~Henshaw\corref{cor1}\fnref{NSFgrantNew}}
+% \author[cu]{D.A. Appel\"o}
+\author[rpi]{W.~D.~Henshaw}
 \ead{henshw@rpi.edu}
 
-\address[cu]{University of Colorado, Boulder.}
-\address[rpi]{Department of Mathematical Sciences, Rensselaer Polytechnic Institute, Troy, NY 12180, USA}
+% \address[cu]{University of Colorado, Boulder.}
+% \address[rpi]{Department of Mathematical Sciences, Rensselaer Polytechnic Institute, Troy, NY 12180, USA}
 
-\cortext[cor1]{Department of Mathematical Sciences, Rensselaer Polytechnic Institute, 110 8th Street, Troy, NY 12180, USA.}
+% \cortext[cor1]{Department of Mathematical Sciences, Rensselaer Polytechnic Institute, 110 8th Street, Troy, NY 12180, USA.}
 
-\fntext[DOEThanks]{This work was performed under DOE contracts from the ASCR Applied Math Program.}
+% \fntext[DOEThanks]{This work was performed under DOE contracts from the ASCR Applied Math Program.}
 
-\fntext[NSFgrantNew]{Research supported by the National Science Foundation under grant DMS-1519934.}
+% \fntext[NSFgrantNew]{Research supported by the National Science Foundation under grant DMS-1519934.}
 
-\fntext[PECASEThanks]{Research supported by a U.S. Presidential Early Career Award for Scientists and Engineers.}
+% \fntext[PECASEThanks]{Research supported by a U.S. Presidential Early Career Award for Scientists and Engineers.}
 
 \begin{abstract}
 
@@ -187,15 +187,17 @@ using a time-dependent wave equation solver. CgWaveHoltz uses the CgWave wave eq
 % -------------------------------------------------------------------------------------------------------------
 \section{WaveHoltz algorithm} \label{sec:WaveholtzAlgorithm}
 
-The Helmholtz solution $u(\xv,t)$ satisfies,
+The Helmholtz solution $u(\xv)$ satisfies,
 \bse
 \label{eq:Helmholtz}
 \bat
- &  - \omega^2 u = c^2 \Delta u + f(\xv)  ,  \qquad  && \text{for $\xv\in\Omega$}, \\
+ &  L u + \omega^2 u = f(\xv)  ,  \qquad  && \text{for $\xv\in\Omega$}, \\
   & B u = g(\xv)                             && \text{for $\xv\in\partial\Omega$},
 \eat
 \ese
+where $L u = c^2 \Delta u$ (or more generally $L u = \rho^{-1}\grad\cdot(\kappa\grad u)$).
 Here $Bw=g$ denotes some appropriate boundary conditions.
+Note the sign convention for $f$: this is the convention used in the code (Dec 2, 2026).
 
 
 Let $w(\xv,t)$ be a solution to the wave equation in second-order form with
@@ -203,12 +205,13 @@ a time-harmonic forcing,
 \bse
 \label{eq:WaveIBVP} 
 \bat
-& \p_t^2 w = c^2 \Delta w + f(\xv) \, e^{i\omega t} ,  && \text{for $\xv\in\Omega$, $t>0$}, \\
-& B w = g(\xv) \, e^{i\omega t}                             && \text{for $\xv\in\partial\Omega$, $t>0$}, \\
-& w(x,0) = v_0(\xv), \quad \p_t w(\xv,0) = v_1(\xv), \qquad  && \text{for $\xv\in\partial\Omega$}. 
+& \p_t^2 w = L w - f(\xv) \, \cos(\omega t) ,  && \text{for $\xv\in\Omega$, $t>0$}, \\
+& B w = g(\xv) \, \cos(\omega t)                             && \text{for $\xv\in\partial\Omega$, $t>0$}, \\
+& w(\xv,0) = v_0(\xv), \quad \p_t w(\xv,0) = v_1(\xv), \qquad  && \text{for $\xv\in\Omega$}, 
 \eat
 \ese
-and initial conditions for $u$ and $u_t$ given by $v_0(\xv)$ and $v_1(\xv)$. 
+with initial conditions for $w$ and $w_t$ given by $v_0(\xv)$ and $v_1(\xv)$.
+If $u$ solves~\eqref{eq:Helmholtz} then $w=u(\xv)\cos(\omega t)$ solves~\eqref{eq:WaveIBVP} with $v_0=u$ and $v_1=0$.
 
 
 The WaveHoltz algorithm~\cite{appelo2020waveholtz} defines an affine operator $\Pi$ that
@@ -221,9 +224,9 @@ with initial conditions $\vv$ over a time period $T=2\pi/\omega$ and then formin
 Note that $w$ implicitly depends on $v$ and $f$, $w=w(\xv,t;v,f)$. Note that $\Pi$ is an affine operator
 of the form
 \ba
-  \Pi v = L v + b = (I-A) v + b,
+  \Pi v = \mathcal{M} v + b = (I-A) v + b,
 \ea
-where $L$ and $A$ are a linear operators.
+where $\mathcal{M}$ and $A$ are linear operators.
 The solution to the Helmholtz problem~\eqref{eq:Helmholtz} is found as the solution to the 
 fixed point iteration
 \ba
@@ -266,6 +269,12 @@ a matrix-vector product. PETSc has many Krylov solvers suh as CG, GMRES, bi-CG-s
 
 \clearpage
 \input tex/deflation
+
+\clearpage
+\input tex/multiDomainWaveHoltz
+
+\clearpage
+\input tex/dispersiveWaveHoltz
 
 \clearpage
 % -------------------------------------------------------------------------------------------------------------

@@ -11,6 +11,7 @@
 using namespace DBase;
 
 class LcbcData;
+class CompositeGridOperators;
 
 // Function declaration for arguments to timeIntegralByQuadrature
 typedef Real (*TimeFunc)( Real omega, Real lambda, Real t );
@@ -199,6 +200,11 @@ Real evalBetaFunction( const Real lam, const int freq, Real dt );
 
 int formImplicitTimeSteppingMatrix();
 
+// interface equations in sparse matrices (direct Helmholtz solver and implicit time-stepping) *new* Dec 4, 2026
+int fillInterfaceEquations( realCompositeGridFunction & coeff, CompositeGridOperators & op );
+
+int fillInterfaceRHS( realCompositeGridFunction & rhs, int component=0, bool addTwilightZone=false, Real t=0. );
+
 // find the grid face adjacent to (grid1,side1,axis1) on an interface
 int getAdjacentInterface( const int grid1, const int side1, const int dir1, int & grid2, int & side2, int & dir2 );
 
@@ -298,6 +304,15 @@ int initializeTimeIntegral( Real dt );
 // return true if this grid is a dispersive material
 bool isDispersive( const int grid );
 
+// Implicit time-stepping with GDM: coefficients gam_m in P_m^{n+1} = gam_m U^{n+1} + R_m, and the extra diagonal term in the matrix
+int getImplicitGDMCoefficients( const int grid, const bool firstStep, RealArray & gam, Real & alphaP );
+Real getImplicitGDMDiagonal( const int grid );
+// Implicit time-stepping with GDM: evaluate P_m^{n+1} = gam_m U^{n+1} + R_m after the implicit solve (R_m is stored in P^{n+1})
+int updateImplicitPolarization( const int next, const bool firstStep );
+
+// Evaluate epsHat(omega) = 1 + sum_m chiHat_m( sigma*i*omega ) for the GDM model in a domain (=1 for non-dispersive domains)
+int getEpsHat( const int domain, const Real omega, const Real sigma, Real & epsr, Real & epsi );
+
 // Assign parameters 
 int interactiveUpdate();
 
@@ -377,7 +392,7 @@ Real timeIntegralByQuadrature( TimeFunc g, Real lambda, int freq );
 int updateEigenmodes();
 
 // update time-integral for Helmholtz projection
-int updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCompositeGridFunction& u );
+int updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCompositeGridFunction& u, int timeLevel=-1 );
 
 int updateUserDefinedKnownSolution();
 

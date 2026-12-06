@@ -1,0 +1,16 @@
+\begin{table}[H]\tableFont % you should set \tableFont to \footnotesize or other size
+% \newcommand{\num}[2]{#1e{#2}} % use this command to set the format of numbers in the table.
+\tableColour  % use this command to set the colour in the table.
+\begin{center}
+\begin{tabular}{|l|c|c|c|c|c|} \hline 
+grid  & N &  $ u $  & r & $ P $& r \\ \hline 
+twoSquaresInterface2 &     2 & \num{2.2}{-2} &       & \num{1.2}{-3} &        \\ \hline
+twoSquaresInterface4 &     4 & \num{4.2}{-3} &  5.22 & \num{3.6}{-4} &  3.32  \\ \hline
+twoSquaresInterface8 &     8 & \num{1.0}{-3} &  3.98 & \num{9.1}{-5} &  4.00  \\ \hline
+twoSquaresInterface16 &    16 & \num{2.6}{-4} &  4.01 & \num{2.3}{-5} &  4.00  \\ \hline
+twoSquaresInterface32 &    32 & \num{6.5}{-5} &  4.00 & \num{5.7}{-6} &  4.00  \\ \hline
+    rate             &       &  $2.08$       &      &  $1.95$       &       \\ \hline
+\end{tabular}
+\caption{CgWave, planeWaveInterface, max norm, order=$2$, ts=explicit, orderInTime=-1, $t=.5$, cfl=$0.9$, upwind=0, nuc=1, bcScat=5, bc=e, bcApproach=oneSided, meApproach=std, -known=planeWaveInterface,   , dm=gdm, alphaP=1, npv=1, a0=1, a1=.1, b0=1, b1=.1, rho=[1,2], kappa=[2,3], domain2: npv=1, a0=2, a1=.2, b0=3, b1=.3, Sun Nov 29 12:58:31 2026}\label{table:pwiTwoSquaresOrder2GDM11}
+\end{center}
+\end{table}

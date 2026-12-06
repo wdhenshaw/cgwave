@@ -3133,7 +3133,15 @@ evalEpsAndN( const LocalReal omega, LocalReal & epsHatr, LocalReal & epsHati, Lo
     b0=modelParameters(2,j);
     b1=modelParameters(3,j);
 
-    epsHat += (a0 + a1*s)/( b0 +b1*s +s*s );
+    const std::complex<LocalReal> denom = b0 +b1*s +s*s;
+    if( std::abs(denom)==0. )
+    {
+      // chiHat is singular: lossless material at resonance (b1=0 and omega^2=b0)  *wdh* Dec 5, 2026
+      printF("DispersiveMaterialParameters::evalEpsAndN:ERROR: chiHat is singular (material resonance) for polarization"
+             " vector j=%d: omega=%g, b0=%g, b1=%g\n",j,omega,std::real(b0),std::real(b1));
+      OV_ABORT("error");
+    }
+    epsHat += (a0 + a1*s)/denom;
   }
   
   epsHatr = std::real(epsHat);

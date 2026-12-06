@@ -16,13 +16,14 @@
 # Order=4 
 # plotStuff plotSolution.cmd -show=darkCornerRoomFreq40G8O4X3Y3 -name=darkCornerRoomFreq40G8O4X3Y3 -solution=1 -comp=absv -emin=0 -emax=0.3
 #
-$show="gaussianSquare.show"; $solution="-1"; $name="plot"; $field="Ey"; $emin=0; $emax=-1; $numFreq=1; $clines=0; $comp="v"; 
+$show="gaussianSquare.show"; $solution="-1"; $name="plot"; $field="Ey"; $emin=0; $emax=-1; $numFreq=1; $clines=0; $comp="v"; $pause=1; 
 $res=1024; # hardcopy resolution
+$machine="linux"; 
 $tSave=1; $numPerTime=2; $numToSave=5; # save solution at these time intervals
 # get command line arguments
 GetOptions( "show=s"=>\$show, "name=s"=>\$name, "solution=i"=>\$solution,"tSave=f"=>\$tSave, "comp=s"=>\$comp,\
       "numPerTime=i"=>\$numPerTime, "numToSave=i"=>\$numToSave,"numFreq=i"=>\$numFreq,"clines=i"=>\$clines,\
-      "field=s"=>\$field,"emin=f"=>\$emin,"emax=f"=>\$emax,"numFreq=i"=>\$numFreq,"res=i"=>\$res );
+      "field=s"=>\$field,"emin=f"=>\$emin,"emax=f"=>\$emax,"numFreq=i"=>\$numFreq,"res=i"=>\$res,"pause=i"=>\$pause,"machine=s"=>\$machine  );
 #
 $show
 if( $name eq "plot" ){ $name=$show; }
@@ -43,7 +44,12 @@ contour
   $cmd
 exit
 solution: $solution
-pause
+if( $pause==1 ){ $cmd="pause"; }else{ $cmd="#"; }
+$cmd
+#
+# On a Mac we only support rendering in the frameBuffer (on Linux we can perform offscreen rendering to higher resolution)
+if( $machine =~ /^darwin/ ){ $cmd="hardcopy rendering:0 frameBuffer"; }else{ $cmd="#"; }
+$cmd
 #
 DISPLAY AXES:0 0
 if( $res ne 1024 ){ $cmd="hardcopy vertical resolution:0 $res\n hardcopy horizontal resolution:0 $res\n line width scale factor:0 3"; }else{ $cmd="#"; }

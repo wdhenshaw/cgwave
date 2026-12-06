@@ -324,6 +324,7 @@
        ! For checking coefficients by delta approach: 
               real u1s(-5:5,-5:5,-5:5,0:2), u2s(-5:5,-5:5,-5:5,0:2)
               real coeffDiff, dsBig
+              integer useDsBig
               integer checkCoeff, saveCoeff, coeffFile, k, avoidInterfaceIterations
               integer hw1,hw2,hw3
               real f0(0:11),delta
@@ -554,21 +555,32 @@
               end if
               avoidInterfaceIterations=1  ! option to avoid interface iterations. *new* July 6 2019  ******************************* NOTE **********
               dsBig = 1.e20               ! Large value for tangential grid spacing to zero out mixed derivatives
-              if( avoidInterfaceIterations.eq.1 )then     
+              useDsBig = 0                ! *new* Dec 4, 2026: was effectively 1 (dsBig was always used)
+              if( avoidInterfaceIterations.eq.1 )then
                   nit=1
                   omega=1.    ! do not under-relax iterations
                   axis1p1=mod(axis1+1,3)
                   axis1p2=mod(axis1+2,3)
                   axis2p1=mod(axis2+1,3)
                   axis2p2=mod(axis2+2,3)
-         ! dr1a(0:2) = sets grid spacing in tangential directions to dsBig 
+         ! dr1a(0:2) = grid spacing used in the coefficient matrix for the 4th-order curvilinear interface conditions
                   dr1a(axis1  )=dr1(axis1)
-                  dr1a(axis1p1)=dsBig
-                  dr1a(axis1p2)=dsBig
-         ! dr2a(0:2) = sets grid spacing in tangential directions to dsBig 
                   dr2a(axis2  )=dr2(axis2)
-                  dr2a(axis2p1)=dsBig
-                  dr2a(axis2p2)=dsBig
+                  if( useDsBig.eq.1 )then
+           ! Set the tangential grid spacing to dsBig: this drops the cross-derivative terms from the matrix
+           ! (for "tall cells"). The jump conditions are then NOT satisfied after one pass since nit=1.
+                      dr1a(axis1p1)=dsBig
+                      dr1a(axis1p2)=dsBig
+                      dr2a(axis2p1)=dsBig
+                      dr2a(axis2p2)=dsBig
+                  else
+           ! *new* Dec 4, 2026 -- use the actual tangential grid spacing so the matrix is complete
+           ! (as in the rectangular case) and one pass satisfies the jump conditions.
+                      dr1a(axis1p1)=dr1(axis1p1)
+                      dr1a(axis1p2)=dr1(axis1p2)
+                      dr2a(axis2p1)=dr2(axis2p1)
+                      dr2a(axis2p2)=dr2(axis2p2)
+                  end if
               end if
               checkCoeff=0 ! 0 ! 1  ! if non-zero then check coefficients in interface equations using delta approach
               if( t.gt.2.5*dt )then

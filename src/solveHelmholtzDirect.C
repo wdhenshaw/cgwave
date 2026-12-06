@@ -10,6 +10,7 @@
 #include "ParallelGridUtility.h"
 #include "CompositeGridOperators.h"
 #include "SparseRep.h"
+#include "InterfaceInfo.h"
 
 #include "PlotStuff.h"
 #include "GL_GraphicsInterface.h"
@@ -181,7 +182,12 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
 
     int domain=0;
     const Real & c = cd(domain);
-    assert( cg.numberOfDomains()==1 );
+    const int & gridHasMaterialInterfaces = cgWave.dbase.get<int>("gridHasMaterialInterfaces");
+    if( cg.numberOfDomains()>1 && !gridHasMaterialInterfaces )
+    {
+        printF("solveHelmholtzDirect:ERROR: multiple domains are only implemented with material interfaces.\n");
+        OV_ABORT("finish me");
+    }
 
     printF("\n =================== DIRECT SOLVE OF THE HELMHOLTZ EQUATION ==================\n");
     printF("   c=%.4g, numberOfFrequencies=%d, orderOfAccuracy=%d, solveComplex=%d, upwindHelmholtz=%d\n", 
@@ -309,6 +315,10 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
               { 
                   boundaryConditions(side,axis,grid) = OgesParameters::neumann;
               }
+              else if( mg.boundaryCondition(side,axis)==CgWave::interfaceBoundaryCondition )
+              {
+         // interfaces are handled in solveHelmholtzDirectMultiDomain
+              }
               else if( mg.boundaryCondition(side,axis) > 0 )
               {
                   printF("CgWave::solveHelmholtzDirect:ERROR: unknown boundaryCondition=%d for (side,axis,grid)=(%d,%d,%d)\n", mg.boundaryCondition(side,axis),side,axis,grid);
@@ -340,7 +350,17 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
       OV_ABORT("ERROR");
     }
 
-    if( !solveComplex )
+    if( gridHasMaterialInterfaces )
+    {
+    // --- material interfaces: fill the matrix directly (Oges has no predefined interface conditions) ---
+    //     (real or complex solution)
+        solveHelmholtzDirectMultiDomain( u,f );
+
+        RealArray maxRes;
+        int useAdjustedOmega=0; 
+        residual( u,f,maxRes,useAdjustedOmega );
+    }
+    else if( !solveComplex )
     {
     //  ------------------------------------------------
     //  ------- solve the Real Helmholtz problem -------
@@ -679,10 +699,19 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
         Real sigma     = -1.;       // SIGN FOR exp( sigma*I*omega*t)    ** FIX ME ***  
         Real omegaSign = -1.; // ** FIX ME ****************************************
 
-        const Real a1 = omega*omega;
-        const Real a2 = omega*omega;
-        const Real b1 =  sigma*omega*damp;
-        const Real b2 = -sigma*omega*damp; 
+    // Dispersive (GDM) materials: the time-harmonic problem is  c^2 Delta uHat + omega^2 epsHat uHat = f, epsHat = epsr + i epsi,
+    //    c^2 * Delta ur + omega^2*( epsr*ur - epsi*ui ) = f
+    //    c^2 * Delta ui + omega^2*( epsi*ur + epsr*ui ) = 0
+    // (single domain here; epsHat=1 for non-dispersive materials)  *new* Dec 5, 2026
+        Real epsr=1., epsi=0.;
+        cgWave.getEpsHat( domain, omega, sigma, epsr, epsi );
+        if( cgWave.isDispersive(0) )
+            printF("solveHelmholtzDirect: dispersive material: omega=%g, sigma=%g, epsHat=(%14.6e,%14.6e)\n",omega,sigma,epsr,epsi);
+
+        const Real a1 = omega*omega*epsr;
+        const Real a2 = omega*omega*epsr;
+        const Real b1 =  sigma*omega*damp - omega*omega*epsi;   // coefficient of ui in the ur equation
+        const Real b2 = -sigma*omega*damp + omega*omega*epsi;   // coefficient of ur in the ui equation
         const Real cSq = c*c;
 
 
@@ -718,6 +747,7 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
                     if( ok )
                     {
                         RealArray dCoeff(M0,D1,D2,D3);
+                        dCoeff=0.;  // assignCoefficients may not fill all stencilSize entries
 
             // --- Coefficients for Laplacian --
                         mgop.assignCoefficients( MappedGridOperators::laplacianOperator,dCoeff,I1,I2,I3,0,0);
@@ -726,10 +756,17 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
                         coeffLocal(M1,I1,I2,I3) = cSq*( dCoeff(M0,I1,I2,I3) ); 
 
             // ---- terms involving the identity ------
+                        dCoeff=0.;
                         mgop.assignCoefficients( MappedGridOperators::identityOperator,dCoeff,I1,I2,I3,0,0);
 
                         coeffLocal(M0,I1,I2,I3) += a1*dCoeff(M0,I1,I2,I3);   // omega^2 I 
                         coeffLocal(M1,I1,I2,I3) += a2*dCoeff(M0,I1,I2,I3);   // omega^2 I 
+
+                        if( b1!=0. || b2!=0. )
+                        { // ---- damping and dispersive terms couple ur and ui (*new* Dec 5, 2026: these were missing here) ---
+                            coeffLocal(M0+CE(1,0),I1,I2,I3) += b1*dCoeff(M0,I1,I2,I3);   // b1*ui in ur eqn
+                            coeffLocal(M0+CE(0,1),I1,I2,I3) += b2*dCoeff(M0,I1,I2,I3);   // b2*ur in ui eqn
+                        }
                     }           
 
                 }      
@@ -781,8 +818,8 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
                         coeffLocal(M0,I1,I2,I3) += a1*dCoeff(M0,I1,I2,I3);   // omega^2 I 
                         coeffLocal(M1,I1,I2,I3) += a2*dCoeff(M0,I1,I2,I3);   // omega^2 I 
 
-                        if( damp!=0 )
-                        { // ---- damping terms ---
+                        if( b1!=0. || b2!=0. )
+                        { // ---- damping and dispersive terms ---
                             coeffLocal(M0+CE(1,0),I1,I2,I3) += b1*dCoeff(M0,I1,I2,I3);   // b1*ui in ur eqn
                             coeffLocal(M0+CE(0,1),I1,I2,I3) += b2*dCoeff(M0,I1,I2,I3);   // b2*ur in ui eqn
                         }
@@ -859,8 +896,8 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
                     coeffLocal(M0,I1,I2,I3) += a1*dCoeff(M0,I1,I2,I3);   // omega^2 I 
                     coeffLocal(M1,I1,I2,I3) += a2*dCoeff(M0,I1,I2,I3);   // omega^2 I 
 
-                    if( damp!=0 )
-                    { // ---- damping terms ---
+                    if( b1!=0. || b2!=0. )
+                    { // ---- damping and dispersive terms ---
                         coeffLocal(M0+CE(1,0),I1,I2,I3) += b1*dCoeff(M0,I1,I2,I3);   // b1*ui in ur eqn
                         coeffLocal(M0+CE(0,1),I1,I2,I3) += b2*dCoeff(M0,I1,I2,I3);   // b2*ur in ui eqn
                     }
@@ -3607,8 +3644,28 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
 
         Real time0=getCPU();
 
-        u=0.;  // initial guess for iterative solvers
-        solver.solve( u,fc ); 
+        if( u.getComponentBound(0)==1 )
+        {
+            u=0.;  // initial guess for iterative solvers
+            solver.solve( u,fc ); 
+        }
+        else
+        {
+      // u has extra components (e.g. polarization vectors in the GDM WaveHoltz iterate): solve for (ur,ui) and copy *new* Dec 5, 2026
+            realCompositeGridFunction uc2(cg,all,all,all,numberOfComponents);
+            uc2=0.;
+            solver.solve( uc2,fc );
+            u=0.;
+            for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+            {
+                OV_GET_SERIAL_ARRAY(Real,u[grid],uLocal);
+                OV_GET_SERIAL_ARRAY(Real,uc2[grid],uc2Local);
+                Index J1,J2,J3;
+                getIndex(cg[grid].dimension(),J1,J2,J3);
+                for( int ic=0; ic<numberOfComponents; ic++ )
+                    uLocal(J1,J2,J3,ic)=uc2Local(J1,J2,J3,ic);
+            }
+        }
 
 
         Real time= ParallelUtility::getMaxValue(getCPU()-time0);
@@ -3659,5 +3716,508 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
 
 
     }
+    return 0;
+}
+
+
+// ===================================================================================================
+/// \brief Solve the Helmholtz equation directly for a problem with material interfaces (multiple domains).
+///        Real valued solutions, second or fourth-order accuracy.  *new* Dec 2, 2026 (order 4: Dec 3, 2026)
+///
+///  The equations, boundary conditions and interface conditions are filled into a sparse matrix (Oges does
+///  not have predefined interface conditions). Each domain can have a different wave speed c and kappa.
+///
+///  Equations (assuming matching grid points on the interface):
+///     Interior and boundary points :   c^2 Delta_h u + omega^2 u = f
+///     Dirichlet boundaries         :   u = g, extrapolate the ghost
+///     Neumann boundaries           :   n.grad_h u = g  (ghost row)
+///  At each pair of interface points, with unknowns U1(0), U2(0), U1(-1), U2(-1) (grid1 and grid2 of InterfaceInfo):
+///     row U1(0)  : Helmholtz equation on side 1 (the usual interior equation)
+///     row U2(0)  : [u]=0 :  u2(0) - u1(0) = 0 
+///     row U1(-1) : [kappa d_n u]=0 : kappa1 n1.grad_h u1 + kappa2 n2.grad_h u2 = 0 (outward normals n1=-n2)
+///     row U2(-1) : Helmholtz equation on side 2 centred at U2(0)
+///  At fourth order (two ghost lines) the derivatives are fourth-order accurate and the second ghost lines are extrapolated:
+///     row U1(-2), U2(-2) : extrapolation (order 5) in the normal direction
+///  Each row has a non-zero diagonal entry. The interface end points that lie on a Dirichlet boundary keep the
+///  Dirichlet conditions and the interface ghost points there are extrapolated.
+///  Note: The interface flux row only stores the non-zero entries (the derivative stencils only use the points on
+///  the "cross" through the interface point) so that the stencil size can be the base stencil size plus one.
+// ===================================================================================================
+int CgWaveHoltz::
+solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGridFunction & f )
+{
+    CgWave & cgWave                      = *dbase.get<CgWave*>("cgWave");
+    const RealArray & kappa              = cgWave.dbase.get<RealArray>("kappa"); // bulk modulus
+    const RealArray & cd                 = cgWave.dbase.get<RealArray>("cd");    // speed of sound in each domain
+    const int & orderOfAccuracy          = cgWave.dbase.get<int>("orderOfAccuracy");
+    const int & orderOfExtrapolation     = cgWave.dbase.get<int>("orderOfExtrapolation");
+    const int & useSuperGrid             = cgWave.dbase.get<int>("useSuperGrid");
+    const int & upwindHelmholtz          = cgWave.dbase.get<int>("upwindHelmholtz");  
+    const int & solveForScatteredField   = cgWave.dbase.get<int>("solveForScatteredField");
+    const Real & damp                    = cgWave.dbase.get<Real>("damp");
+    const int & filterTimeDerivative     = cgWave.dbase.get<int>("filterTimeDerivative");
+    const int & numberOfFrequencies      = dbase.get<int>("numberOfFrequencies");
+    const RealArray & frequencyArray     = dbase.get<RealArray>("frequencyArray");
+    const aString & knownSolutionOptionCgWave = cgWave.dbase.get<aString>("knownSolutionOption"); 
+    int & helmholtzSolverIterations      = dbase.get<int>("helmholtzSolverIterations");
+    aString & helmholtzSolverName        = dbase.get<aString>("helmholtzSolverName");
+
+  // global equation number of component n at point (i1,i2,i3) (note: the parentheses avoid the indexToEquation macro)
+    auto eqNum = []( SparseRepForMGF & sparse, int n, int i1, int i2, int i3 ){ return (sparse.indexToEquation)(n,i1,i2,i3); };
+
+    CompositeGrid & cg = *u.getCompositeGrid();
+    const int numberOfDimensions = cg.numberOfDimensions();
+    const int numberOfComponentGrids = cg.numberOfComponentGrids();
+
+  // --- check for options that are not implemented yet ---
+    if( orderOfAccuracy!=2 && orderOfAccuracy!=4 )
+    {
+        printF("solveHelmholtzDirectMultiDomain:ERROR: orderOfAccuracy=%d is not implemented yet (only orders 2 and 4).\n",orderOfAccuracy);
+        OV_ABORT("finish me");
+    }
+    if( upwindHelmholtz || useSuperGrid || solveForScatteredField )
+    {
+        printF("solveHelmholtzDirectMultiDomain:ERROR: upwindHelmholtz=%d, useSuperGrid=%d, solveForScatteredField=%d"
+                      " are not implemented yet for interfaces.\n",upwindHelmholtz,useSuperGrid,solveForScatteredField);
+        OV_ABORT("finish me");
+    }
+
+  // --- real (nc=1) or complex (nc=2: real and imaginary parts) solution --- *new* Dec 5, 2026
+  //   Complex:  c_d^2 Delta ur + omega^2*( epsr_d*ur - epsi_d*ui ) + sigma*omega*damp*ui = f
+  //             c_d^2 Delta ui + omega^2*( epsi_d*ur + epsr_d*ui ) - sigma*omega*damp*ur = 0
+  //   with epsHat_d = epsr_d + i epsi_d for dispersive (GDM) domains (=1 otherwise), time dependence exp(sigma*i*omega*t).
+    const int nc = filterTimeDerivative ? 2 : 1;
+    const Real sigma = -1.;  // SIGN FOR exp( sigma*I*omega*t) -- must match the value in residual (see solveHelmholtzDirect)
+    bool hasDispersion=false;
+    for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+        hasDispersion = hasDispersion || cgWave.isDispersive(grid);
+    if( nc==1 && (damp!=0. || hasDispersion) )
+    {
+        printF("solveHelmholtzDirectMultiDomain:ERROR: damping or dispersive materials require the complex solver"
+                      " (filterTimeDerivative=1): damp=%g, hasDispersion=%d\n",damp,(int)hasDispersion);
+        OV_ABORT("error");
+    }
+    if( nc==2 && numberOfFrequencies!=1 )
+    {
+        printF("solveHelmholtzDirectMultiDomain:ERROR: the complex solver requires numberOfFrequencies=1 (numberOfFrequencies=%d)\n",
+                      numberOfFrequencies);
+        OV_ABORT("error");
+    }
+    #ifdef USE_PPP
+        OV_ABORT("solveHelmholtzDirectMultiDomain: finish me for parallel");
+    #endif
+
+    const int & gridHasMaterialInterfaces = cgWave.dbase.get<int>("gridHasMaterialInterfaces");
+    assert( gridHasMaterialInterfaces );
+    std::vector<InterfaceInfo> & interfaceInfo = cgWave.dbase.get< std::vector<InterfaceInfo> >("interfaceInfo");
+
+    printF("\n ============ DIRECT SOLVE OF THE HELMHOLTZ EQUATION WITH INTERFACES (%s, order=%d) ============\n",
+                  (nc==1 ? "real" : "complex"),orderOfAccuracy);
+    for( int domain=0; domain<cg.numberOfDomains(); domain++ )
+    {
+        Real epsr=1., epsi=0.;
+        cgWave.getEpsHat( domain, frequencyArray(0), sigma, epsr, epsi );
+        printF("   domain=%d [%s]: c=%g, kappa=%g, epsHat=(%g,%g) (at omega=%g)\n",domain,(const char*)cg.getDomainName(domain),
+                      cd(domain),kappa(domain),epsr,epsi,frequencyArray(0));
+    }
+    if( damp!=0. ) printF("   damp=%g\n",damp);
+    printF("   number of interfaces=%d\n",(int)interfaceInfo.size());
+
+  // --- extrapolation coefficients (for ghost points) ---
+    const int extrapOrder = orderOfAccuracy+1;
+    const Real extrapCoeff3[] = {1.,-3.,3.,-1.};
+    const Real extrapCoeff5[] = {1.,-5.,10.,-10.,5.,-1.};
+    const Real *extrapCoeff = orderOfAccuracy==2 ? extrapCoeff3 : extrapCoeff5;
+
+  // --- stencil : base stencil plus 1 for interpolation equations (as in implicit.bC). The interface flux row holds
+  //     the non-zero entries of the normal derivative stencils from both sides, which fit in this size.
+  //     Note: with this stencil size the default equation numbering of SparseRep uses the width orderOfAccuracy+1.
+    const int numberOfComponents=nc;
+    const int stencilWidth = orderOfAccuracy+1;
+    const int baseStencilSize = int( pow(stencilWidth,numberOfDimensions)+.5 );
+    const int stencilSizeInterface = baseStencilSize + 1;
+    const int numberOfGhost = orderOfAccuracy/2;
+
+    CompositeGridOperators op(cg);
+    op.setOrderOfAccuracy(orderOfAccuracy);
+    op.setStencilSize(stencilSizeInterface);
+    op.setNumberOfComponentsForCoefficients(numberOfComponents);
+
+  // first coefficient for component c in equation e:
+    auto ce = [&]( int c, int e ){ return stencilSizeInterface*(c+nc*e); };
+
+    Range all;
+    realCompositeGridFunction fc(cg,all,all,all,nc);  // RHS for one frequency
+    realCompositeGridFunction uc(cg,all,all,all,nc);  // solution for one frequency
+
+    Index Iv[3], &I1=Iv[0], &I2=Iv[1], &I3=Iv[2];
+    Index Dv[3], &D1=Dv[0], &D2=Dv[1], &D3=Dv[2];
+    Index Ibv[3], &Ib1=Ibv[0], &Ib2=Ibv[1], &Ib3=Ibv[2];
+    Index Jbv[3], &Jb1=Jbv[0], &Jb2=Jbv[1], &Jb3=Jbv[2];
+    Index Igv[3], &Ig1=Igv[0], &Ig2=Igv[1], &Ig3=Igv[2];
+    int isv[3], &is1=isv[0], &is2=isv[1], &is3=isv[2];   
+    int iv[3], &i1=iv[0], &i2=iv[1], &i3=iv[2]; 
+    int m1,m2,m3;
+
+    for( int freq=0; freq<numberOfFrequencies; freq++ )
+    {
+        const Real omega = frequencyArray(freq);
+
+        realCompositeGridFunction coeff(cg,stencilSizeInterface*nc*nc,all,all,all); 
+        coeff.setIsACoefficientMatrix(TRUE,stencilSizeInterface,numberOfGhost,numberOfComponents);
+        coeff=0.;
+        coeff.setOperators(op);
+
+    // =================== RHS (interior, boundary and ghost) ======================
+        for( int grid=0; grid<numberOfComponentGrids; grid++ )
+        {
+            MappedGrid & mg = cg[grid];
+            OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
+            OV_GET_SERIAL_ARRAY(Real,f[grid],fLocal);
+            OV_GET_SERIAL_ARRAY(Real,fc[grid],fcLocal);
+            fcLocal=0.;
+            getIndex(mg.gridIndexRange(),I1,I2,I3);
+            {
+                FOR_3D(i1,i2,i3,I1,I2,I3)
+                {
+                    if( maskLocal(i1,i2,i3)>0 )
+                        fcLocal(i1,i2,i3,0)=fLocal(i1,i2,i3,freq);   // (imaginary part of the RHS is zero)
+                }
+            }
+            ForBoundary(side,axis)
+            {
+                const int bc = mg.boundaryCondition(side,axis);
+                if( bc==CgWave::dirichlet || bc==CgWave::exactBC )
+                {
+                    getBoundaryIndex(mg.gridIndexRange(),side,axis,Ib1,Ib2,Ib3);
+                    if( knownSolutionOptionCgWave=="userDefinedKnownSolution" )
+                    {
+            // boundary values from the known solution (at t=0)
+                        if( cgWave.isDispersive(grid) || nc==2 )
+                            OV_ABORT("solveHelmholtzDirectMultiDomain: Finish me for dispersion or complex known solutions");
+                        Real t=0.;
+                        cgWave.getUserDefinedKnownSolution( t, grid, fc[grid], fc[grid], Ib1,Ib2,Ib3 );
+                    }
+                    else
+                    {
+                        fcLocal(Ib1,Ib2,Ib3,0)=fLocal(Ib1,Ib2,Ib3,freq);
+                    }
+                }
+                else if( bc==CgWave::neumann )
+                {
+                    getGhostIndex(mg.gridIndexRange(),side,axis,Ig1,Ig2,Ig3);
+                    fcLocal(Ig1,Ig2,Ig3,0)=fLocal(Ig1,Ig2,Ig3,freq);
+                }
+            }
+        }
+
+    // =================== Fill the equations: interior points ===========================
+        for( int grid=0; grid<numberOfComponentGrids; grid++ )
+        {
+            MappedGrid & mg = cg[grid];
+            realMappedGridFunction & coeffg = coeff[grid];
+            MappedGridOperators & mgop      = op[grid];
+            const int domain = cg.domainNumber(grid);
+            const Real cSq = SQR(cd(domain));
+            OV_GET_SERIAL_ARRAY(Real,coeffg,coeffLocal);
+
+      // coefficients of the identity: a on the diagonal blocks, b1 (ui in ur eqn) and b2 (ur in ui eqn) for complex
+            Real epsr=1., epsi=0.;
+            cgWave.getEpsHat( domain, omega, sigma, epsr, epsi );
+            const Real a  = SQR(omega)*epsr;
+            const Real b1 =  sigma*omega*damp - SQR(omega)*epsi;
+            const Real b2 = -b1;
+
+            Range M0 = stencilSizeInterface;
+            getIndex(mg.dimension(),D1,D2,D3);
+            getIndex(mg.gridIndexRange(),I1,I2,I3);
+      // Note: assignCoefficients only fills the first baseStencilSize entries of the stencilSizeInterface
+      // entries so dCoeff must be zeroed (otherwise uninitialized values end up in the matrix).
+            RealArray dCoeff(M0,D1,D2,D3);
+            dCoeff=0.;
+            mgop.assignCoefficients( MappedGridOperators::laplacianOperator,dCoeff,I1,I2,I3,0,0);
+            for( int e=0; e<nc; e++ )
+                coeffLocal(M0+ce(e,e),I1,I2,I3) = cSq*dCoeff(M0,I1,I2,I3);
+            dCoeff=0.;
+            mgop.assignCoefficients( MappedGridOperators::identityOperator,dCoeff,I1,I2,I3,0,0);
+            for( int e=0; e<nc; e++ )
+                coeffLocal(M0+ce(e,e),I1,I2,I3) += a*dCoeff(M0,I1,I2,I3);   // omega^2 epsr I 
+            if( nc==2 )
+            {
+                coeffLocal(M0+ce(1,0),I1,I2,I3) = b1*dCoeff(M0,I1,I2,I3);   // b1*ui in ur eqn
+                coeffLocal(M0+ce(0,1),I1,I2,I3) = b2*dCoeff(M0,I1,I2,I3);   // b2*ur in ui eqn
+            }
+        }
+
+    // =================== Fill the equations: physical boundary conditions ===========================
+        for( int grid=0; grid<numberOfComponentGrids; grid++ )
+        {
+            MappedGrid & mg = cg[grid];
+            const bool isRectangular = mg.isRectangular();
+            realMappedGridFunction & coeffg = coeff[grid];
+            MappedGridOperators & mgop = *coeffg.getOperators();
+              // SparseRepForMGF & sparse = *coeffg.sparse;
+              // const int numberOfComponentsForCoefficients = sparse.numberOfComponents;  // size of the system of equations
+              // const int numberOfGhostLines                = sparse.numberOfGhostLines;
+              // const int stencilSize                       = sparse.stencilSize;
+              // const int stencilDim=stencilSize*numberOfComponentsForCoefficients; // number of coefficients per equation
+              // const int equationOffset      = sparse.equationOffset;
+              // IntegerArray & equationNumber = sparse.equationNumber;
+              // IntegerArray & classify       = sparse.classify;
+              // const int equationNumberBase1  =equationNumber.getBase(1);
+              // const int equationNumberLength1=equationNumber.getLength(1);
+              // const int equationNumberBase2  =equationNumber.getBase(2);
+              // const int equationNumberLength2=equationNumber.getLength(2);
+              // const int equationNumberBase3  =equationNumber.getBase(3);
+              // const int orderOfAccuracy=mgop.getOrderOfAccuracy(); assert( orderOfAccuracy==2 );
+              // // stencil width's and half-width's : 
+              // // const int width = orderOfAccuracy+1;
+              // const int width = stencilWidth;
+              // const int halfWidth1 = (width-1)/2;
+              // const int halfWidth2 = numberOfDimensions>1 ? halfWidth1 : 0;
+              // const int halfWidth3 = numberOfDimensions>2 ? halfWidth1 : 0;
+                assert( coeffg.sparse!=NULL );
+                SparseRepForMGF & sparse = *coeffg.sparse;
+                int numberOfComponentsForCoefficients = sparse.numberOfComponents;  // size of the system of equations
+                int numberOfGhostLines = sparse.numberOfGhostLines;
+                int stencilSize = sparse.stencilSize;
+                int stencilDim=stencilSize*numberOfComponentsForCoefficients; // number of coefficients per equation
+                const int equationOffset=sparse.equationOffset;
+                intArray & equationNumber = sparse.equationNumber;
+                intArray & classify = sparse.classify;
+                OV_GET_SERIAL_ARRAY(int,equationNumber,equationNumberLocal);
+                OV_GET_SERIAL_ARRAY(int,classify,classifyLocal);  
+                const int equationNumberBase1  =equationNumber.getBase(1);
+                const int equationNumberLength1=equationNumber.getLength(1);
+                const int equationNumberBase2  =equationNumber.getBase(2);
+                const int equationNumberLength2=equationNumber.getLength(2);
+                const int equationNumberBase3  =equationNumber.getBase(3);
+                const int orderOfAccuracy=mgop.getOrderOfAccuracy(); 
+        // stencil width's and half-width's :
+                const int width = orderOfAccuracy+1;
+        // const int width      = stencilWidth;
+                const int halfWidth1 = (width-1)/2;
+                const int halfWidth2 = numberOfDimensions>1 ? halfWidth1 : 0;
+                const int halfWidth3 = numberOfDimensions>2 ? halfWidth1 : 0;
+                Range M0 = stencilSize;  
+                Range M = coeffg.dimension(0);
+                Range M1 = M0 + CE(1,1); // for second equation
+            OV_GET_SERIAL_ARRAY(Real,coeffg,coeffLocal);
+            OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
+            const int mDiag = M123(0,0,0);   // index of diagonal entry
+
+            ForBoundary(side,axis)
+            {
+                const int bc = mg.boundaryCondition(side,axis);
+                getBoundaryIndex(mg.gridIndexRange(),side,axis,Ib1,Ib2,Ib3);
+                bool ok=ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,Ib1,Ib2,Ib3);
+                if( !ok ) continue;
+                is1=is2=is3=0;
+                isv[axis]=1-2*side;   // +1 on left and -1 on right  
+
+                if( bc==CgWave::dirichlet || bc==CgWave::exactBC )
+                {
+                    coeffLocal(     M,Ib1,Ib2,Ib3) = 0.0;  // zero out any existing equations
+                    for( int e=0; e<nc; e++ )
+                    {
+                        coeffLocal(mDiag+CE(e,e),Ib1,Ib2,Ib3) = 1.0;            
+                        const Range Mee = M0+CE(e,e);  // entries for component e in equation e
+                        for( int ghost=1; ghost<=numberOfGhostLines; ghost++ )
+                        {
+                            {
+                                assert( ok );
+                                getGhostIndex(mg.gridIndexRange(),side,axis,Ig1,Ig2,Ig3,ghost);
+                                bool okg =ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,Ig1,Ig2,Ig3);
+                                coeffLocal(Mee,Ig1,Ig2,Ig3) = 0.0; // zero all coeff to start
+                                FOR_3D(i1,i2,i3,Ib1,Ib2,Ib3) // loop over points on the boundary
+                                {
+                                    int i1m=i1-is1*ghost, i2m=i2-is2*ghost, i3m=i3-is3*ghost; //  ghost point is (i1m,i2m,i3m)
+                  // --- fill in the coefficients of the extrapolation formula ---
+                                    for( int me=0; me<=extrapOrder; me++ )
+                                    {
+                                        int m0 = me + Mee.getBase(); 
+                                        coeffLocal(m0,i1m,i2m,i3m) = extrapCoeff[me];
+                                        int j1=i1m + me*is1, j2=i2m + me*is2, j3=i3m + me*is3;     // index of point "m" in extrap formula is shifted in the direction (is1,is2,is3)
+                                        setEquationNumber(m0, e,i1m,i2m,i3m,  e,j1,j2,j3 );      // macro to set equationNumber
+                                    }
+                                } // end FOR_3D
+                            }
+                        }
+                    }
+                }
+                else if( bc==CgWave::neumann )
+                {
+          // --- ghost row : n.grad_h u = g ---
+                    mg.update(MappedGrid::THEvertexBoundaryNormal);
+                    OV_GET_VERTEX_BOUNDARY_NORMAL(mg,side,axis,normal); 
+                    RealArray xCoeff(M0,Ib1,Ib2,Ib3), yCoeff(M0,Ib1,Ib2,Ib3), zCoeff; 
+                    mgop.assignCoefficients(MappedGridOperators::xDerivative ,xCoeff, Ib1,Ib2,Ib3,0,0);
+                    mgop.assignCoefficients(MappedGridOperators::yDerivative ,yCoeff, Ib1,Ib2,Ib3,0,0);
+                    if( numberOfDimensions==3 )
+                    {
+                        zCoeff.redim(M0,Ib1,Ib2,Ib3);
+                        mgop.assignCoefficients(MappedGridOperators::zDerivative ,zCoeff, Ib1,Ib2,Ib3,0,0);
+                    }
+                    FOR_3D(i1,i2,i3,Ib1,Ib2,Ib3) 
+                    {
+                        const int i1m=i1-is1, i2m=i2-is2, i3m=i3-is3; //  ghost point 
+                        coeffLocal(M,i1m,i2m,i3m)=0.;
+                        for( int e=0; e<nc; e++ )
+                        {
+                            setClassify(e,i1m,i2m,i3m, SparseRepForMGF::ghost1);              
+                            ForStencil(m1,m2,m3)
+                            {
+                                const int m = M123(m1,m2,m3);
+                                Real nCoeff = normal(i1,i2,i3,0)*xCoeff(m,i1,i2,i3) + normal(i1,i2,i3,1)*yCoeff(m,i1,i2,i3);
+                                if( numberOfDimensions==3 ) nCoeff += normal(i1,i2,i3,2)*zCoeff(m,i1,i2,i3);
+                                coeffLocal(m+CE(e,e),i1m,i2m,i3m) = nCoeff;
+                                setEquationNumber(m+CE(e,e), e,i1m,i2m,i3m,  e,i1+m1,i2+m2,i3+m3 );  // stencil is centred on the boundary point
+                            }
+                        }
+                    }
+          // fourth-order: extrapolate the second ghost line
+                    for( int e=0; e<nc; e++ )
+                    {
+                        const Range Mee = M0+CE(e,e);  // entries for component e in equation e
+                        for( int ghost=2; ghost<=numberOfGhostLines; ghost++ )
+                        {
+                            {
+                                assert( ok );
+                                getGhostIndex(mg.gridIndexRange(),side,axis,Ig1,Ig2,Ig3,ghost);
+                                bool okg =ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,Ig1,Ig2,Ig3);
+                                coeffLocal(Mee,Ig1,Ig2,Ig3) = 0.0; // zero all coeff to start
+                                FOR_3D(i1,i2,i3,Ib1,Ib2,Ib3) // loop over points on the boundary
+                                {
+                                    int i1m=i1-is1*ghost, i2m=i2-is2*ghost, i3m=i3-is3*ghost; //  ghost point is (i1m,i2m,i3m)
+                  // --- fill in the coefficients of the extrapolation formula ---
+                                    for( int me=0; me<=extrapOrder; me++ )
+                                    {
+                                        int m0 = me + Mee.getBase(); 
+                                        coeffLocal(m0,i1m,i2m,i3m) = extrapCoeff[me];
+                                        int j1=i1m + me*is1, j2=i2m + me*is2, j3=i3m + me*is3;     // index of point "m" in extrap formula is shifted in the direction (is1,is2,is3)
+                                        setEquationNumber(m0, e,i1m,i2m,i3m,  e,j1,j2,j3 );      // macro to set equationNumber
+                                    }
+                                } // end FOR_3D
+                            }
+                        }
+                    }
+                }
+                else if( bc==CgWave::interfaceBoundaryCondition )
+                {
+          // filled below
+                }
+                else if( bc>0 )
+                {
+                    printF("solveHelmholtzDirectMultiDomain:ERROR: boundaryCondition=%d is not implemented for (grid,side,axis)=(%d,%d,%d)\n",
+                                  bc,grid,side,axis);
+                    OV_ABORT("error");
+                }
+            } // end ForBoundary
+        } // end for grid
+
+    // =================== Fill the equations and RHS: interface conditions ===========================
+    //  (shared with implicit time-stepping, see interfaceEquations.C)
+        cgWave.fillInterfaceEquations( coeff, op );
+        for( int c=0; c<nc; c++ )
+            cgWave.fillInterfaceRHS( fc, c );
+
+    // --- corners ---
+        BoundaryConditionParameters extrapParams;
+        extrapParams.orderOfExtrapolation=orderOfAccuracy+1;     
+        coeff.finishBoundaryConditions(extrapParams); 
+
+    // =================== Solve ===========================
+        Oges solver( cg );
+        solver.setCoefficientArray( coeff );
+            if( dbase.has_key("helmholtzOgesParameters") )
+            {  
+                printF("solveHelmholtzDirect: OgesParameters found. Changing the direct Helmholtz solver parameters. \n");
+                OgesParameters & par = dbase.get<OgesParameters>("helmholtzOgesParameters");
+                solver.setOgesParameters(par);
+                #ifdef USE_PPP
+                    int solverType;
+                    solver.get(OgesParameters::THEsolverType,solverType); 
+                    printF("solveHelmholtzDirect: solverType=%d, OgesParameters::yale=%d\n",solverType, (int)OgesParameters::yale);
+                    if( solverType==OgesParameters::yale )
+                    {
+                        printF("solveHelmholtzDirect: solverType=yale does not work in parallel. Setting solverType = PETSc + bi-CG-Stab\n");
+                        solverType = OgesParameters::PETScNew; // parallel
+                        solver.set(OgesParameters::THEsolverType,solverType); 
+                        solver.set(OgesParameters::THEsolverMethod,OgesParameters::biConjugateGradientStabilized);
+                        int iluLevels=50;
+                        solver.set(OgesParameters::THEnumberOfIncompleteLULevels,iluLevels);
+                    }
+                #endif
+            }
+            else
+            {
+                #ifndef USE_PPP
+          // serial: by default use Yale solver
+                    int solverType=OgesParameters::yale; 
+                    solver.set(OgesParameters::THEsolverType,solverType); 
+                #else
+                    int solverType = OgesParameters::PETScNew; // parallel
+                    solver.set(OgesParameters::THEsolverType,solverType); 
+                    solver.set(OgesParameters::THEsolverMethod,OgesParameters::biConjugateGradientStabilized);
+                    int iluLevels=50;
+                    solver.set(OgesParameters::THEnumberOfIncompleteLULevels,iluLevels);
+                #endif
+        // solverType=OgesParameters::PETSc;
+        // solverType=OgesParameters::PETScNew; // parallel
+        // solver.set(OgesParameters::THEparallelSolverMethod,OgesParameters::gmres);
+                if( 1==0 )
+                {
+                    solver.set(OgesParameters::THErelativeTolerance,REAL_EPSILON*10.);
+                    solver.set(OgesParameters::THEabsoluteTolerance,REAL_EPSILON*10.);
+                }
+        // solver.set(OgesParameters::THEmaximumNumberOfIterations,10000);
+        // if( iluLevels>=0 )
+        //   solver.set(OgesParameters::THEnumberOfIncompleteLULevels,iluLevels);
+            }
+            if( orderOfExtrapolation>0 )
+            {
+                printF("\n $$$$$$$$$$ solveHelmholtzDirect: set orderOfExtrapolation=%d $$$$$$$$\n",orderOfExtrapolation);
+                solver.set(OgesParameters::THEorderOfExtrapolation,orderOfExtrapolation);
+            }
+            if( upwindHelmholtz )
+            {
+                Real fillinRatio=0;
+        //solver.get(OgesParameters::THEfillinRatio,fillinRatio );
+        // printF("Current fillinRatio = %g\n",fillinRatio);
+                int stencilWidth = orderOfAccuracy+1;
+                int stencilSize=int( pow(stencilWidth,cg.numberOfDimensions())+1 );  // add 1 for interpolation equations
+                fillinRatio = (stencilSize+2)*2 + 20.; // what should this be ?
+                printF("Set new fillinRatio = %g\n",fillinRatio);
+                solver.set(OgesParameters::THEfillinRatio,fillinRatio );
+            }
+        if( freq==0 )
+        {
+            helmholtzSolverName = solver.parameters.getSolverName();
+            printF("\n === Direct Helmholtz Solver (interfaces):\n %s\n =====\n",(const char*)helmholtzSolverName);
+        }
+
+        Real time0=getCPU();
+        uc=0.;  // initial guess for iterative solvers
+        solver.solve( uc,fc ); 
+        Real time= ParallelUtility::getMaxValue(getCPU()-time0);
+        helmholtzSolverIterations += solver.getNumberOfIterations();
+        printF("\n*** freq=%d: omega=%.5g, solver-max-res=%8.2e, time for direct Helmholtz solve = %8.2e (s) (iterations=%i) ***\n",
+                      freq,omega,solver.getMaximumResidual(),time,helmholtzSolverIterations);
+
+        for( int grid=0; grid<numberOfComponentGrids; grid++ )
+        {
+            OV_GET_SERIAL_ARRAY(Real,u[grid],uLocal);
+            OV_GET_SERIAL_ARRAY(Real,uc[grid],ucLocal);
+            getIndex(cg[grid].dimension(),I1,I2,I3);
+            if( nc==1 )
+                uLocal(I1,I2,I3,freq)=ucLocal(I1,I2,I3,0);
+            else
+            {
+                uLocal(I1,I2,I3,0)=ucLocal(I1,I2,I3,0);   // real part
+                uLocal(I1,I2,I3,1)=ucLocal(I1,I2,I3,1);   // imaginary part
+            }
+        }
+    } // end for freq
+
     return 0;
 }

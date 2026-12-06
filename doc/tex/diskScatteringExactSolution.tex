@@ -1,0 +1,348 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+%  Exact solution: scattering of a plane wave from a material disk (two domains)
+%  *new* Nov 29, 2026
+% -------------------------------------------------------------------------------------------------------
+\section{Scattering of a plane wave from a material disk} \label{sec:diskScatteringExactSolution}
+\providecommand{\uh}{\hat{u}}
+
+This section describes an exact solution for the scattering of a plane wave from a disk made of a different
+material. The solution involves two domains separated by a circular material interface and is useful for verifying the
+interface conditions on overset grids with a curved interface. The corresponding solution for Maxwell's equations is
+implemented in cgmx (option \texttt{scatteringFromADiskKnownSolution}, see Section~\ref{sec:diskScatteringCgmx}), and the dispersive
+version is described briefly in~\cite{adegdmi2020}. The non-dispersive case is described first, followed by the extension to
+dispersive (GDM) materials in Section~\ref{sec:diskScatteringDispersive}.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Problem statement}
+
+Let the disk $r<a$ (domain 2, the \textsl{inner} domain) be occupied by a material with density $\rho_2$ and bulk modulus $\kappa_2$,
+and the region $r>a$ (domain 1, the \textsl{outer} domain) by a material with $\rho_1$, $\kappa_1$.
+(In the code the outer domain is domain 0 and the inner domain is domain 1, see Section~\ref{sec:diskScatteringImplementation}.) In each domain
+\ba
+   \rho_j\, \p_t^2 u = \grad\cdot(\kappa_j \grad u), \qquad c_j = \sqrt{\kappa_j/\rho_j}, \qquad j=1,2,
+\ea
+with the interface conditions
+\ba
+   \jumpI{u} = 0, \qquad \jumpI{\kappa\, \p_r u} = 0, \qquad r=a,  \label{eq:diskScatteringJumps}
+\ea
+which are the (tangential) interface conditions used by the interface routines (Section~\ref{sec:plane_interface_exact_solution}).
+An incident plane wave of amplitude $\amp$ travels in the positive $x$-direction in the outer material,
+\ba
+   u_I = \amp\, e^{i(k x - \omega t)}, \qquad \omega = c_1 k ,
+\ea
+where $k>0$ is the wave number. In the inner material the wave number is
+\ba
+   k_2 = \f{\omega}{c_2} = m\, k , \qquad m = \f{c_1}{c_2} ,
+\ea
+where $m$ is the (relative) index of refraction.
+We look for time-harmonic solutions $u(r,\theta,t) = \amp\, \uh(r,\theta)\, e^{-i\omega t}$, so that $\uh$ satisfies the Helmholtz equation
+$\Lap\uh + k^2\uh=0$ for $r>a$ and $\Lap\uh + k_2^2\uh=0$ for $r<a$, together with~\eqref{eq:diskScatteringJumps}, and the scattered field
+$\uh-e^{ikx}$ is outgoing (satisfies the radiation condition) as $r\rightarrow\infty$.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Series solution}
+
+The incident wave can be expanded in polar coordinates using the Jacobi-Anger expansion,
+\ba
+   e^{i k x} = e^{i k r\cos\theta} = \sum_{n=-\infty}^\infty i^n J_n(k r)\, e^{i n\theta}
+             = \sum_{n=0}^\infty \epsilon_n\, i^n J_n(k r)\cos(n\theta),
+   \qquad \epsilon_0=1,~~\epsilon_n=2~~(n\ge1),
+\ea
+where $J_n$ is the Bessel function of the first kind of order $n$. With the time dependence $e^{-i\omega t}$, outgoing waves are
+represented by the Hankel function of the first kind, $H_n(z)\eqdef H_n^{(1)}(z) = J_n(z) + i Y_n(z)$. Inside the disk the solution must be
+bounded at $r=0$. Thus
+\bse
+\label{eq:diskScatteringSolution}
+\ba
+  & \uh(r,\theta) = e^{ikx} + \sum_{n=0}^\infty \epsilon_n\, i^n a_n\, H_n(k r)\cos(n\theta)
+                  = \sum_{n=0}^\infty \epsilon_n\, i^n \big( J_n(kr) + a_n H_n(k r) \big)\cos(n\theta), \qquad r>a,  \label{eq:diskScatteringOuter} \\
+  & \uh(r,\theta) = \sum_{n=0}^\infty \epsilon_n\, i^n b_n\, J_n(k_2 r)\cos(n\theta), \qquad r<a . \label{eq:diskScatteringInner}
+\ea
+\ese
+(Since the incident wave is symmetric about the $x$-axis, the coefficients for $n$ and $-n$ are equal and only $\cos(n\theta)$ terms appear.)
+Substituting~\eqref{eq:diskScatteringSolution} into the interface conditions~\eqref{eq:diskScatteringJumps} gives, for each $n$,
+\ba
+   J_n(ka) + a_n H_n(ka) = b_n J_n(mka), \qquad
+   \kappa_1 k \big( J_n'(ka) + a_n H_n'(ka) \big) = \kappa_2 k_2\, b_n J_n'(mka) .
+\ea
+The solution of this $2\times2$ system is
+\bse
+\label{eq:diskScatteringCoefficients}
+\ba
+  & a_n = \f{ \gamma\, J_n(ka)\, J_n'(mka) - J_n'(ka)\, J_n(mka) }{D_n} , \qquad
+    b_n = \f{ J_n(ka) H_n'(ka) - J_n'(ka) H_n(ka) }{D_n} = \f{2i}{\pi\, k a\, D_n} , \\
+  & D_n = H_n'(ka)\, J_n(mka) - \gamma\, H_n(ka)\, J_n'(mka), \qquad
+    \gamma = \f{\kappa_2 k_2}{\kappa_1 k} = \f{\kappa_2\, m}{\kappa_1} ,
+\ea
+\ese
+where the Wronskian $J_n(z)Y_n'(z)-J_n'(z)Y_n(z) = 2/(\pi z)$ has been used to simplify $b_n$.
+When the materials are the same ($m=1$, $\gamma=1$) then $a_n=0$, $b_n=1$ and $\uh=e^{ikx}$ everywhere.
+
+\mni\textbf{Real-valued solution.}
+The equations and interface conditions have real coefficients, and the real part of $\amp\,\uh\, e^{-i\omega t}$ is a real-valued
+exact solution,
+\ba
+   u(r,\theta,t) = \amp\,\Re\big( \uh(r,\theta)\, e^{-i\omega t} \big)
+                 = \amp\big( \uh_r\cos(\omega t) + \uh_i\sin(\omega t) \big), \qquad
+   \p_t u = \amp\,\omega\big( -\uh_r\sin(\omega t) + \uh_i\cos(\omega t) \big),   \label{eq:diskScatteringReal}
+\ea
+where $\uh=\uh_r+i\uh_i$. The time derivative is needed for the initial conditions and the first time step.
+In the outer domain $u$ is the total field (incident plus scattered); the incident part $\amp\cos(kx-\omega t)$ can be evaluated directly
+rather than through its series.
+
+\mni\textbf{Verification of the formulas.}
+The coefficients~\eqref{eq:diskScatteringCoefficients} were checked numerically (using \texttt{scipy}) for several sets of material
+parameters with $k=2\pi$, $a=0.4$: the series satisfy the interface conditions~\eqref{eq:diskScatteringJumps} to round-off
+(about $10^{-15}$), the Helmholtz equations in each domain, and the Jacobi-Anger series reproduces $e^{ikx}$.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Evaluation}
+
+\mni\textbf{Number of terms.} The terms in the series decay rapidly once $n$ exceeds $ka$ (or $mka$): for $J_n(z)$ with $n>|z|$,
+$J_n(z)\approx (z/2)^n/n!$. For example, with $k=2\pi$, $a=0.4$ ($ka\approx2.5$) and $(\rho_1,\kappa_1)=(1,2)$, $(\rho_2,\kappa_2)=(2,3)$,
+$\vert a_n\vert$ decreases from $0.6$ at $n=1$ to about $10^{-15}$ at $n=12$. cgmx uses $N=\max(7ka,16)$ terms (at most 30), and monitors
+the size of the last term. The coefficients $b_n$ decay slowly when $m$ is close to 1, but the terms $b_n J_n(k_2 r)$ decay rapidly for $r\le a$.
+
+\mni\textbf{Overflow.} The Hankel functions $H_n(ka)$ and $H_n'(ka)$ grow rapidly with $n$, while $J_n$ decays. To avoid overflow and
+cancellation, cgmx divides the numerator and denominator in~\eqref{eq:diskScatteringCoefficients} by $H_n'(ka)$, and evaluates the
+ratio $H_n(ka)/H_n'(ka)$.
+
+\mni\textbf{Points near $r=0$.} The outer solution~\eqref{eq:diskScatteringOuter} contains $H_n(kr)$, which is singular at $r=0$, and is only
+evaluated on the grids of the outer domain (including ghost points, which may lie slightly inside $r=a$; cgmx does not use values of $r$
+smaller than $0.75a$ in the outer formula). The inner solution~\eqref{eq:diskScatteringInner} is smooth and is evaluated on the
+grids of the inner domain.
+
+\mni\textbf{Outer boundary.} The solution is for an unbounded domain. On a finite computational domain the exact solution is used as a
+boundary condition on the outer boundary (\texttt{-bc=e}).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Grids}
+
+Two-domain grids for a disk of radius $a=0.4$ inside the square $[-1,1]^2$ are built with the \texttt{ogen} script \texttt{io.cmd}
+(in \texttt{Overture/sampleGrids}). The outer domain (\texttt{outerDomain}) consists of a background Cartesian grid for $[-1,1]^2$ and an
+annular grid just outside the circle $r=0.4$; the inner domain (\texttt{innerDomain}) consists of a Cartesian grid and an annular grid just
+inside the circle. The two annular grids meet at the material interface, which is marked with \texttt{share=100}. The grids are named
+\texttt{innerOutere$j$.order$p$} (and \texttt{.ng3}, \texttt{.ng4} for the grids with extra ghost points for upwinding), e.g.
+\begin{verbatim}
+   ogen -noplot io -order=4 -interp=e -factor=4      (innerOutere4.order4.hdf)
+\end{verbatim}
+With wave number \texttt{kx=1} ($k=2\pi$) the disk is about $0.8$ wavelengths across ($ka\approx2.5$).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Relation to the cgmx solution} \label{sec:diskScatteringCgmx}
+
+In cgmx the solution is evaluated by the routine \texttt{scatDielectricCyl} in \texttt{scatCyl.bf} (copies of the relevant cgmx files are in
+\texttt{cgwave/cgmxFiles}), which computes the TE field $H_z$ (and $E_x$, $E_y$) for scattering of the incident wave
+$H_z=e^{i(kx-\omega t)}$ from a dielectric cylinder of radius $a=0.4$ (the radius is fixed in the code). For $H_z$ the interface
+conditions are $\jumpI{H_z}=0$ and $\jumpI{\epsilon^{-1}\p_r H_z}=0$, and $\p_t^2 H_z=\grad\cdot\big((\epsilon\mu)^{-1}\grad H_z\big)$
+with $\mu=1$. Thus $H_z$ corresponds to $u$ with $\kappa\leftrightarrow 1/\epsilon$ and $\rho\leftrightarrow\mu=1$, so that $m=\sqrt{\epsilon_2/\epsilon_1}$
+and $\gamma=1/m$. The solution given here is more general since it allows arbitrary $\rho_j$ and $\kappa_j$.
+The cgmx code uses Hankel functions of the second kind, $H_n^{(2)}=J_n-iY_n$, and powers $i^{-n}$ (the time dependence $e^{+i\omega t}$),
+and then takes the complex conjugate of the result; its coefficients are the complex conjugates of~\eqref{eq:diskScatteringCoefficients}
+(this was checked numerically). The cgmx routine also handles a complex index of refraction $m$ (dispersive materials) using complex
+Bessel functions (\texttt{zbesj}).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Dispersive materials} \label{sec:diskScatteringDispersive}
+% *new* Nov 29, 2026
+
+Now suppose that one or both materials are dispersive and satisfy the GDM equations of Section~\ref{sec:dispersiveGDM},
+\ba
+  \p_t^2 u = c_j^2 \Lap u - \alphaP\, \p_t^2 P , \qquad
+  \p_t^2 P_m + b_{1,m}^{(j)} \p_t P_m + b_{0,m}^{(j)} P_m = \f{1}{\alphaP}\big( a_{0,m}^{(j)} u + a_{1,m}^{(j)} \p_t u \big),
+  \qquad m=1,\ldots,\Npv^{(j)},
+\ea
+in domain $j$ ($P=\sum_m P_m$), with the CgWave interface conditions $\jumpI{u}=0$, $\jumpI{\kappa\,\p_r u}=0$
+(Section~\ref{sec:gdmJumpConditions}). (These are the conditions used by the GDM interface routines. They differ from the conditions
+for Maxwell's equations used in cgmx, where the flux condition involves the complex permittivity, $\jumpI{\hat\epsilon(s)^{-1}\p_r H_z}=0$;
+the coefficients below are therefore \textsl{not} the same as those in cgmx, see Section~\ref{sec:diskScatteringCgmx}.)
+
+\mni\textbf{Reduction to Helmholtz equations.}
+We look for solutions of the form
+\ba
+   u = \amp\, \uh(r,\theta)\, e^{s t}, \qquad P_m = \f{\amp}{\alphaP}\, \chiHat_m^{(j)}(s)\, \uh(r,\theta)\, e^{s t}
+   \quad\text{in domain $j$},  \label{eq:diskScatteringGDMAnsatz}
+\ea
+with $s\in\Complex$ and $\chiHat_m^{(j)}(s) = (a_{0,m}^{(j)}+a_{1,m}^{(j)}s)/(b_{0,m}^{(j)}+b_{1,m}^{(j)}s+s^2)$. The polarization equations
+are then satisfied, and the equation for $u$ gives the Helmholtz equation
+\ba
+   \Lap\uh + K_j^2\,\uh = 0, \qquad K_j^2 = -\f{s^2\big( 1 + \sum_m \chiHat_m^{(j)}(s) \big)}{c_j^2}, \qquad\text{in domain $j$}.  \label{eq:diskScatteringKj}
+\ea
+For a non-dispersive domain the sum is absent.
+
+\mni\textbf{Choice of $s$.} The incident wave $\amp e^{ikx}e^{st}$ has a real wave number $k$ in the outer domain, so $K_1=k$ and
+$s$ must be a root of the GDM dispersion relation of the outer material,
+\ba
+   s^2 + c_1^2 k^2 + s^2 \sum_m \chiHat_m^{(1)}(s) = 0 ,
+\ea
+which is the plane-wave dispersion relation~\eqref{eq:gdmDispersionI}. As for the dispersive plane waves the root with the most negative
+imaginary part is used (\texttt{evaluateDispersionRelation}), so that $e^{st}\approx e^{-i\vert s_i\vert t}$. This is consistent with the
+convention $e^{-i\omega t}$ of the non-dispersive solution, and the outgoing scattered wave is again represented by $H_n=H_n^{(1)}$
+(if a root with $s_i>0$ were used, $H_n^{(2)}$ would be needed instead). The solution decays in time when $s_r<0$, while the incident wave
+is not damped in space since $k$ is real. The dispersion relation also has roots associated with the polarization equations (resonant modes);
+these also give exact solutions.
+
+\mni\textbf{Inner wave number.} Given $s$, the inner wave number $K_2$ is complex in general and is found from~\eqref{eq:diskScatteringKj}
+(\texttt{evaluateComplexWaveNumber}, as for the dispersive plane-interface solution). The sign of the square root does not matter: since
+$J_n(-z)=(-1)^nJ_n(z)$ and $J_n'(-z)=(-1)^{n+1}J_n'(z)$, the inner field $b_n J_n(K_2r)$ is the same for either choice.
+
+\mni\textbf{Coefficients.} The series solution~\eqref{eq:diskScatteringSolution} and the coefficients~\eqref{eq:diskScatteringCoefficients}
+carry over unchanged, with the complex index of refraction and the complex parameter $\gamma$,
+\ba
+   m = \f{K_2}{k}, \qquad \gamma = \f{\kappa_2 K_2}{\kappa_1 k} = \f{\kappa_2\, m}{\kappa_1} .
+\ea
+The inner solution now involves Bessel functions $J_n(K_2 r)$ of complex argument, while the outer solution still involves only
+$J_n(kr)$ and $H_n(kr)$ of real argument. With no dispersion, $s=-i c_1 k$, $K_2=c_1k/c_2$ and the coefficients reduce to those of the
+non-dispersive solution.
+
+\mni\textbf{Real-valued solution.} The real part of~\eqref{eq:diskScatteringGDMAnsatz} is an exact solution. With $\uh=\uh_r+i\uh_i$,
+$\chiHat_m^{(j)}=\chiHat_{m,r}+i\chiHat_{m,i}$ and $e^{st} = e^{s_r t}\big(\cos(s_i t) + i\sin(s_i t)\big)$,
+\bse
+\label{eq:diskScatteringGDMReal}
+\ba
+  & u = \amp\,\Re\big( \uh\, e^{st} \big) = \amp\, e^{s_r t}\big( \uh_r\cos(s_i t) - \uh_i\sin(s_i t) \big), \\
+  & P_m = \f{\amp}{\alphaP}\,\Re\big( \chiHat_m^{(j)}\uh\, e^{st} \big)
+        = \f{\amp}{\alphaP}\, e^{s_r t}\big( q_{m,r}\cos(s_i t) - q_{m,i}\sin(s_i t) \big), \qquad q_m = \chiHat_m^{(j)}\uh ,
+\ea
+\ese
+and the time derivatives are obtained by replacing $\uh$ by $s\,\uh$ and $q_m$ by $s\, q_m$. (In the outer domain, $\uh$ includes the
+incident wave $e^{ikx}$.)
+
+\mni\textbf{Verification of the formulas.} The dispersive solution was checked numerically (using \texttt{scipy}, whose Bessel functions
+accept complex arguments): the interface conditions are satisfied to round-off (about $10^{-14}$), the equation
+$s^2(1+\sum_m\chiHat_m^{(j)})\uh = c_j^2\Lap\uh$ holds in each domain, and as $\chiHat\rightarrow0$ the coefficients agree with the non-dispersive ones
+to $10^{-16}$. For the outer material of~\cite{adegdmi2020} (Section 6.2, $c_1=1$, $\Npv=1$, $(a_0,a_1,b_0,b_1)=(1,.1,1,.2)$, $k=3(2\pi)$) the root solver
+reproduces the two values of $s$ given there, $s=(-0.050417,-18.8755)$ (non-resonant mode) and $s=(-0.099583,-0.993642)$ (resonant mode).
+
+\mni\textbf{Examples.} Table~\ref{tab:diskScatteringGDM} gives $s$, $K_2$, $m$ and $\gamma$ for some examples with $a=0.4$:
+case A uses the materials of~\cite{adegdmi2020} with $(\rho_1,\kappa_1)=(1,1)$, $(\rho_2,\kappa_2)=(1,4)$ (so $c_2=2$) and $k=3(2\pi)$; the inner material has
+$\Npv=2$ with $(a_0,a_1,b_0,b_1)=(1.2,.1,.8,.05)$ and $(1.4,.15,1.2,.09)$. Cases B and C use $(\rho_1,\kappa_1)=(1,2)$, $(\rho_2,\kappa_2)=(2,3)$, $k=2\pi$, the
+inner material $(2,.2,3,.3)$, and the outer material $(1,.1,1,.1)$ (B) or $(1,.1,1,.1)$, $(1.1,.15,1.5,.2)$ (C).
+For case A ($ka\approx7.5$) the coefficients $\vert a_n\vert$ are of order one up to $n\approx 8$ and fall below $10^{-5}$ only at $n=14$, so more terms are
+needed than for $ka\approx2.5$ (cases B and C), where $\vert a_n\vert<10^{-14}$ for $n\ge12$.
+\begin{table}[H]
+\begin{center}\scriptsize
+\begin{tabular}{|c|c|c|c|c|c|} \hline
+ case & $\Npv$ (out,in) & $s$ & $K_2$ & $m$ & $\gamma$ \\ \hline
+ A & 1, 2 & $-0.050417 - 18.875537i$ & $9.403627 + 0.037741i$ & $0.498878 + 0.002002i$ & $1.995512 + 0.008009i$ \\
+ B & 1, 1 & $-0.051260 - 8.941854i$  & $7.209069 + 0.046729i$ & $1.147359 + 0.007437i$ & $1.721038 + 0.011156i$ \\
+ C & 2, 1 & $-0.128983 - 9.001859i$  & $7.258611 - 0.017687i$ & $1.155244 - 0.002815i$ & $1.732866 - 0.004222i$ \\ \hline
+\end{tabular}
+\caption{Dispersive disk scattering: the root $s$ of the outer dispersion relation, the inner wave number $K_2$, the complex index of refraction
+$m$ and $\gamma=\kappa_2 m/\kappa_1$ for the examples described in the text ($a=0.4$).}
+\label{tab:diskScatteringGDM}
+\end{center}
+\end{table}
+
+\mni\textbf{Complex Bessel functions.} The inner series requires $J_n(z)$ for complex $z=K_2r$. cgmx uses the AMOS routine \texttt{zbesj}
+(through the wrapper \texttt{cBesselJ} in \texttt{cBessel.f}; the AMOS routines are in \texttt{cg/common/src/zbsubs.f}, which also need the
+machine-constant functions \texttt{d1mach} and \texttt{i1mach}). Since $\vert K_2 a\vert$ is moderate in practice, $J_n(z)$ could also be computed by a
+power series or a downward recurrence, but the AMOS routines are more robust. The outer series only needs real Bessel functions.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Implementation} \label{sec:diskScatteringImplementation}
+% *new* Nov 29, 2026
+
+The solution is implemented in the class \texttt{DiskScatteringExactSolution} (files \texttt{DiskScatteringExactSolution.\{h,C\}}) and is
+chosen with the known-solution option \texttt{scattering from a material disk} (\texttt{userKnownSolution="scatteringFromADisk"}
+in \texttt{userDefinedKnownSolution.bC}), which reads the amplitude $\amp$, the wave number $k_x$ (in cycles, $k=2\pi k_x$) and the radius $a$.
+\textsl{Note on numbering:} in the code the outer domain is domain 0 (\texttt{outerDomain}) and the inner domain (the disk) is domain 1
+(\texttt{innerDomain}); these correspond to the materials labelled 1 and 2, respectively, in this section.
+\begin{itemize}
+  \item \texttt{initialize} computes $s$ (from \texttt{evaluateDispersionRelation} for a dispersive outer domain, otherwise $s=-ic_1k$),
+        $K_2$ (from \texttt{evaluateComplexWaveNumber} for a dispersive inner domain, otherwise $K_2=\sqrt{-s^2}/c_2$),
+        $\gamma$, and the coefficients $a_n$, $b_n$ from~\eqref{eq:diskScatteringCoefficients} using
+        $N=\min(78,\lfloor 1.5\max(ka,\vert K_2\vert a)\rfloor+20)$ terms. It prints these parameters and checks the interface conditions at $r=a$
+        (the relative jumps are about $10^{-16}$).
+  \item \texttt{eval} evaluates $u$ and, in dispersive domains, $P_m$ (or their time derivatives) from~\eqref{eq:diskScatteringReal}
+        or~\eqref{eq:diskScatteringGDMReal}. In the outer domain the incident wave $e^{ikx}$ is evaluated directly and the scattered field uses
+        the real Bessel functions \texttt{rjbesl} and \texttt{rybesl}; in the inner domain $J_n(K_2 r)$ is evaluated with the AMOS routine
+        \texttt{zbesj} (file \texttt{zbsubs.f}, compiled without the automatic double precision flag since it is written in explicit
+        double precision; it uses \texttt{d1mach} and \texttt{i1mach} from Overture).
+  \item Unused points (mask$=0$), such as the hole points of the outer background grid inside the disk, are not evaluated with the series
+        solution; \texttt{eval} sets $u$ and $P_m$ to zero there. As a safeguard, \texttt{evalPoint} evaluates the outer formula with $r=a/2$
+        for any outer-domain point with $r<a/2$ (and prints an informational message once).
+\end{itemize}
+The solution is chosen in \texttt{runs/known/known.cmd} with \texttt{-known=diskScat} (radius \texttt{-radScat}, default $0.4$).
+For two-domain GDM problems the domain names used to assign the GDM parameters can be set with \texttt{-domain1} and \texttt{-domain2}; they
+default to \texttt{outerDomain} and \texttt{innerDomain} for \texttt{-known=diskScat} (and to \texttt{leftDomain} and
+\texttt{rightDomain} otherwise). For example,
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=innerOutere4.order4 -known=diskScat -kx=1 -tf=.5 -tp=.1
+       -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0
+       -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1
+       -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -go=go
+\end{verbatim}
+The values of $s$, $K_2$, $\chiHat_m$, $a_n$ and $b_n$ printed by CgWave agree with the independent \texttt{scipy} values
+(e.g.\ for case B of Table~\ref{tab:diskScatteringGDM}, $s=(-0.0512599,-8.9418540)$, $K_2=(7.2090690,0.0467288)$).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Results} \label{sec:diskScatteringResults}
+
+Table~\ref{tab:diskScatteringConvergence} shows the max-norm errors at $t=0.5$ on the grids \texttt{innerOutere$j$.order$p$},
+$j=2,4,8,16$, with $(\rho_1,\kappa_1)=(1,2)$, $(\rho_2,\kappa_2)=(2,3)$, $k_x=1$ ($k=2\pi$), exact boundary conditions on the outer boundary, the
+Taylor-series first step, and no upwinding. The GDM cases B and C are those of Table~\ref{tab:diskScatteringGDM}; in the mixed case the outer
+material is non-dispersive and the inner material is the GDM material of case B. The fourth-order results converge at the expected
+rate for $u$ and $P$. The second-order results converge at second order on the coarser grids; on \texttt{innerOutere16} the max-norm error at
+$t=0.5$ is affected by the onset of the instability discussed below (the ratios are about 4 up to $t=0.4$, and the $l_2$ errors converge
+at second order).
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|} \hline
+ case & order & \texttt{e2} & \texttt{e4} & \texttt{e8} & \texttt{e16} \\ \hline
+ no dispersion, $u$ & 2 & \num{4.8}{-3} & \num{1.1}{-3} & \num{2.8}{-4} & \num{1.0}{-4} \\
+ GDM (B), $u$       & 2 & \num{4.6}{-3} & \num{1.1}{-3} & \num{2.7}{-4} & \num{9.7}{-5} \\
+ GDM (B), $P$       & 2 & \num{4.3}{-4} & \num{1.0}{-4} & \num{2.7}{-5} & \num{6.9}{-6} \\ \hline
+ no dispersion, $u$ & 4 & \num{2.2}{-5} & \num{8.2}{-7} & \num{6.4}{-8} & \num{4.5}{-9} \\
+ GDM (B), $u$       & 4 & \num{2.5}{-5} & \num{1.1}{-6} & \num{7.9}{-8} & \num{5.0}{-9} \\
+ GDM (B), $P$       & 4 & \num{1.4}{-6} & \num{8.4}{-8} & \num{4.9}{-9} & \num{3.0}{-10} \\
+ GDM (C), $u$       & 4 & \num{2.4}{-5} & \num{1.1}{-6} & \num{8.5}{-8} & \num{5.4}{-9} \\
+ GDM (C), $P$       & 4 & \num{1.5}{-6} & \num{8.9}{-8} & \num{5.3}{-9} & \num{3.3}{-10} \\
+ mixed, $u$         & 4 &               & \num{1.1}{-6} & \num{7.5}{-8} &  \\ \hline
+\end{tabular}
+\caption{Scattering from a material disk: max-norm errors at $t=0.5$ (no upwinding). For $P$ the maximum over both domains is shown.}
+\label{tab:diskScatteringConvergence}
+\end{center}
+\end{table}
+
+\mni\textbf{Stability and upwinding.} Without upwinding the computations on these overset grids eventually become unstable:
+on \texttt{innerOutere16} the errors start to grow after about $t=0.5$ (second order) and $t=0.7$ (fourth order), so upwind dissipation
+(\texttt{-upwind=1}) is needed for longer times. Initially upwinding with material interfaces gave $O(10^{-1})$ errors, also for the plane material interface
+on \texttt{twoSquaresInterface}. The cause was that the upwind dissipation uses a wider stencil, so one more ghost line must be assigned on
+interfaces; the interface routines did not set this extra ghost line, and it is now extrapolated after the interface conditions are assigned (Nov 29, 2026).
+With this fix the computations on the grids \texttt{innerOuterFixede$j$.order$p$}, which use an annular grid of fixed width around the
+interface, converge at the expected rates (Table~\ref{tab:diskScatteringUpwind}). On the original \texttt{innerOuter} grids, where the width of the
+annular grid decreases as the grid is refined, the upwind results are still not correct (under investigation).
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|} \hline
+ case & order & \texttt{e2} & \texttt{e4} & \texttt{e8} & \texttt{e16} \\ \hline
+ no dispersion, $u$ & 2 & \num{4.5}{-3} & \num{1.2}{-3} & \num{3.0}{-4} & \num{7.6}{-5} \\
+ GDM (B), $u$       & 2 & \num{4.4}{-3} & \num{1.1}{-3} & \num{2.9}{-4} & \num{7.3}{-5} \\
+ GDM (B), $P$       & 2 & \num{4.4}{-4} & \num{1.1}{-4} & \num{2.8}{-5} & \num{6.9}{-6} \\ \hline
+ no dispersion, $u$ & 4 & \num{6.2}{-3} & \num{1.2}{-6} & \num{7.1}{-8} & \num{4.4}{-9} \\
+ GDM (B), $u$       & 4 & \num{6.3}{-3} & \num{1.6}{-6} & \num{1.2}{-7} & \num{8.8}{-9} \\
+ GDM (B), $P$       & 4 & \num{1.0}{-3} & \num{1.6}{-7} & \num{1.2}{-8} & \num{7.5}{-10} \\ \hline
+\end{tabular}
+\caption{Scattering from a material disk with upwind dissipation: max-norm errors at $t=0.5$ on the grids \texttt{innerOuterFixede$j$.order$p$}
+(\texttt{.order4.ng3} for fourth order), same parameters as Table~\ref{tab:diskScatteringConvergence}. For $P$ the maximum over both domains is shown.}
+\label{tab:diskScatteringUpwind}
+\end{center}
+\end{table}
+The fourth-order error on the coarsest grid \texttt{e2} is large; the fourth-order errors converge at fourth order from \texttt{e4} to \texttt{e16}
+(ratios of about 16). The large \texttt{e2} error may be caused by the same problem that occurs on the original \texttt{innerOuter} grids:
+there appears to be an issue near interpolation points that are close to the interface (on the coarse grids, and on the original grids where the
+annular grid becomes thin, interpolation points of the annular grid lie within a few grid lines of the interface). With upwinding the computations remain stable for long times: on \texttt{innerOuterFixede8} to $t=5$
+the max errors stay bounded, at about \num{3}{-3} (second order), \num{7}{-7} (fourth order) and \num{4}{-7} (fourth order, GDM case B). An example is
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=innerOuterFixede4.order4.ng3 -known=diskScat -kx=1
+       -tf=.5 -tp=.1 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0
+       -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1
+       -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3
+       -upwind=1 -assignInterpNeighbours=interp -go=go
+\end{verbatim}
+
+\mni\textbf{Regression tests.} The \texttt{checkWave} tests \texttt{diskScatOrder2} (non-dispersive, second order) and \texttt{diskScatGDMOrder4}
+(GDM case B, fourth order) solve this problem to $t=0.2$ with upwinding on the grids \texttt{innerOuterFixede4.order2} and
+\texttt{innerOuterFixede4.order4.ng3} (copied to \texttt{checkWave/grids}).

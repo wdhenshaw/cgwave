@@ -515,6 +515,7 @@ takeFirstStep( int cur, real t )
           const Real alphaP = dmp.alphaP;
           // a0 and a1 are scaled by 1/alphaP (as in getGDMParameters with gdmParOption=1)
           const Real aScale = alphaP>0. ? 1./alphaP : 1.;
+        const Real & gdmD0tFactor = dbase.get<Real>("gdmD0tFactor");  // WaveHoltz adjustment of a1,b1 (=1 otherwise) *new* Dec 5, 2026
 
           realMappedGridFunction & p0 = getDispersionModelMappedGridFunction( grid,cur  );  // P(0)
           realMappedGridFunction & p1 = getDispersionModelMappedGridFunction( grid,prev );  // P_t(0)
@@ -568,9 +569,9 @@ takeFirstStep( int cur, real t )
           for( int m=0; m<numberOfPolarizationVectors; m++ )
           {
             const Real a0 = dmp.modelParameters(0,m)*aScale;
-            const Real a1 = dmp.modelParameters(1,m)*aScale;
+            const Real a1 = dmp.modelParameters(1,m)*aScale*gdmD0tFactor;
             const Real b0 = dmp.modelParameters(2,m);
-            const Real b1 = dmp.modelParameters(3,m);
+            const Real b1 = dmp.modelParameters(3,m)*gdmD0tFactor;
 
             ptt(I1,I2,I3,m) = -b1*p1Local(I1,I2,I3,m) - b0*p0Local(I1,I2,I3,m) + a0*ucLocal(I1,I2,I3) + a1*upLocal(I1,I2,I3);
             if( twilightZone )
@@ -622,9 +623,9 @@ takeFirstStep( int cur, real t )
             for( int m=0; m<numberOfPolarizationVectors; m++ )
             {
               const Real a0 = dmp.modelParameters(0,m)*aScale;
-              const Real a1 = dmp.modelParameters(1,m)*aScale;
+              const Real a1 = dmp.modelParameters(1,m)*aScale*gdmD0tFactor;
               const Real b0 = dmp.modelParameters(2,m);
-              const Real b1 = dmp.modelParameters(3,m);
+              const Real b1 = dmp.modelParameters(3,m)*gdmD0tFactor;
 
               pttt(I1,I2,I3,m) = -b1*ptt(I1,I2,I3,m) - b0*p1Local(I1,I2,I3,m) + a0*upLocal(I1,I2,I3) + a1*utt;
               if( twilightZone )
@@ -652,9 +653,9 @@ takeFirstStep( int cur, real t )
             for( int m=0; m<numberOfPolarizationVectors; m++ )
             {
               const Real a0 = dmp.modelParameters(0,m)*aScale;
-              const Real a1 = dmp.modelParameters(1,m)*aScale;
+              const Real a1 = dmp.modelParameters(1,m)*aScale*gdmD0tFactor;
               const Real b0 = dmp.modelParameters(2,m);
-              const Real b1 = dmp.modelParameters(3,m);
+              const Real b1 = dmp.modelParameters(3,m)*gdmD0tFactor;
 
               ptttt = -b1*pttt(I1,I2,I3,m) - b0*ptt(I1,I2,I3,m) + a0*utt + a1*uttt;
               // c^2 Delta(P_m,tt)
@@ -945,6 +946,7 @@ takeFirstStepHelmholtz( int cur, real t )
   const int & takeImplicitFirstStep     = dbase.get<int>("takeImplicitFirstStep");
   const int & takePeriodicFirstStep     = dbase.get<int>("takePeriodicFirstStep");
   const int & useSuperGrid              = dbase.get<int>("useSuperGrid");
+  const int & numWaveHoltzPolarizationVectors = dbase.get<int>("numWaveHoltzPolarizationVectors"); // >0 : GDM full-state WaveHoltz
 
   ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
   const TimeSteppingMethodEnum & timeSteppingMethod = dbase.get<TimeSteppingMethodEnum>("timeSteppingMethod");
@@ -1098,6 +1100,16 @@ takeFirstStepHelmholtz( int cur, real t )
               }
 
               unLocal(I1,I2,I3) = vLocal(I1,I2,I3,0)*cos(frequencyArray(0)*dt ) + viFactor*vLocal(I1,I2,I3,1)*sin(frequencyArray(0)*dt);
+
+              // GDM: periodic first step for the polarization vectors (full-state WaveHoltz iterate) *new* Dec 5, 2026
+              const int numberOfPolarizationVectors = numWaveHoltzPolarizationVectors>0 ? getNumberOfPolarizationVectors( grid ) : 0;
+              if( numberOfPolarizationVectors>0 )
+              {
+                realMappedGridFunction & pNext = getDispersionModelMappedGridFunction( grid,next );
+                OV_GET_SERIAL_ARRAY(Real,pNext,pnLocal);
+                for( int m=0; m<numberOfPolarizationVectors; m++ )
+                  pnLocal(I1,I2,I3,m) = vLocal(I1,I2,I3,2+2*m)*cos(frequencyArray(0)*dt) + viFactor*vLocal(I1,I2,I3,3+2*m)*sin(frequencyArray(0)*dt);
+              }
             }
             else if( true || timeSteppingMethod==explicitTimeStepping )
             {
@@ -1153,6 +1165,16 @@ takeFirstStepHelmholtz( int cur, real t )
           if( filterTimeDerivative )
           {
             upLocal(I1,I2,I3) = vLocal(I1,I2,I3,1)*scaleD0t; // this is really D0t W^0 
+
+            // GDM: D0t P_m^0 from the full-state WaveHoltz iterate (used by the implicit first step in advWave) *new* Dec 5, 2026
+            const int numberOfPolarizationVectors = numWaveHoltzPolarizationVectors>0 ? getNumberOfPolarizationVectors( grid ) : 0;
+            if( numberOfPolarizationVectors>0 )
+            {
+              realMappedGridFunction & pPrev = getDispersionModelMappedGridFunction( grid,prev );
+              OV_GET_SERIAL_ARRAY(Real,pPrev,pmLocal);
+              for( int m=0; m<numberOfPolarizationVectors; m++ )
+                pmLocal(I1,I2,I3,m) = vLocal(I1,I2,I3,3+2*m)*scaleD0t;
+            }
           }
           else
           {
@@ -1209,6 +1231,40 @@ takeFirstStepHelmholtz( int cur, real t )
 
           // when viFactor =1 vLocal(:,;<;<1) holds ui, not omega*ui 
           unLocal(I1,I2,I3)  = ucLocal(I1,I2,I3) + dt*vLocal(I1,I2,I3,1)*scaleD0t + (.5*dt*dt*c*c)*lap(I1,I2,I3) + (.5*dt*dt *cos(omega*t)*fSign)*fLocal(I1,I2,I3);
+
+          // ---- GDM: explicit first step for the full-state WaveHoltz iterate *new* Dec 5, 2026 ----
+          //  With the discrete initial conditions D0t U^0 = uDot, D0t P_m^0 = pDot (from the iterate), the second-order Taylor step
+          //    P_m^1 = P_m^0 + dt*pDot + dt^2/2*Ptt_m,   Ptt_m = -b1*pDot - b0*P_m^0 + a0*U^0 + a1*uDot   (a0,a1 scaled by 1/alphaP)
+          //    U^1  += -dt^2/2*alphaP*sum_m Ptt_m
+          //  is the same as the second-order scheme with U^{-1} and P^{-1} eliminated, so it is exact for the discrete time-periodic solution.
+          //  (a1,b1 include the WaveHoltz adjustment gdmD0tFactor)
+          const int numberOfPolarizationVectors = numWaveHoltzPolarizationVectors>0 ? getNumberOfPolarizationVectors( grid ) : 0;
+          if( numberOfPolarizationVectors>0 )
+          {
+            const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+            const Real alphaP = dmp.alphaP;
+            const Real aScale = alphaP>0. ? 1./alphaP : 1.;
+            const Real & gdmD0tFactor = dbase.get<Real>("gdmD0tFactor");
+            realMappedGridFunction & pCur  = getDispersionModelMappedGridFunction( grid,cur );
+            realMappedGridFunction & pNext = getDispersionModelMappedGridFunction( grid,next );
+            OV_GET_SERIAL_ARRAY(Real,pCur,p0Local);
+            OV_GET_SERIAL_ARRAY(Real,pNext,pnLocal);
+            RealArray uDot(I1,I2,I3), pDot(I1,I2,I3), ptt(I1,I2,I3), S2(I1,I2,I3);
+            uDot = vLocal(I1,I2,I3,1)*scaleD0t;
+            S2=0.;
+            for( int m=0; m<numberOfPolarizationVectors; m++ )
+            {
+              const Real a0 = dmp.modelParameters(0,m)*aScale;
+              const Real a1 = dmp.modelParameters(1,m)*aScale*gdmD0tFactor;
+              const Real b0 = dmp.modelParameters(2,m);
+              const Real b1 = dmp.modelParameters(3,m)*gdmD0tFactor;
+              pDot = vLocal(I1,I2,I3,3+2*m)*scaleD0t;
+              ptt = -b1*pDot - b0*p0Local(I1,I2,I3,m) + a0*ucLocal(I1,I2,I3) + a1*uDot;
+              S2 += ptt;
+              pnLocal(I1,I2,I3,m) = p0Local(I1,I2,I3,m) + dt*pDot + (.5*dt*dt)*ptt;
+            }
+            unLocal(I1,I2,I3) += (-.5*dt*dt*alphaP)*S2;
+          }
 
           if( false && upwind )
           {

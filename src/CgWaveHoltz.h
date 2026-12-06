@@ -95,6 +95,9 @@ int solveHelmholtz(int argc,char **argv);
 // Solve Helmholtz using a direct or iterative solver.
 int solveHelmholtzDirect( realCompositeGridFunction & u, realCompositeGridFunction & f );
 
+// Direct Helmholtz solver for problems with material interfaces (multiple domains) *new* Dec 2, 2026
+int solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGridFunction & f );
+
 // Solve the FPI equations using PETSc 
 int solvePETSc(int argc,char **args);
 

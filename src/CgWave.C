@@ -167,6 +167,10 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   dbase.put<int>("initTimeIntegral")       = 1;           // initialize time integral for WaveHoltz 
   dbase.put<int>("useFilterWeights")       = 1;           //  1 = new filter weights for WaveHoltz
   dbase.put<int>("filterTimeDerivative")   = 0;           //  filter time-derivative for WaveHoltz
+  // WaveHoltz with GDM: scale factor for the GDM coefficients a1,b1 of first time derivatives (adjusts for time-discretization
+  // errors, set in adjustTimeStepAndFrequencies, =1 otherwise) and the number of polarization vectors in the WaveHoltz iterate *new* Dec 5, 2026
+  dbase.put<Real>("gdmD0tFactor")=1.;
+  dbase.put<int>("numWaveHoltzPolarizationVectors")=0;
   dbase.put<int>("numCompWaveHoltz")       = 0;           //  number of components in WaveHoltz
   dbase.put<int>("filterD0t")              = 0;           // directly filter D0t instead of using integration by parts
   dbase.put<int>("useOptFilter")           = 0;           // use optimized filter 
@@ -681,6 +685,39 @@ CgWave::getDomainDispersiveMaterialParameters( const int domain )
 }
 
 // =====================================================================================
+/// \brief Evaluate the complex relative permittivity of the GDM model in a domain,
+///
+///      epsHat(omega) = 1 + sum_m chiHat_m(s),   chiHat_m(s) = ( a0 + a1*s )/( b0 + b1*s + s^2 ),  s = sigma*i*omega,
+///
+///  for time dependence exp( sigma*i*omega*t ). The time-harmonic GDM problem is then the complex Helmholtz problem
+///      c^2 Delta uHat + omega^2 epsHat uHat = f.
+///  The original (unscaled, unadjusted) GDM parameters are used; epsHat does not depend on alphaP.
+/// \param epsr, epsi (output) : real and imaginary parts of epsHat (epsHat=1 for a non-dispersive domain).
+///  *new* Dec 5, 2026
+// =====================================================================================
+int CgWave::
+getEpsHat( const int domain, const Real omega, const Real sigma, Real & epsr, Real & epsi )
+{
+  epsr=1.; epsi=0.;
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+    return 0;
+
+  const DispersiveMaterialParameters & dmp = getDomainDispersiveMaterialParameters(domain);
+  if( !dmp.isDispersiveMaterial() )
+    return 0;
+
+  // evalEpsAndN returns epsInf + sum_m chiHat_m(s) with s = -i*omega. The cgWave GDM model has no epsInf (the coefficient
+  // of u_tt is one) so replace epsInf by 1, and take the complex conjugate for sigma=+1 (s = +i*omega).
+  Real nHatr, nHati;
+  dmp.evalEpsAndN( omega, epsr, epsi, nHatr, nHati );
+  epsr += 1. - dmp.getEpsInf();
+  if( sigma>0. )
+    epsi = -epsi;
+  return 0;
+}
+
+// =====================================================================================
 /// \brief Return dispersive materialparameters for a given grid.
 // =====================================================================================
 DispersiveMaterialParameters & 
@@ -946,7 +983,43 @@ int CgWave::initialize()
 
     realCompositeGridFunction & v = dbase.get<realCompositeGridFunction>("v");
     
-    const int & numCompWaveHoltz = dbase.get<int>("numCompWaveHoltz");
+    int & numCompWaveHoltz = dbase.get<int>("numCompWaveHoltz");
+
+    // --- WaveHoltz for dispersive (GDM) materials: full-state iterate *new* Dec 5, 2026 ---
+    //   v = [ ur, ui, p_{1,r}, p_{1,i}, ..., p_{M,r}, p_{M,i} ],  M = max number of polarization vectors over all grids
+    //   (components beyond the number of polarization vectors of a grid are zero)
+    const DispersionModelEnum & dispersionModelWH = dbase.get<DispersionModelEnum>("dispersionModel");
+    int & numWaveHoltzPolarizationVectors = dbase.get<int>("numWaveHoltzPolarizationVectors");
+    numWaveHoltzPolarizationVectors=0;
+    if( solveHelmholtz && dispersionModelWH!=noDispersion )
+    {
+      const int & filterTimeDerivative = dbase.get<int>("filterTimeDerivative");
+      const int & numberOfFrequenciesWH = dbase.get<int>("numberOfFrequencies");
+      if( !filterTimeDerivative || numberOfFrequenciesWH!=1 )
+      {
+        printF("CgWave::initialize:ERROR: WaveHoltz with dispersive materials requires filterTimeDerivative=1 and numberOfFrequencies=1\n"
+               "   filterTimeDerivative=%d, numberOfFrequencies=%d\n",filterTimeDerivative,numberOfFrequenciesWH);
+        OV_ABORT("error");
+      }
+      const int & useSuperGridWH        = dbase.get<int>("useSuperGrid");
+      const int & upwindWH              = dbase.get<int>("upwind");
+      const int orderInTimeWH = dbase.get<int>("orderOfAccuracyInTime")>0 ? dbase.get<int>("orderOfAccuracyInTime") :
+                                                                            dbase.get<int>("orderOfAccuracy");  // -1 means order in space
+      const int & deflateWaveHoltzWH    = dbase.get<int>("deflateWaveHoltz");
+      const int & useAugmentedGmresWH   = dbase.get<int>("useAugmentedGmres");
+      if( useSuperGridWH || upwindWH || orderInTimeWH!=2 || deflateWaveHoltzWH || useAugmentedGmresWH )
+      {
+        printF("CgWave::initialize:ERROR: WaveHoltz with dispersive materials is not implemented yet for: useSuperGrid=%d, upwind=%d,\n"
+               "  orderInTime=%d (must be 2), deflateWaveHoltz=%d, useAugmentedGmres=%d\n",
+               useSuperGridWH,upwindWH,orderInTimeWH,deflateWaveHoltzWH,useAugmentedGmresWH);
+        OV_ABORT("finish me");
+      }
+      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+        numWaveHoltzPolarizationVectors = max(numWaveHoltzPolarizationVectors,getNumberOfPolarizationVectors(grid));
+      numCompWaveHoltz = 2 + 2*numWaveHoltzPolarizationVectors;
+      printF("CgWave::initialize: WaveHoltz with dispersive materials: max number of polarization vectors=%d, numCompWaveHoltz=%d\n",
+             numWaveHoltzPolarizationVectors,numCompWaveHoltz);
+    }
 
     v.updateToMatchGrid(cg,all,all,all,numCompWaveHoltz);
     v.setOperators(operators); 
@@ -4043,369 +4116,6 @@ int CgWave::setup()
 
 
 
-
-
-// // ======================================================================================================
-// /// \brief Compute errors
-// // ======================================================================================================
-// real CgWave::
-// getErrors( realCompositeGridFunction & u, real t )
-// {
-//   real cpu0=getCPU();
-//   // printF("+++++++++++ getErrors t=%9.3e +++++++++++\n",t);
-
-//   Real & maxError     = dbase.get<real>("maxError");      // save max-error here 
-//   Real & solutionNorm = dbase.get<real>("solutionNorm");  // save solution norm here
-
-
-//   maxError=0.;
-
-//   const int & addForcing = dbase.get<int>("addForcing");
-//   const ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
-//   const aString & knownSolutionOption = dbase.get<aString>("knownSolutionOption");
-
-//   bool twilightZone = addForcing && forcingOption==twilightZoneForcing;
-
-//   int & computeErrors       = dbase.get<int>("computeErrors");
-//   // int & plotHelmholtzErrors = dbase.get<int>("plotHelmholtzErrors");
-
-//   computeErrors = computeErrors && (twilightZone || knownSolutionOption=="userDefinedKnownSolution");
-  
-//   //  computeErrors = twilightZone || knownSolutionOption=="userDefinedKnownSolution";
-  
-
-//   if( computeErrors )
-//   {
-//     realCompositeGridFunction & error = dbase.get<realCompositeGridFunction>("error");
-//     error.updateToMatchGrid(cg);
-
-//     const int numberOfDimensions = cg.numberOfDimensions();
-//     Index I1,I2,I3;
-//     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
-//     {
-//       MappedGrid & mg = cg[grid];
-    
-//       // get the local serial arrays
-//       OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
-//       OV_GET_SERIAL_ARRAY(real,error[grid],errLocal);
-//       errLocal=0.;
-
-//       getIndex(cg[grid].dimension(),I1,I2,I3); // assign all points including ghost points.
-
-//       if( knownSolutionOption=="userDefinedKnownSolution" )
-//       {
-//         // printF("+++++++++++ getErrors for userDefinedKnownSolution +++++++++++\n");
-        
-
-//         getUserDefinedKnownSolution( t, grid, error[grid], I1,I2,I3 ); // store true solution in error[grid]
-//         const int includeGhost=1;
-//         bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3,includeGhost);
-//         if( ok )
-//         {
-//           errLocal(I1,I2,I3) -= uLocal(I1,I2,I3);
-//         }
-//       }
-//       else
-//       {
-//         // ----- Twilight zone ------
-//         assert( dbase.get<OGFunction*>("tz")!=NULL );
-//         OGFunction & e = *dbase.get<OGFunction*>("tz");
-
-//         mg.update(MappedGrid::THEvertex | MappedGrid::THEcenter );
-//         OV_GET_SERIAL_ARRAY(real,mg.vertex(),xLocal);
-
-
-//         const int includeGhost=1;
-//         bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3,includeGhost);
-//         if( ok )
-//         {
-//           int numberOfComponents=1;
-//           Range C=numberOfComponents;
-//           int isRectangular=0;
-//           RealArray ue(I1,I2,I3);
-//           e.gd( ue ,xLocal,numberOfDimensions,isRectangular,0,0,0,0,I1,I2,I3,C,t);
-
-//           errLocal(I1,I2,I3) = ue(I1,I2,I3) - uLocal(I1,I2,I3);
-
-//         }
-//       }
-      
-//     }
-//     maxError = maxNorm(error);
-//     // printF("getErrors: t=%9.3e, maxError=%9.3e\n",t,maxError);
-
-
-//   }
-//   else if( knownSolutionOption=="userDefinedKnownSolution" )
-//   {
-//   }
-  
-//   // compute the solution norm
-//   solutionNorm = maxNorm(u);
-  
-
-//   timing(timeForGetError)+= getCPU()-cpu0;
-
-//   return maxError;
-  
-
-
-// }
-
-// //=================================================================================================
-// /// \brief Take the first step using Taylor series in time (e.g. for Helmholtz solve) 
-// /// THIS ASSUMES A HELMHOLTZ SOLVE OR HELMHOLTZ FORCING 
-// //=================================================================================================
-// int CgWave::
-// takeFirstStep( int cur, real t )
-// {
-
-//   assert( t==0. );
-
-//   const int & debug           = dbase.get<int>("debug");
-//   if( debug & 4 )
-//     printF("*******  CgWave::takeFirstStep GET SOLUTION at dt *************\n");
-  
-//   const Real & c              = dbase.get<real>("c");
-//   const Real & dt             = dbase.get<real>("dt");
-//   const Real & omega          = dbase.get<real>("omega");
-//   const int & orderOfAccuracy = dbase.get<int>("orderOfAccuracy");
-
-//   const int & numberOfFrequencies   = dbase.get<int>("numberOfFrequencies");
-//   const RealArray & frequencyArray  = dbase.get<RealArray>("frequencyArray");  
-
-//   const int & solveHelmholtz        = dbase.get<int>("solveHelmholtz");
-//   ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
-//   const TimeSteppingMethodEnum & timeSteppingMethod = dbase.get<TimeSteppingMethodEnum>("timeSteppingMethod");
-
-//   // Do Helmholtz case for now: 
-
-//   assert( forcingOption==helmholtzForcing );
-
-//   const bool usePeriodicFirstStep=true;
-
-
-//   //  ---- NOTE: change sign of forcing for Helmholtz since we want to solve ----
-//   //       ( omega^2 I + c^2 Delta) w = f  
-//   const Real fSign = forcingOption==helmholtzForcing ? -1.0 : 1.0;
-
-//   // const int & solveHelmholtz = dbase.get<int>("solveHelmholtz");
-//   // const Real fSign = solveHelmholtz ? -1.0 : 1.0;  
-  
-
-//   const int & numberOfTimeLevelsStored = dbase.get<int>("numberOfTimeLevelsStored");    
-//   const int prev= (cur-1+numberOfTimeLevelsStored) % numberOfTimeLevelsStored;
-//   const int next= (cur+1+numberOfTimeLevelsStored) % numberOfTimeLevelsStored;
-
-
-//   realCompositeGridFunction *& u = dbase.get<realCompositeGridFunction*>("ucg");
-//   realCompositeGridFunction & uc = u[cur];     // current time 
-//   realCompositeGridFunction & un = u[next];    // next time
-
-//   // forcing: 
-//   realCompositeGridFunction & f = dbase.get<realCompositeGridFunction>("f");
-
-//   CompositeGridOperators & operators = dbase.get<CompositeGridOperators>("operators");
-
-//   // ---- WaveHoltz: initial condition is provided in v: ----
-
-//   realCompositeGridFunction & v = dbase.get<realCompositeGridFunction>("v");
-
-//   Index I1,I2,I3;
-//   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
-//   {
-//     MappedGrid & mg = cg[grid];
-//     OV_GET_SERIAL_ARRAY(real,un[grid],unLocal);
-
-//     if( usePeriodicFirstStep )
-//     {
-//       // do all points including ghost 
-//       getIndex(mg.dimension(),I1,I2,I3);
-//       bool ok=ParallelUtility::getLocalArrayBounds(un[grid],unLocal,I1,I2,I3);
-
-//       if( solveHelmholtz )
-//       {
-//         OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
-
-//         if( ok )
-//         {      
-//            // // ---> Set  u(dt) = u(0)*cos(omega*(dt)) if time-periodic
-//            printF("takeFirstStep:solveHelmholtz: setting  u(dt) = u(0)*cos(omega*(dt)) , dt=%20.12e, omega=%g, frequencyArray(0)=%g\n",dt,omega,frequencyArray(0));
-
-//            // Real diff = max(fabs(ucLocal(I1,I2,I3)-vLocal(I1,I2,I3,0)));
-//            // printF(" >> diff | uc - v |=%9.2e\n",diff);
-
-//            unLocal(I1,I2,I3) = vLocal(I1,I2,I3,0)*cos( frequencyArray(0)*dt );
-//            for( int freq=1; freq<numberOfFrequencies; freq++ )
-//            {
-//              unLocal(I1,I2,I3) += vLocal(I1,I2,I3,freq)*cos( frequencyArray(freq)*dt );
-//            }
-//            // unLocal(I1,I2,I3)  = ucLocal(I1,I2,I3) * cos(omega*dt);        
-//         }
-//       }
-//       else
-//       {
-//         OV_GET_SERIAL_ARRAY(real,uc[grid],ucLocal);
-
-//         if( ok )
-//         {      
-//            // // ---> Set  u(dt) = u(0)*cos(omega*(dt)) if time-periodic
-//            printF("takeFirstStep: setting  u(dt) = u(0)*cos(omega*(dt)) , dt=%20.12e, omega=%g=%g\n",dt,omega);
-
-//            unLocal(I1,I2,I3)  = ucLocal(I1,I2,I3) * cos(omega*dt);
-//         }
-//       }
-
-//     }
-//     else
-//     {
-//       OV_GET_SERIAL_ARRAY(real,uc[grid],ucLocal);
-//       OV_GET_SERIAL_ARRAY(real,f[grid],fLocal);
-
-//       getIndex(mg.gridIndexRange(),I1,I2,I3);
-//       bool ok=ParallelUtility::getLocalArrayBounds(un[grid],unLocal,I1,I2,I3);
-//       if( ok )
-//       {
-      
-//         // Taylor series first step **CHECK ME**
-//         RealArray lap(I1,I2,I3);
-//         operators[grid].derivative(MappedGridOperators::laplacianOperator,ucLocal,lap,I1,I2,I3);
-   
-//         // -- take a FORWARD STEP ---
-//         // u(t-dt) = u(t) + dt*ut + (dt^2/2)*utt + (dt^3/6)*uttt + (dt^4/4!)*utttt
-//         //  utt = c^2*Delta(u) + f
-//         //  uttt = c^2*Delta(ut) + ft 
-//         //  utttt = c^2*Delta(utt) + ftt
-//         //        = (c^2*Delta)^2 u + c^2*Delta(f) + ftt 
-//         unLocal(I1,I2,I3)  = ucLocal(I1,I2,I3) + dt*(0.) + (.5*dt*dt*c*c)*lap(I1,I2,I3) + (.5*dt*dt *cos(omega*t)*fSign)*fLocal(I1,I2,I3);
-//         if( orderOfAccuracy==4 )
-//         {
-//           // this may be good enough for 4th-order -- local error is dt^4
-//           real DeltaUt =0.; // we assume ut=0
-//           // upLocal(I1,I2,I3) += ( (dt*dt*dt/6.)*(-omega*sin(omega*t) )*( (c*c)*DeltaUt + fLocal(I1,I2,I3) )
-//           unLocal(I1,I2,I3) += ( fSign*(dt*dt*dt/6.)*(-omega*sin(omega*t) ) )*( fLocal(I1,I2,I3) );
-//         }
-
-//       }
-      
-//     }
-//   } // end for grid
-
-//   if( !usePeriodicFirstStep )
-//   {
-//     // This will not work for implicit since only explicit conditions are done here:
-//     if( timeSteppingMethod == implicitTimeStepping )
-//     {
-//       printF("takeFirstStep: ERROR: fix applyBC for implicit time-stepping\n");
-//       OV_ABORT("error");
-//     }
-//     applyBoundaryConditions( u[next], t+dt );
-//   }
-  
-//   // u[next].display(sPrintF("u[next] after first step, t=%9.3e",t+dt),"%6.2f ");
-
-
-//   return 0;
-
-// }
-
-
-
-// //=================================================================================================
-// /// \brief Take the first BACKWARD step using Taylor series in time (e.g. for Helmholtz solve) 
-// /// THIS ASSUMES A HELMHOLTZ SOLVE OR HELMHOLTZ FORCING 
-// //=================================================================================================
-// int CgWave::
-// takeFirstBackwardStep( int cur, real t )
-// {
-
-//   const int & debug           = dbase.get<int>("debug");
-//   if( debug & 4 )
-//     printF("*******  CgWave::takeFirstBackwardStep GET SOLUTION at -dt *************\n");
-  
-//   const Real & c              = dbase.get<real>("c");
-//   const Real & dt             = dbase.get<real>("dt");
-//   const Real & omega          = dbase.get<real>("omega");
-//   const int & orderOfAccuracy = dbase.get<int>("orderOfAccuracy");
-
-//   ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
-
-//   // Do Helmholtz case for now: 
-//   assert( forcingOption==helmholtzForcing );
-
-//     //  ---- NOTE: change sign of forcing for Helmholtz since we want to solve ----
-//   //       ( omega^2 I + c^2 Delta) w = f  
-//   const Real fSign = forcingOption==helmholtzForcing ? -1.0 : 1.0;
-
-//   // const int & solveHelmholtz = dbase.get<int>("solveHelmholtz");
-//   // const Real fSign = solveHelmholtz ? -1.0 : 1.0;  
-  
-
-//   const int & numberOfTimeLevelsStored = dbase.get<int>("numberOfTimeLevelsStored");    
-//   const int prev= (cur-1+numberOfTimeLevelsStored) % numberOfTimeLevelsStored;
-//   // const int next= (cur+1+numberOfTimeLevelsStored) % numberOfTimeLevelsStored;
-
-//   realCompositeGridFunction *& u = dbase.get<realCompositeGridFunction*>("ucg");
-//   realCompositeGridFunction & un = u[cur];     // current time 
-//   realCompositeGridFunction & up = u[prev];    // previous time
-
-//   // forcing: 
-//   realCompositeGridFunction & f = dbase.get<realCompositeGridFunction>("f");
-
-//   CompositeGridOperators & operators = dbase.get<CompositeGridOperators>("operators");
-
-//   Index I1,I2,I3;
-//   for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
-//   {
-//     MappedGrid & mg = cg[grid];
-//     OV_GET_SERIAL_ARRAY(real,un[grid],unLocal);
-//     OV_GET_SERIAL_ARRAY(real,up[grid],upLocal);
-//     OV_GET_SERIAL_ARRAY(real,f[grid],fLocal);
-
-//     getIndex(mg.gridIndexRange(),I1,I2,I3);
-//     bool ok=ParallelUtility::getLocalArrayBounds(un[grid],unLocal,I1,I2,I3);
-//     if( ok )
-//     {
-//       bool usePeriodicFirstStep=false;
-//       if( usePeriodicFirstStep )
-//       {
-//          // **TESTING** u(-dt) = u(0)*cos(omega*(-dt)) if time-periodic
-//         printF("takeFirstBackwardStep: setting  u(-dt) = u(0)*cos(omega*(-dt)) , dt=%20.12e\n",dt);
-//         upLocal(I1,I2,I3)  = unLocal(I1,I2,I3) * cos(-omega*dt);
-//       }
-//       else
-//       {
-//         RealArray lap(I1,I2,I3);
-//         operators[grid].derivative(MappedGridOperators::laplacianOperator,unLocal,lap,I1,I2,I3);
-   
-//         // -- take a BACKWARD STEP ---
-//         // u(t-dt) = u(t) - dt*ut + (dt^2/2)*utt - (dt^3/6)*uttt + (dt^4/4!)*utttt
-//         //  utt = c^2*Delta(u) + f
-//         //  uttt = c^2*Delta(ut) + ft 
-//         //  utttt = c^2*Delta(utt) + ftt
-//         //        = (c^2*Delta)^2 u + c^2*Delta(f) + ftt 
-//         upLocal(I1,I2,I3)  = unLocal(I1,I2,I3) -dt*(0.) + (.5*dt*dt*c*c)*lap(I1,I2,I3) + (.5*dt*dt *cos(omega*t)*fSign)*fLocal(I1,I2,I3);
-//         if( orderOfAccuracy==4 )
-//         {
-//           // this may be good enough for 4th-order -- local erro is dt^4
-//           real DeltaUt =0.; // we assume ut=0
-//           // upLocal(I1,I2,I3) += ( -(dt*dt*dt/6.)*(-omega*sin(omega*t) )*( (c*c)*DeltaUt + fLocal(I1,I2,I3) )
-//           upLocal(I1,I2,I3) += ( -fSign*(dt*dt*dt/6.)*(-omega*sin(omega*t) ) )*( fLocal(I1,I2,I3) );
-//         }
-
-//       }
-      
-//     }
-//   } // end for grid
-
-//   applyBoundaryConditions( u[prev], t-dt );
-  
-
-//   return 0;
-
-// }
-
-
 int CgWave::
 outputResults( int current, real t )
 // ===================================================================================
@@ -4720,32 +4430,4 @@ int CgWave::checkParameters()
 
 }
 
-// // =============================================================================
-// /// \brief : Return Helmholtz related parameter values that have been adjusted for 
-// ///    time-discretization errors
-// // =============================================================================
-// int CgWave::
-// getHelmholtzAdjustedParameters( Real 
-// {
-//   Real & c                          = dbase.get<real>("c");
-//   const int & orderOfAccuracy       = dbase.get<int>("orderOfAccuracy");
-//   const int & upwind                = dbase.get<int>("upwind");
-//   const int & implicitUpwind        = dbase.get<int>("implicitUpwind");  
 
-//   RealArray & gridCFL               = dbase.get<RealArray>("gridCFL");
-//   const int & solveHelmholtz        = dbase.get<int>("solveHelmholtz");
-//   RealArray & frequencyArray        = dbase.get<RealArray>("frequencyArray");
-//   RealArray & frequencyArrayAdjusted= dbase.get<RealArray>("frequencyArrayAdjusted");
-//   RealArray & frequencyArraySave    = dbase.get<RealArray>("frequencyArraySave");
-//   Real & dt                         = dbase.get<real>("dt");
-//   Real & dtUsed                     = dbase.get<real>("dtUsed");  // dt actually used
-
-//   const TimeSteppingMethodEnum & timeSteppingMethod = dbase.get<TimeSteppingMethodEnum>("timeSteppingMethod");
-//   IntegerArray & gridIsImplicit     = dbase.get<IntegerArray>("gridIsImplicit");
-//   const RealArray & bImp            = dbase.get<RealArray>("bImp");
-//   const RealArray & cImp            = dbase.get<RealArray>("cImp");
-
-
-//   Real upwindCoefficient = 1.;
-
-//   const int numberOfDimensions = cg.numberOfDimensions();

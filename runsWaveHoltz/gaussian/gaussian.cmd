@@ -185,6 +185,26 @@ damp $damp
 $cmd="#";
 for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
 $cmd
+# -- specify material type:
+$dm
+$gdmCoeffLeft="";
+for( $iv=0; $iv<$npv;   $iv++ ){ $gdmCoeffLeft .= "GDM coeff: $iv $a0[$iv] $a1[$iv] $b0[$iv] $b1[$iv] (eqn, a0,a1,b0,b1)\n"; }
+$gdmCoeffRight="";
+for( $iv=0; $iv<$npvd2; $iv++ ){ $gdmCoeffRight .= "GDM coeff: $iv $a0d2[$iv] $a1d2[$iv] $b0d2[$iv] $b1d2[$iv] (eqn, a0,a1,b0,b1)\n"; }
+printf("gdmCoeffLeft:\n$gdmCoeffLeft");
+printf("gdmCoeffRight:\n$gdmCoeffRight");
+#
+if( $dm eq "GDM" ){ $cmd ="GDM alphaP: 1\nnumber of polarization vectors: $npv\n $gdmCoeffLeft"; }else{ $cmd="#"; }
+# if( $dm eq "GDM" ){ $cmd ="GDM alphaP: 1\nnumber of polarization vectors: 1\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)"; }else{ $cmd="#"; }
+#
+# if( ($dm eq "GDM") && ($npv eq 2) ){ $cmd ="GDM alphaP: 1\nnumber of polarization vectors: 2\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM coeff: 1 $a0[1] $a1[1] $b0[1] $b1[1] (eqn, a0,a1,b0,b1)"; }
+# printf(" cmd=$cmd\n");
+# Two domains named "leftDomain" and "rightDomain" (or "outerDomain" and "innerDomain" for diskScat)
+if( $domain1 eq "" ){ $domain1 = ($known eq "diskScat") ? "outerDomain" : "leftDomain"; }
+if( $domain2 eq "" ){ $domain2 = ($known eq "diskScat") ? "innerDomain" : "rightDomain"; }
+if( $dm eq "GDM" && $numDomains eq "2" ){ $cmd="GDM domain name: $domain1\n GDM alphaP: 1\nnumber of polarization vectors: $npv\n $gdmCoeffLeft  GDM domain name: $domain2\n GDM alphaP: 1\nnumber of polarization vectors: $npvd2\n $gdmCoeffRight";  }
+# if( $dm eq "GDM" && $numDomains eq "2" ){ $cmd="GDM domain name: leftDomain\n GDM alphaP: 1\nnumber of polarization vectors: $npv\n GDM coeff: 0 $a0[0] $a1[0] $b0[0] $b1[0] (eqn, a0,a1,b0,b1)\n GDM domain name: rightDomain\n GDM alphaP: 1\nnumber of polarization vectors: $npvd2\n GDM coeff: 0 $a0d2[0] $a1d2[0] $b0d2[0] $b1d2[0] (eqn, a0,a1,b0,b1)\n";  }
+$cmd
 #
 use superGrid $useSuperGrid
 superGrid width $superGridWidth

@@ -1,0 +1,459 @@
+%!TEX root = ../cgwhDoc.tex
+% -------------------------------------------------------------------------------------------------------
+%  WaveHoltz for the dispersive (GDM) equations     *new* Dec 5, 2026  (draft)
+% -------------------------------------------------------------------------------------------------------
+\providecommand{\Npv}{\Nc_{\ssf P}}% number of polarization vectors
+\providecommand{\Dptmt}{D_{+t}D_{-t}}
+\section{WaveHoltz for the dispersive (GDM) equations} \label{sec:dispersiveWaveHoltz}
+
+This section describes the WaveHoltz algorithm for the dispersive wave equations with a Generalized Dispersive Material (GDM) model,
+which are described in the cgWave documentation (sections ``Dispersion with a Generalized Dispersive Material (GDM) model'',
+``Single grid algorithms for the GDM equations'' and ``Interface conditions for the GDM equations''); see also~\cite{adegdm2019,adegdmi2020}.
+The main differences from the non-dispersive case are:
+\begin{enumerate}
+  \item the time-dependent problem has additional state variables, the polarization vectors $P_m$ and their time derivatives, which
+        must also be time-periodic;
+  \item the GDM terms $b_{1,m}\p_t P_m$ and $a_{1,m}\p_t u$ act like damping, so the time-periodic solution has both $\cos(\omega t)$
+        and $\sin(\omega t)$ components and the corresponding Helmholtz problem is complex valued;
+  \item the time discretization changes the effective GDM coefficients, which must be corrected (in addition to the usual adjustment of $\omega$)
+        so that WaveHoltz converges to the solution of the Helmholtz problem with the exact frequency response.
+\end{enumerate}
+Two forms of the WaveHoltz iteration are described: a \textsl{full-state} iteration that filters all of the state variables
+(Section~\ref{sec:gdmWaveHoltzFullState}), and a \textsl{reduced} iteration that only iterates on $u$ and $\p_t u$ (Section~\ref{sec:gdmWaveHoltzReduced}).
+The full-state iteration will be implemented first.
+
+\mni\textbf{Status (Dec 5, 2026):} the direct Helmholtz solver for the dispersive problem is implemented and checked with the residual
+(Section~\ref{sec:gdmDirectSolverResults}). The full-state WaveHoltz fixed-point iteration (option B) is implemented but not tested yet (Dec 5, 2026);
+see Section~\ref{sec:gdmWaveHoltzImplementation}.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{The time-harmonic GDM problem} \label{sec:gdmHelmholtz}
+
+In each domain the GDM equations (cgWave documentation) with a time-harmonic forcing are
+\bse
+\label{eq:gdmWaveForced}
+\bat
+& \p_t^2 w = c^2 \Delta w - \alphaP\, \p_t^2 P - f(\xv)\cos(\omega t), \qquad P = \sum_{m=1}^{\Npv} P_m, \label{eq:gdmWaveForcedU}\\
+& \p_t^2 P_m + b_{1,m} \p_t P_m + b_{0,m} P_m = \f{1}{\alphaP}\big( a_{0,m} w + a_{1,m} \p_t w \big) , \qquad m=1,2,\ldots,\Npv, \label{eq:gdmWaveForcedP}
+\eat
+\ese
+with boundary conditions $Bw=g(\xv)\cos(\omega t)$, the interface conditions $\jumpI{w}=0$, $\jumpI{\kappa\,\p_n w}=0$, and with the sign convention for $f$
+of~\eqref{eq:Helmholtz}. The forcing only appears in the equation for $w$. The material parameters $c$, $\kappa$, $\alphaP$, $\Npv$ and the GDM coefficients
+are constant in each domain; a non-dispersive domain has $\Npv=0$.
+
+\mni\textbf{Time convention.} CgWaveHoltz looks for complex solutions with time dependence $e^{\sigma i\omega t}$, where
+$\sigma=\pm1$ (\texttt{omegaSign} in the code, default $\sigma=-1$). The real-valued time-periodic solution is
+\bse
+\label{eq:gdmTimeHarmonic}
+\ba
+  & w(\xv,t) = \Re\big( \uHat(\xv)\, e^{\sigma i\omega t}\big) = u_r(\xv)\cos(\omega t) - \sigma\, u_i(\xv)\sin(\omega t), \qquad \uHat = u_r + i u_i , \\
+  & P_m(\xv,t) = \Re\big( \Phat_m(\xv)\, e^{\sigma i\omega t}\big) .
+\ea
+\ese
+For the default $\sigma=-1$ this is $w=u_r\cos(\omega t)+u_i\sin(\omega t)$. (The cgWave exact dispersive solutions use the root $s$ with $s_i<0$,
+i.e.\ $e^{st}=e^{-i\vert s_i\vert t}$, which is consistent with $\sigma=-1$.)
+
+\mni\textbf{Helmholtz problem.} Substituting~\eqref{eq:gdmTimeHarmonic} into~\eqref{eq:gdmWaveForcedP} gives
+\ba
+   \Phat_m = \f{1}{\alphaP}\, \chiHat_m(\sigma i\omega)\, \uHat, \qquad
+   \chiHat_m(s) \eqdef \f{ a_{0,m} + a_{1,m} s }{b_{0,m} + b_{1,m} s + s^2 },  \label{eq:gdmPhat}
+\ea
+and then~\eqref{eq:gdmWaveForcedU} gives the complex Helmholtz equation
+\bse
+\label{eq:gdmHelmholtz}
+\ba
+   & c^2 \Delta \uHat + \omega^2\, \epsHat(\omega)\, \uHat = f(\xv), \label{eq:gdmHelmholtzEqn}\\
+   & \epsHat(\omega) \eqdef 1 + \sum_{m=1}^{\Npv} \chiHat_m(\sigma i\omega) , \label{eq:gdmEpsHat}
+\ea
+\ese
+with $B\uHat=g$ on the physical boundaries and $\jumpI{\uHat}=0$, $\jumpI{\kappa\,\p_n\uHat}=0$ on the interfaces.
+The function $\epsHat(\omega)$ plays the role of a relative permittivity; it is constant in each domain and equal to one in non-dispersive domains.
+This is consistent with the dispersive exact solutions in the cgWave documentation, where the wave number satisfies $K^2 = -s^2(1+\sum_m\chiHat_m(s))/c^2$
+with $s=\sigma i\omega$.
+Writing $\epsHat=\epsilon_r + i\epsilon_i$, the real and imaginary parts satisfy the coupled real system
+\bse
+\label{eq:gdmHelmholtzReal}
+\ba
+  & c^2 \Delta u_r + \omega^2\big( \epsilon_r u_r - \epsilon_i u_i \big) = f(\xv), \\
+  & c^2 \Delta u_i + \omega^2\big( \epsilon_i u_r + \epsilon_r u_i \big) = 0 ,
+\ea
+\ese
+which has the same structure as the complex Helmholtz problem with damping that is already treated by CgWaveHoltz
+(\texttt{residual.bC}, where the damping term is $\sigma\omega\,\texttt{damp}$).
+Changing the sign of $\sigma$ conjugates $\epsHat$ and $\uHat$, and gives the same real solution $w(\xv,t)$.
+
+\mni\textbf{Remarks.}
+\begin{itemize}
+  \item When $b_{1,m}\ne0$ or $a_{1,m}\ne0$, $\epsilon_i\ne0$ and the solution is complex ($u_i\ne0$) even for real $f$, $g$ and Dirichlet boundary conditions.
+        The real WaveHoltz iteration (\texttt{filterTimeDerivative=0}), which assumes $\p_t w(\xv,0)=0$, cannot be used; the complex iteration is needed.
+  \item For a lossless model ($b_{1,m}=a_{1,m}=0$) $\epsHat$ is real, $u_i=0$, and $\p_t w(\xv,0)=\p_t P_m(\xv,0)=0$, so a real iteration on $(w,P_m)$ could be used.
+  \item On a single domain the eigenvalues of $c^2\Delta$ (with $B$) are real, so when $\epsilon_i\ne0$ the Helmholtz problem~\eqref{eq:gdmHelmholtz} is not singular
+        for any real $\omega$. With $b_{1,m}=0$ the term $\chiHat_m(\sigma i\omega)$ is unbounded as $\omega^2\to b_{0,m}$ (material resonance).
+\end{itemize}
+
+\mni\textbf{Initial state of the time-periodic solution.} From~\eqref{eq:gdmTimeHarmonic}, the time-periodic solution has initial values
+\bse
+\label{eq:gdmPeriodicInitialState}
+\bat
+  & w(\xv,0) = u_r,           \qquad && \p_t w(\xv,0) = -\sigma\omega\, u_i , \\
+  & P_m(\xv,0) = \Re(\Phat_m), \qquad && \p_t P_m(\xv,0) = \Re(\sigma i\omega\,\Phat_m) = -\sigma\omega\,\Im(\Phat_m) .
+\eat
+\ese
+(In the code the second WaveHoltz component is scaled to hold $u_i$ rather than $\p_t w$, see \texttt{viFactor}.)
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Full-state WaveHoltz iteration (option B)} \label{sec:gdmWaveHoltzFullState}
+
+The state of the time-dependent problem~\eqref{eq:gdmWaveForced} in a domain with $\Npv$ polarization vectors is
+\ba
+  \Wv(\xv,t) \eqdef \big[\, w,~ \p_t w,~ P_1,~ \p_t P_1,~ \ldots,~ P_{\Npv},~ \p_t P_{\Npv} \,\big]^T ,
+\ea
+with $2+2\Npv$ components (two components in a non-dispersive domain). Let $\Vv=[\, v_u,~v_{u_t},~v_{P_1},~v_{P_{1,t}},~\ldots \,]^T$ denote
+initial values for $\Wv$. The full-state WaveHoltz operator solves~\eqref{eq:gdmWaveForced} with $\Wv(\xv,0)=\Vv(\xv)$ and filters every component,
+\ba
+  \Pi\,\Vv \eqdef \f{2}{T}\int_0^T \Big( \cos(\omega t) - \f{1}{4} \Big)\, \Wv(\xv,t;\Vv)\, dt .  \label{eq:gdmPiFullState}
+\ea
+This is the same filter as in Section~\ref{sec:WaveholtzAlgorithm}, now applied to all components. As before $\Pi\Vv=(I-A)\Vv+\bv$ is affine and
+the fixed-point and Krylov iterations of Section~\ref{sec:KrylovAcceleration} apply without change, with a longer vector of unknowns.
+
+\mni\textbf{Fixed point.} For any function of the form $q(t)=a\cos(\omega t)+b\sin(\omega t)$,
+\ba
+   \f{2}{T}\int_0^T \Big( \cos(\omega t) - \f{1}{4} \Big)\, q(t)\, dt = a = q(0) ,
+\ea
+since $\cos(\omega t)$ and $\sin(\omega t)$ have zero mean over a period. Every component of the time-periodic solution~\eqref{eq:gdmTimeHarmonic}
+(including the time derivatives) has this form, so its initial state~\eqref{eq:gdmPeriodicInitialState} is a fixed point of $\Pi$:
+no knowledge of $\chiHat_m$ is needed and all quantities are real.
+The Helmholtz solution is recovered from $u_r=v_u$ and $u_i=-\sigma v_{u_t}/\omega$; the polarization vectors give
+$\Phat_m = v_{P_m} - i\sigma v_{P_{m,t}}/\omega$, which can be checked against~\eqref{eq:gdmPhat}.
+
+\mni\textbf{Remarks.}
+\begin{itemize}
+  \item The number of WaveHoltz unknowns per grid point is $2+2\Npv$ in each dispersive domain (compared to two for the complex non-dispersive iteration),
+        which increases the memory used by GMRES.
+  \item The GDM time-stepping scheme already takes initial values for $u$, $\p_t u$, $P_m$ and $\p_t P_m$ (the GDM first step in the cgWave documentation),
+        so the iterate $\Vv$ provides exactly the data needed to start each wave solve.
+  \item At the discrete level the time derivatives in $\Vv$ are filtered from $\Dzt W^n$ and $\Dzt P_m^n$, as for $\p_t w$ in the existing
+        complex iteration (\texttt{filterD0t}); the scaling by the symbol of $\Dzt$ must be accounted for in the same way. The first time step must be consistent with the
+        discrete time-periodic solution (Section~\ref{sec:gdmDiscrete}).
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Reduced WaveHoltz iteration (option A)} \label{sec:gdmWaveHoltzReduced}
+
+Alternatively, the WaveHoltz unknowns can be kept as $\vv=[v_0,v_1]$, the initial values of $w$ and $\p_t w$, as in the non-dispersive complex iteration.
+The initial values of the polarization vectors are then defined from $\vv$ using the time-harmonic relation~\eqref{eq:gdmPhat}
+(we call this map from $\vv$ to the full initial state the \textsl{lift}\footnote{The term is borrowed from mathematics, where a lift
+(or lifting operator) maps an object in a smaller space to one in a larger space, here from the two components $(v_0,v_1)$ to the
+$2+2\Npv$ components $(w,\p_t w,P_m,\p_t P_m)$ of the initial state.}):
+with $\uHat=v_0-i\sigma v_1/\omega$, $\Phat_m=\chiHat_m(\sigma i\omega)\uHat/\alphaP$ and~\eqref{eq:gdmPeriodicInitialState},
+\bse
+\label{eq:gdmReducedLift}
+\ba
+  & P_m(\xv,0) = \f{1}{\alphaP}\Big( \chi_{m,r}\, v_0 + \f{\sigma\chi_{m,i}}{\omega}\, v_1 \Big) , \\
+  & \p_t P_m(\xv,0) = \f{1}{\alphaP}\Big( \chi_{m,r}\, v_1 - \sigma\omega\,\chi_{m,i}\, v_0 \Big) ,
+\ea
+\ese
+where $\chiHat_m(\sigma i\omega)=\chi_{m,r}+i\chi_{m,i}$. The wave equation~\eqref{eq:gdmWaveForced} is solved with these initial values and only $w$ and $\p_t w$ are filtered,
+\ba
+  \Pi_r\,\vv \eqdef \f{2}{T}\int_0^T \Big( \cos(\omega t) - \f{1}{4} \Big)\, \begin{bmatrix} w(\xv,t;\vv) \\ \p_t w(\xv,t;\vv) \end{bmatrix} dt .
+\ea
+The time-periodic solution is again a fixed point, since~\eqref{eq:gdmReducedLift} reproduces its initial state~\eqref{eq:gdmPeriodicInitialState}.
+
+\mni\textbf{Remarks.}
+\begin{itemize}
+  \item The number of WaveHoltz unknowns is the same as for the non-dispersive complex iteration, independent of $\Npv$.
+  \item The lift~\eqref{eq:gdmReducedLift} requires the complex response $\chiHat_m(\sigma i\omega)$ (it can be written in real arithmetic as above, but it is
+        tied to the time-harmonic complex representation). At the discrete level the lift must use the response of the discrete scheme,
+        and be consistent with the discrete first step, for the discrete time-periodic solution to be a fixed point.
+  \item The convergence of the reduced iteration differs from that of the full-state iteration, since the lift does not preserve the
+        time-dependent modes (Section~\ref{sec:gdmWaveHoltzConvergence}).
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Convergence (brief)} \label{sec:gdmWaveHoltzConvergence}
+
+Consider the full-state iteration on a single domain with homogeneous boundary conditions, and expand in the eigenfunctions $\phi_j$ of the
+boundary-value problem $c^2\Delta\phi_j=-\lambda_j^2\phi_j$, $B\phi_j=0$. For each $j$ the coefficients of $\Wv$ satisfy a linear system of ODEs of size $2+2\Npv$
+whose eigenvalues $s_{j,n}$, $n=1,\ldots,2+2\Npv$, are the roots of the GDM dispersion relation with $c^2k^2$ replaced by $\lambda_j^2$,
+\ba
+   s^2 + \lambda_j^2 + s^2 \sum_{m=1}^{\Npv} \chiHat_m(s) = 0 .
+\ea
+If the ODE system is diagonalizable, the WaveHoltz iteration matrix for mode $j$ has eigenvalues $\beta(s_{j,n})$, where
+\ba
+   \beta(s) \eqdef \f{2}{T}\int_0^T \Big( \cos(\omega t) - \f{1}{4} \Big)\, e^{st}\, dt
+            = \f{2}{T}\,\big(e^{sT}-1\big)\Big( \f{s}{s^2+\omega^2} - \f{1}{4s} \Big) .
+\ea
+Some properties (the second and third were checked numerically):
+\begin{itemize}
+  \item $\beta(\pm i\omega)=1$: an undamped mode at the forcing frequency is not damped by the iteration (resonance).
+  \item For $\Re(s)<0$ (modes damped by the GDM terms), $\vert\beta(s)\vert<1$. The maximum is close to $1$ only near $s=\pm i\omega$; for example
+        $\vert\beta(-\delta\pm i\omega)\vert \approx 0.997,~0.969,~0.741,~0.292$ for $\delta/\omega=10^{-3},10^{-2},10^{-1},0.5$.
+  \item $\beta(0)=-1/2$; a zero root occurs for a Drude model ($b_{0,m}=0$), where a constant $P_m$ with $w=0$ is a solution.
+  \item For undamped modes $s=\pm i\lambda$ the value $\beta(i\lambda)$ is complex, and $\vert\beta(i\lambda)\vert<1$ for $\lambda\ne\omega$.
+\end{itemize}
+Thus the iteration converges if no mode has $s_{j,n}=\pm i\omega$, and the convergence is slow for weakly damped modes with frequencies close to $\omega$.
+Damping in the GDM model generally speeds up convergence. A more complete analysis (non-normal iteration matrices, the reduced iteration, the
+discrete filter and the Krylov acceleration) is left for later.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Discrete problem and adjustment of the GDM coefficients} \label{sec:gdmDiscrete}
+
+For the non-dispersive equations the time-stepping errors are removed by adjusting the frequency used in the time-stepping (and the time-step) so that the
+discrete time-periodic solution satisfies the discrete Helmholtz problem with the exact $\omega$; the damping coefficient is adjusted at the same time
+(\texttt{adjustTimeStepAndFrequencies.C}). For the GDM equations the coefficients of the first time derivatives, $a_{1,m}$ and $b_{1,m}$, are adjusted in the same way.
+
+\mni\textbf{Explicit time-stepping (second order in time).} The second-order GDM scheme (cgWave documentation) uses $\Dptmt$ for the second time
+derivatives and $\Dzt$ for the first time derivatives. With explicit time-stepping the time-stepping frequency $\tilde\omega$ and time-step $\dt$ are chosen
+so that $(2/\dt)\sin(\tilde\omega\dt/2)=\omega$. For a discrete time-periodic solution $W^n=\Re(\hat W e^{\sigma i\tilde\omega t^n})$ the symbols are
+\ba
+   \Dptmt ~\rightarrow~ -\f{4}{\dt^2}\sin^2\Big(\f{\tilde\omega\dt}{2}\Big) = -\omega^2, \qquad
+   \Dzt   ~\rightarrow~ \sigma i\, \f{\sin(\tilde\omega\dt)}{\dt} = \sigma i\,\omega\cos\Big(\f{\tilde\omega\dt}{2}\Big) .
+\ea
+The discrete polarization equations therefore give $\Phat_m=\chiHat_{m,h}\,\hat U/\alphaP$ with
+\ba
+   \chiHat_{m,h} = \f{ a_{0,m} + \sigma i\omega\cos(\tilde\omega\dt/2)\, a_{1,m} }{ b_{0,m} + \sigma i\omega\cos(\tilde\omega\dt/2)\, b_{1,m} - \omega^2 } .
+\ea
+Using the adjusted coefficients
+\ba
+   \tilde a_{1,m} = \f{a_{1,m}}{\cos(\tilde\omega\dt/2)}, \qquad \tilde b_{1,m} = \f{b_{1,m}}{\cos(\tilde\omega\dt/2)}, \label{eq:gdmAdjustedCoefficients}
+\ea
+in the time-stepping gives $\chiHat_{m,h}=\chiHat_m(\sigma i\omega)$ exactly. This is the same adjustment as for the damping coefficient
+($\texttt{damp}/\cos(\tilde\omega\dt/2)$). The coefficients $a_{0,m}$ and $b_{0,m}$ multiply undifferentiated terms and are not changed.
+With~\eqref{eq:gdmAdjustedCoefficients}, the equation for $u$ gives $-\omega^2(\hat U+\alphaP\sum_m\Phat_m) = c^2\Delta_h\hat U - f$, i.e.\ the discrete
+time-periodic solution satisfies
+\ba
+   c^2 \Delta_h \hat U + \omega^2\,\epsHat(\omega)\, \hat U = f ,
+\ea
+with the exact $\epsHat(\omega)$ of~\eqref{eq:gdmEpsHat}. The adjusted coefficients are used everywhere in the time-stepping: the interior update,
+the first time step, and the GDM interface conditions (which involve $\p_t^2 P_m$ through the GDM equations).
+
+\mni\textbf{Implicit time-stepping.} An implicit scheme for the GDM equations is designed in the cgWave documentation (section ``Implicit time-stepping
+(second order in time)'' of the GDM single-grid algorithms; implemented Dec 5, 2026, not tested yet). In that scheme the terms $b_{0,m}P_m$ and $a_{0,m}u$ use the same time-weighting as the
+Laplacian, the polarization vectors are eliminated point by point, and the implicit matrix keeps the form $a_dI+b_d\Delta_h$ with a different constant $a_d$ in each domain.
+The discrete time-periodic solution then satisfies the Helmholtz problem with the exact $\epsHat(\omega)$ if $a_{1,m}$ and $b_{1,m}$ are multiplied by
+$\omega\dt\,A/\sin(\tilde\omega\dt)$, $A=\beta_2+2\alpha_2\cos(\tilde\omega\dt)$, which is $\omega\dt/\tan(\tilde\omega\dt)$ for the default weights: the same factor as for the
+damping coefficient, $\texttt{damp}\,\omega\dt/\tan(\tilde\omega\dt)$; $a_{0,m}$ and $b_{0,m}$ are not changed.
+The implicit first step uses the matrix of the general step with a predictor for the extra diagonal term (as is done for damping), so with $a_{1,m}$, $b_{1,m}$ or damping
+non-zero the discrete time-periodic solution is not an exact fixed point of WaveHoltz (the difference is a time-discretization error).
+To look at later: since the WaveHoltz solution converges to the time-periodic solution, the predictor $U^*=\cos(\tilde\omega\dt)\,U^0+\dt\,u_1$, which is exact for the discrete
+time-periodic solution, should make it an exact fixed point (see the cgWave documentation).
+
+\mni\textbf{Fourth order in time.} The fourth-order (modified-equation) GDM scheme has different symbols, and would need a different adjustment. WaveHoltz
+normally uses second order in time (\texttt{-orderInTime=2}), also with fourth order in space, so only that case is considered for now.
+
+\mni\textbf{First time step.} The first step must reproduce the discrete time-periodic solution so that it is a fixed point of the discrete
+WaveHoltz operator. Applying the scheme at $n=0$ with $W^{-1}$ and $P_m^{-1}$ eliminated using the discrete initial conditions
+$\Dzt W^0=v_{u_t}$ and $\Dzt P_m^0=v_{P_{m,t}}$ does this. At second order this gives the same result as the second-order Taylor-series first step
+of the cgWave documentation: for example $W^1 = W^0 + \dt\, v_{u_t} + \half\dt^2\,\p_t^2 W^0$ and
+$P_m^1 = P_m^0 + \dt\, v_{P_{m,t}} + \half\dt^2\,\p_t^2 P_m^0$, with $\p_t^2 W^0$ and $\p_t^2 P_m^0$ from the (coupled) GDM equations at $t=0$ with the
+adjusted coefficients. So the existing GDM first step can be used, provided the time-derivative components of the iterate are interpreted as
+the discrete values $\Dzt W^0$ and $\Dzt P_m^0$ (consistent with the $\Dzt$ filtering of these components).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Direct Helmholtz solver and verification} \label{sec:gdmVerification}
+
+\mni\textbf{Direct solver.} For verification the complex problem~\eqref{eq:gdmHelmholtz} is solved as the real block system~\eqref{eq:gdmHelmholtzReal},
+with $\epsHat$ constant in each domain. At interfaces the rows of Section~\ref{sec:directHelmholtzInterfaces} are used for both $u_r$ and $u_i$,
+with the interior equations~\eqref{eq:gdmHelmholtzReal} on both sides (implemented, see Section~\ref{sec:gdmDirectSolverResults}). With the adjusted coefficients~\eqref{eq:gdmAdjustedCoefficients} the WaveHoltz and direct solutions should agree to the
+WaveHoltz tolerance at second order. At fourth order, with explicit time-stepping, they will differ by the discretization error (as for the non-dispersive problem,
+since the wave solver uses compatibility conditions at the interfaces).
+
+\mni\textbf{Exact solutions.} The dispersive exact solutions in the cgWave documentation use a complex $s$ and decay in time, so they are not time-harmonic.
+Time-harmonic exact solutions are obtained by taking $s=\sigma i\omega$ when the incident wave is in a non-dispersive domain:
+\begin{itemize}
+  \item scattering of a plane wave from a dispersive disk in a non-dispersive outer domain: $k=\omega/c_1$ is real in the outer domain and
+        $K_2^2=\omega^2\epsHat_2(\omega)/c_2^2$ is complex inside the disk; the series solution and its coefficients carry over unchanged;
+  \item a plane wave incident from a non-dispersive material on a planar interface with a dispersive material (the transmitted wave decays in space).
+\end{itemize}
+The Gaussian source of Section~\ref{sec:multiDomainResults}, compared with the direct solver, gives a further test.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Direct solver for the dispersive problem: implementation and results} \label{sec:gdmDirectSolverResults}
+
+The direct Helmholtz solver solves the complex problem~\eqref{eq:gdmHelmholtz} as the real block system~\eqref{eq:gdmHelmholtzReal}
+for single and multiple domains (Dec 5, 2026). The complex solve is selected with \texttt{-filterTimeDerivative=1}; the solver stops with an
+error if damping or dispersive materials are used with a real solve.
+
+\mni\textbf{Implementation.}
+\begin{itemize}
+  \item \texttt{CgWave::getEpsHat(domain,omega,sigma,epsr,epsi)} returns $\epsHat(\omega)$ of~\eqref{eq:gdmEpsHat} for a domain ($\epsHat=1$ for a
+        non-dispersive domain). It calls \texttt{DispersiveMaterialParameters::evalEpsAndN}, which evaluates $\epsilon_\infty+\sum_m\chiHat_m(-i\omega)$, replaces
+        $\epsilon_\infty$ by one (the cgWave GDM model has no $\epsilon_\infty$), and takes the complex conjugate for $\sigma=+1$. The original (unadjusted) GDM
+        parameters are used. \texttt{evalEpsAndN} stops with an error at a material resonance ($b_{1,m}=0$ and $\omega^2=b_{0,m}$).
+  \item In each domain the interior equations use $\omega^2\epsilon_r$ on the diagonal blocks and
+        $\sigma\omega\,\texttt{damp}-\omega^2\epsilon_i$ (coefficient of $u_i$ in the equation for $u_r$) and $-(\sigma\omega\,\texttt{damp}-\omega^2\epsilon_i)$
+        (coefficient of $u_r$ in the equation for $u_i$) on the off-diagonal blocks, so that damping and dispersion are treated together.
+        Currently $\sigma=-1$ is used in the direct solver and the residual.
+  \item \texttt{solveHelmholtzDirectMultiDomain} solves for one (real) or two (complex) components. The physical boundary conditions are applied to each component.
+        \texttt{fillInterfaceEquations} applies $\jumpI{u}=0$, $\jumpI{\kappa\p_n u}=0$ and the ghost extrapolation to each component, and the copy of the
+        interior equation to row $U_2(-1)$ includes the coupling between the real and imaginary parts. With one component it is unchanged, so
+        implicit time-stepping is not affected. Damping is now also allowed with interfaces.
+  \item The complex residual (\texttt{residual.bC}) uses $\epsHat$ in each domain, and reports the interface jumps for the real and imaginary parts.
+  \item Two bugs were fixed: the single-domain complex direct solver only added the damping terms when super-grid was used (the residual included them),
+        and the printout of the complex residual had an extra argument (it showed $\omega$ as the residual of the real part).
+\end{itemize}
+
+\mni\textbf{Results.} Table~\ref{tab:gdmDirectSolver} gives the residuals of the direct solutions for the Gaussian source with $\omega=5$, $a=100$, $\beta=15$,
+$(x_0,y_0)=(0.55,0.6)$ (and $(x_0,y_0,z_0)=(0.1,0.2,0.3)$ in three dimensions), Dirichlet boundary conditions, $\rho=1,2$ and $\kappa=2,3$. The GDM coefficients
+are $(a_0,a_1,b_0,b_1)=(1,0.1,1,0.1)$ in domain 1, giving $\epsHat_1=0.958785+0.021692\,i$, and $(2,0.2,3,0.3)$ in domain 2, giving $\epsHat_2=0.912596+0.051414\,i$
+(these agree with hand calculations). The residuals and interface jumps are at the level of round-off in all cases. Without dispersion and damping
+the real part of the complex solution is the same as the real solution and the imaginary part is zero.
+On single grids (square, non-square and overset disk-in-square grids, orders two and four, $\Npv=1,2$, a lossless model, Neumann boundary conditions and damping)
+the residuals are between $4\times10^{-14}$ and $4\times10^{-13}$.
+The residual only checks that the discrete equations are solved; the accuracy will be checked with exact or manufactured solutions.
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|l|c|c|} \hline
+ grid & order & dispersion / damping & residual $[\Re,\Im]$ & interface jumps \\ \hline
+ twoSquaresInterfacee4    & 2 & none (complex solve)          & $4.7\times10^{-13}$, $0$                 & $7\times10^{-15}$ \\
+ twoSquaresInterfacee4    & 2 & GDM in domain 1               & $2.3\times10^{-12}$, $1.7\times10^{-13}$ & $2\times10^{-14}$ \\
+ twoSquaresInterfacee4    & 2 & GDM in domain 2               & $2.1\times10^{-12}$, $1.3\times10^{-13}$ & $2\times10^{-14}$ \\
+ twoSquaresInterfacee4    & 2 & GDM ($\Npv=2$ in domain 1) in both & $3.4\times10^{-12}$, $1.4\times10^{-12}$ & $2\times10^{-14}$ \\
+ twoSquaresInterfacee4    & 2 & damping $0.5$                 & $6.1\times10^{-13}$, $1.1\times10^{-13}$ & $5\times10^{-15}$ \\
+ twoSquaresInterfacee4    & 4 & GDM in both                   & $1.3\times10^{-12}$, $4.3\times10^{-13}$ & $5\times10^{-14}$ \\
+ twoSquaresInterfacee4    & 4 & GDM in both, damping $0.5$    & $6.2\times10^{-13}$, $5.1\times10^{-13}$ & $3\times10^{-14}$ \\
+ twoNonSquaresInterfacee4 & 4 & GDM in both                   & $1.3\times10^{-12}$, $4.3\times10^{-13}$ & $5\times10^{-14}$ \\
+ innerOuterFixede4        & 2 & GDM in both                   & $6.3\times10^{-12}$, $6.3\times10^{-12}$ & $3\times10^{-14}$ \\
+ innerOuterFixede4        & 4 & GDM in both                   & $1.4\times10^{-11}$, $2.1\times10^{-11}$ & $1.2\times10^{-13}$ \\
+ twoBoxesInterfacee2      & 2 & GDM in both                   & $2.8\times10^{-14}$, $1.7\times10^{-16}$ & $4\times10^{-16}$ \\
+ twoBoxesInterfacee2      & 4 & GDM in both                   & $4.9\times10^{-14}$, $3.3\times10^{-16}$ & $2\times10^{-15}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Direct solver for the dispersive (GDM) Helmholtz problem with two domains, $\omega=5$, $\rho=1,2$, $\kappa=2,3$. The residual is the maximum relative residual
+  of the real and imaginary parts; the interface jumps are the maximum of $\jumpI{v}$ and $\jumpI{\kappa\p_n v}$ for both parts.}
+\label{tab:gdmDirectSolver}
+\end{table}
+
+\noindent Example command (in \texttt{runsWaveHoltz/gaussian}; for \texttt{innerOuterFixed} the domain names must be given since the default GDM
+domain names are \texttt{leftDomain} and \texttt{rightDomain}):
+{\footnotesize
+\begin{verbatim}
+cgwh -noplot gaussian.cmd -g=innerOuterFixede4.order4 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15
+     -numDomains=2 -rho=1 2 -kappa=2 3 -bc=d -filterTimeDerivative=1 -damp=0 -dm=gdm
+     -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3
+     -domain1=outerDomain -domain2=innerDomain -go=d
+\end{verbatim}
+}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Implementation of the full-state iteration} \label{sec:gdmWaveHoltzImplementation}
+
+The full-state fixed-point iteration (option B) was implemented on Dec 5, 2026 (results in Section~\ref{sec:gdmWaveHoltzResults}):
+\begin{enumerate}
+  \item \textbf{Iterate.} \texttt{v} has \texttt{numCompWaveHoltz}$=2+2M$ components, $\vv=[u_r,u_i,p_{1,r},p_{1,i},\ldots,p_{M,r},p_{M,i}]$, where $M$ is the maximum number of
+        polarization vectors over all grids (\texttt{numWaveHoltzPolarizationVectors}); components beyond the number of polarization vectors of a grid are zero.
+        As for $u$, the second component of each pair holds the imaginary part ($\texttt{viFactor}\,v_{p,i}=p_i$). Set in \texttt{CgWave::initialize}, which requires
+        \texttt{filterTimeDerivative=1}, one frequency, second order in time, and no super-grid, upwinding, deflation or augmented GMRES.
+  \item \textbf{Coefficient adjustment.} A single factor \texttt{gdmD0tFactor} (default 1) multiplies $a_{1,m}$ and $b_{1,m}$ where the GDM parameters are used for time-stepping:
+        \texttt{getGDMParameters} (the advance and interface kernels), the GDM Taylor first step, and \texttt{getImplicitGDMCoefficients}. It is set in
+        \texttt{adjustTimeStepAndFrequencies} next to the damping adjustment: $1/\cos(\tilde\omega\dt/2)$ (explicit) or $\omega\dt\,A/\sin(\tilde\omega\dt)$ (implicit).
+        \texttt{getEpsHat} and the direct solver use the original parameters.
+  \item \textbf{Initial state.} $P_m^0=v_{p,r}$ (\texttt{advance}); in \texttt{takeFirstStepHelmholtz}, $\Dzt P_m^0=v_{p,i}\cdot\texttt{scaleD0t}$ (as for $u$).
+  \item \textbf{First step.} Explicit: the second-order Taylor step with the GDM terms (exact for the discrete time-periodic solution); periodic first step:
+        $P_m^1=p_r\cos(\tilde\omega\dt)+\texttt{viFactor}\,p_i\sin(\tilde\omega\dt)$; implicit: \texttt{addImplicitDispersive} with the WaveHoltz predictor
+        $U^*=\cos(\tilde\omega\dt)U^0+\dt\,\Dzt U^0$ (exact for the discrete time-periodic solution).
+  \item \textbf{Filter.} \texttt{updateTimeIntegral} (now given the time level) filters $P_m^n$ with the same weights as $u$: the cos-filter weights for $p_r$ and the $\Dzt$ filter weights
+        for $p_i$ (requires \texttt{useFilterWeights=1}, \texttt{filterD0t=1}).
+  \item \textbf{Diagnostics.} After WaveHoltz, the polarization vectors in the iterate are compared with $\Phat_m=\chiHat_m(\sigma i\omega)\uHat/\alphaP$ computed from the direct
+        solution (``rel-max-diff in P'').
+  \item The complex single-domain direct solver now solves for $(u_r,u_i)$ in a two-component grid function when the output has more components.
+        After the direct solve only $(u_r,u_i)$ are copied into the WaveHoltz solution (which has $2+2M$ components).
+  \item \textbf{Dirichlet boundary conditions.} For dispersive grids the Dirichlet boundary condition sets both $u$ and $P_m$ on the boundary
+        ($P_m=0$, or the twilight-zone or known value) and extrapolates the ghost values of $P_m$ (\texttt{bcOptWave}; the number of polarization
+        vectors is passed in \texttt{ipar(22)}). Without this, $P_m$ on the boundary did not satisfy the time-harmonic relation $\Phat_m=\chiHat_m\uHat/\alphaP$
+        and the WaveHoltz $P$ differed from the direct-solver value by $2\times10^{-3}$ near the boundary.
+  \item \textbf{GMRES.} The matrix-free GMRES solver (\texttt{solvePETSc}) is used unchanged on the full-state iterate since $\Pi$ is affine in
+        $\vv=[u_r,u_i,p_{1,r},p_{1,i},\ldots]$ (Krylov vectors have $2+2M$ components per active point). Components of polarization vectors that
+        are not used on a grid (a grid with fewer than $M$ polarization vectors, or none) are set to zero at the first step in \texttt{updateTimeIntegral},
+        so that $\Pi$ maps them to zero (otherwise $I-\Pi$ would have zero rows).
+  \item \textbf{Regression tests} (checkWaveHoltz, GMRES): \texttt{square32GDMExpGMRES} (explicit), \texttt{twoSquaresInterfaceGDMImp}
+        (implicit, GDM in both domains) and \texttt{twoNonSquaresInterfaceGDMO4Imp} (implicit, order four, $\Npv=2$ in domain 1 and no GDM in domain 2).
+        The check file includes \texttt{relDiffPolarization}, the relative difference between $P$ in the iterate and $\chiHat_m\uHat/\alphaP$.
+  \item \textbf{To do:} damping with GDM in the first steps; deflation and augmented GMRES with GDM.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Results for the full-state fixed-point iteration} \label{sec:gdmWaveHoltzResults}
+
+Table~\ref{tab:gdmWaveHoltzFPI} compares the WaveHoltz solution, computed with the full-state fixed-point iteration, with the solution of the direct
+solver (Section~\ref{sec:gdmDirectSolverResults}). The Gaussian source has $\omega=5$, $\beta=15$, amplitude $100$ and centre $(0.55,0.6)$.
+Dirichlet boundary conditions are used, without upwinding, and the iteration tolerance is $10^{-10}$.
+The GDM coefficients are $a_0=1$, $a_1=.1$, $b_0=1$, $b_1=.1$ ($\Npv=1$) in domain 1 and $a_0=2$, $a_1=.2$, $b_0=3$, $b_1=.3$ in domain 2.
+For $\Npv=2$ the coefficients are $a_0=(1,.5)$, $a_1=(.1,.05)$, $b_0=(1,2)$, $b_1=(.1,.2)$.
+Implicit runs with $\text{cfl}=1000$ use the minimum of 10 time steps per period.
+The polarization vectors in the iterate agree with $\Phat_m=\chiHat_m(\sigma i\omega)\uHat/\alphaP$ from the direct solution.
+The WaveHoltz and direct solutions agree to the iteration tolerance in all cases: explicit and implicit time-stepping,
+Cartesian and curvilinear grids, orders two and four, $\Npv=2$, and two domains with interfaces.
+The convergence rate of the fixed-point iteration (about $0.96$ per iteration for a single domain and $0.94$ with two domains) is slow;
+GMRES is much faster (Table~\ref{tab:gdmWaveHoltzGMRES}).
+
+\begin{table}[htb]
+\begin{center}\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|c|c|c|c|c|c|} \hline
+ grid & order & scheme, cfl & its & max-rel-res $[\Re,\Im]$ & WH$-$direct $[\Re,\Im]$ & $P$ diff \\ \hline
+ square32                     & 2 & explicit, .95 & 453 & $2.3\times10^{-10}$, $1.1\times10^{-10}$ & $1.1\times10^{-9}$, $6.9\times10^{-10}$ & $1.5\times10^{-9}$ \\
+ square32                     & 2 & implicit, 1 & 456 & $2.5\times10^{-10}$, $7.3\times10^{-11}$ & $1.2\times10^{-9}$, $5.1\times10^{-10}$ & $1.3\times10^{-9}$ \\
+ square32                     & 2 & implicit, 5 & 505 & $2.8\times10^{-10}$, $6.8\times10^{-11}$ & $1.3\times10^{-9}$, $5.0\times10^{-10}$ & $1.4\times10^{-9}$ \\
+ square32, $\Npv=2$           & 2 & implicit, 1 & 334 & $2.3\times10^{-10}$, $2.0\times10^{-10}$ & $1.3\times10^{-9}$, $7.1\times10^{-10}$ & $2.2\times10^{-9}$ \\
+ square32                     & 4 & implicit, 1 & 457 & $2.3\times10^{-10}$, $8.7\times10^{-11}$ & $1.1\times10^{-9}$, $5.7\times10^{-10}$ & $1.3\times10^{-9}$ \\
+ nonSquare32                  & 2 & implicit, 1000 & 532 & $3.0\times10^{-10}$, $3.9\times10^{-11}$ & $1.4\times10^{-9}$, $3.7\times10^{-10}$ & $1.6\times10^{-9}$ \\
+ nonSquare32                  & 4 & implicit, 1000 & 533 & $2.8\times10^{-10}$, $1.1\times10^{-10}$ & $1.3\times10^{-9}$, $7.1\times10^{-10}$ & $1.6\times10^{-9}$ \\
+ twoSquaresInterfacee4        & 2 & implicit, 1 & 263 & $1.2\times10^{-10}$, $2.0\times10^{-10}$ & $1.6\times10^{-9}$, $1.3\times10^{-9}$ & $3.1\times10^{-9}$ \\
+ twoSquaresInterfacee4        & 2 & implicit, 1000 & 305 & $3.0\times10^{-10}$, $1.1\times10^{-10}$ & $2.8\times10^{-9}$, $1.1\times10^{-10}$ & $3.6\times10^{-9}$ \\
+ twoSquaresInterfacee4        & 4 & implicit, 1 & 262 & $1.9\times10^{-10}$, $1.7\times10^{-10}$ & $2.1\times10^{-9}$, $8.1\times10^{-10}$ & $3.4\times10^{-9}$ \\
+ twoSquaresInterfacee4        & 4 & implicit, 1000 & 305 & $3.1\times10^{-10}$, $6.6\times10^{-11}$ & $2.7\times10^{-9}$, $4.5\times10^{-10}$ & $3.4\times10^{-9}$ \\
+ innerOuterFixede4            & 2 & implicit, 1000 & 491 & $3.1\times10^{-10}$, $7.8\times10^{-11}$ & $3.9\times10^{-9}$, $8.2\times10^{-9}$ & $6.2\times10^{-9}$ \\
+ innerOuterFixede4            & 4 & implicit, 1000 & 492 & $3.1\times10^{-10}$, $5.1\times10^{-11}$ & $4.4\times10^{-9}$, $7.5\times10^{-9}$ & $6.3\times10^{-9}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Full-state WaveHoltz fixed-point iteration for the GDM equations, $\omega=5$, tolerance $10^{-10}$. Two-domain cases use $\rho=1,2$ and $\kappa=2,3$ with GDM in both domains.
+  WH$-$direct is the maximum relative difference between the WaveHoltz and direct solutions (real and imaginary parts).
+  $P$ diff is the maximum relative difference between the polarization vectors in the WaveHoltz iterate and $\chiHat_m\uHat/\alphaP$ computed from the direct solution.}
+\label{tab:gdmWaveHoltzFPI}
+\end{table}
+
+\noindent Example command (in \texttt{runsWaveHoltz/gaussian}):
+{\footnotesize
+\begin{verbatim}
+cgwh -noplot gaussian.cmd -g=innerOuterFixede4.order2 -ts=implicit -cfl=1000
+     -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2
+     -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1500 -numPeriods=1
+     -filterTimeDerivative=1 -filterD0t=1 -damp=0 -bc=d -takeImplicitFirstStep=1
+     -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -numDomains=2 -rho=1 2 -kappa=2 3
+     -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3
+     -domain1=outerDomain -domain2=innerDomain -go=df
+\end{verbatim}
+}
+
+\medskip
+Table~\ref{tab:gdmWaveHoltzGMRES} gives results for GMRES with the same parameters (selected with \texttt{-go=dk} in \texttt{gaussian.cmd}).
+GMRES converges in 18 to 41 iterations, 10 to 25 times fewer than the fixed-point iteration, and the WaveHoltz solution agrees with the direct solution
+to the tolerance. The case with GDM in domain 1 only (no polarization vectors in domain 2) checks that unused polarization components are handled
+correctly; the fixed-point iteration converges very slowly for this case (rate $0.98$, not converged after 1000 iterations).
+The maximum relative residual of the Helmholtz equation is about $10^{-8}$ with GMRES (compared to $3\times10^{-10}$ for the fixed-point iteration),
+while the difference from the direct solution is smaller.
+
+\begin{table}[htb]
+\begin{center}\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|c|l|c|c|c|c|} \hline
+ grid & order & case & its (CR) & FPI its & WH$-$direct $[\Re,\Im]$ & $P$ diff \\ \hline
+ square32               & 2 & explicit, cfl=.95        & 18 (0.33) & 453   & $5.9\times10^{-11}$, $1.4\times10^{-10}$ & $2.1\times10^{-9}$ \\
+ square32               & 2 &                          & 20 (0.39) & 532   & $2.7\times10^{-10}$, $8.0\times10^{-10}$ & $2.3\times10^{-9}$ \\
+ square32               & 4 &                          & 20 (0.39) & 533   & $2.5\times10^{-10}$, $7.0\times10^{-10}$ & $2.3\times10^{-9}$ \\
+ nonSquare32            & 2 &                          & 20 (0.39) & 532   & $2.7\times10^{-10}$, $8.0\times10^{-10}$ & $2.3\times10^{-9}$ \\
+ nonSquare32            & 4 &                          & 20 (0.39) & 533   & $2.5\times10^{-10}$, $7.0\times10^{-10}$ & $2.3\times10^{-9}$ \\
+ square32               & 2 & $\Npv=2$                 & 21 (0.40) & 387   & $2.3\times10^{-10}$, $3.1\times10^{-10}$ & $9.6\times10^{-9}$ \\
+ twoSquaresInterfacee4  & 2 &                          & 26 (0.47) & 305   & $3.6\times10^{-10}$, $2.4\times10^{-10}$ & $2.1\times10^{-9}$ \\
+ twoSquaresInterfacee4  & 4 &                          & 26 (0.47) & 305   & $3.5\times10^{-10}$, $2.4\times10^{-10}$ & $2.1\times10^{-9}$ \\
+ twoSquaresInterfacee4  & 2 & $\Npv=2$ in domain 1     & 26 (0.48) & 288   & $3.9\times10^{-10}$, $2.4\times10^{-10}$ & $2.7\times10^{-9}$ \\
+ twoSquaresInterfacee4  & 2 & GDM in domain 1 only     & 25 (0.46) & $>1000$ & $1.4\times10^{-10}$, $3.5\times10^{-10}$ & $2.3\times10^{-9}$ \\
+ innerOuterFixede4      & 2 &                          & 41 (0.63) & 491   & $2.6\times10^{-10}$, $6.9\times10^{-10}$ & $3.9\times10^{-9}$ \\
+ innerOuterFixede4      & 4 &                          & 33 (0.56) & 492   & $1.9\times10^{-9}$, $4.3\times10^{-10}$  & $1.9\times10^{-9}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Full-state WaveHoltz with GMRES for the GDM equations, $\omega=5$, tolerance $10^{-10}$, implicit time-stepping with cfl$=1000$ unless noted.
+  CR is the average convergence rate per iteration and FPI its is the number of fixed-point iterations for the same case.
+  Two-domain cases use $\rho=1,2$ and $\kappa=2,3$.}
+\label{tab:gdmWaveHoltzGMRES}
+\end{table}

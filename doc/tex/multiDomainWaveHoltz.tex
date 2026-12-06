@@ -1,0 +1,433 @@
+%!TEX root = ../cgwhDoc.tex
+% -------------------------------------------------------------------------------------------------------
+%  WaveHoltz and the direct Helmholtz solver for multi-domain problems (material interfaces)
+%  *new* Dec 2, 2026
+% -------------------------------------------------------------------------------------------------------
+\section{WaveHoltz for multi-domain problems} \label{sec:multiDomainWaveHoltz}
+
+This section describes CgWaveHoltz for problems with several domains separated by material interfaces.
+Each domain $\Omega_d$ has its own density $\rho_d$ and bulk modulus $\kappa_d$, with wave speed $c_d=\sqrt{\kappa_d/\rho_d}$.
+The Helmholtz problem is
+\bse
+\label{eq:HelmholtzMultiDomain}
+\bat
+ &  c_d^2 \Delta u + \omega^2 u = f(\xv)  ,  \qquad  && \text{for $\xv\in\Omega_d$}, \\
+ &  \jumpI{u} = 0, \quad \jumpI{\kappa\, \p_n u} = 0, && \text{on the interfaces}, \\
+ &  B u = g(\xv)                             && \text{on the physical boundaries},
+\eat
+\ese
+where $\jumpI{\cdot}$ is the jump across the interface and $\p_n$ the normal derivative.
+with the sign convention for $f$ of~\eqref{eq:Helmholtz}. These are the interface conditions of the time-dependent problem,
+$\p_t^2 w = c_d^2\Delta w - f(\xv)\cos(\omega t)$ in each domain (i.e.\ $\rho\,\p_t^2 w = \kappa\,\Delta w$ plus forcing)
+with $\jumpI{w}=0$ and $\jumpI{\kappa\,\p_n w}=0$ (see the cgWave documentation).
+The WaveHoltz iteration (Section~\ref{sec:WaveholtzAlgorithm}) is unchanged: the wave equation
+solver CgWave already handles the interfaces, so the WaveHoltz operator $\Pi$ is defined as before and the fixed-point and Krylov
+iterations apply without change.
+
+The work needed for multi-domain problems was:
+\begin{enumerate}
+  \item the \textsl{direct Helmholtz solver}, used to check the WaveHoltz solutions, which must include the interface conditions
+        (Section~\ref{sec:directHelmholtzInterfaces});
+  \item the boundary conditions used to form the Helmholtz forcing (\texttt{bcOptWave}, Section~\ref{sec:multiDomainImplementation});
+  \item the residual, which now also reports the jumps at the interfaces (\texttt{residual.bC}).
+\end{enumerate}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Direct Helmholtz solver with interfaces} \label{sec:directHelmholtzInterfaces}
+
+For single-domain real-valued problems the direct Helmholtz solver (\texttt{solveHelmholtzDirect.bC}) uses the predefined
+equations and boundary conditions in the Overture sparse solver Oges. Oges has no predefined interface conditions, so for
+problems with interfaces the sparse matrix is built directly, in the same way as the implicit time-stepping matrix
+(\texttt{implicit.bC}). This is done in \texttt{CgWaveHoltz::solveHelmholtzDirectMultiDomain}, which is called
+when the grid has material interfaces and the solution is real (\texttt{filterTimeDerivative=0}).
+
+The unknowns on all component grids are solved together. Each grid has its own equation offset in the global numbering, so a row on one grid
+can refer to unknowns on the grid on the other side of the interface.
+The stencil size of each row is $(p+1)^d+1$ for order of accuracy $p$ (one extra entry for interpolation), as in \texttt{implicit.bC}.
+With this choice the default equation numbering of the sparse representation (\texttt{SparseRepForMGF}) uses a stencil
+width of $p+1$, which matches the layout of the coefficients from the Overture operators (\texttt{assignCoefficients}).
+The interface flux row (below) needs entries from both grids. It still fits since the first derivatives only use points on the
+lines through the interface point (at most $9$ non-zero entries per side in two dimensions at fourth order, $13$ in three dimensions),
+so only the non-zero entries of this row are stored (the code stops with an error if they do not fit).
+
+\paragraph{Equations at second order}
+At discretization points of grid $g$ in domain $d$ the discrete Helmholtz equation is
+\ba
+   c_d^2 \Delta_h U_\iv + \omega^2 U_\iv = f_\iv ,
+\ea
+where $f$ is the Helmholtz forcing in~\eqref{eq:HelmholtzMultiDomain}.
+On physical boundaries the solver uses Dirichlet (boundary row equal to the boundary value, ghost points extrapolated) or Neumann
+conditions (ghost row $\nv\cdot\grad_h U = g$). Interpolation and unused points are handled by Oges as usual.
+
+At each pair of matching interface points let $U_1(0)$ and $U_2(0)$ be the boundary points on grids 1 and 2 (in the order
+of \texttt{InterfaceInfo}), and $U_1(-1)$, $U_2(-1)$ the ghost points. The four unknowns are given the four equations
+\bse
+\label{eq:directInterfaceOrder2}
+\bat
+ & \text{row } U_1(0) :\quad && c_1^2 \Delta_h U_1 + \omega^2 U_1 = f_1   && \text{(Helmholtz on side 1)}, \\
+ & \text{row } U_2(0) :      && U_2(0) - U_1(0) = 0                       && (\jumpI{u}=0), \\
+ & \text{row } U_1(-1):      && \kappa_1\, \nv_1\cdot\grad_h U_1 + \kappa_2\, \nv_2\cdot\grad_h U_2 = 0 \quad && (\jumpI{\kappa\p_n u}=0), \\
+ & \text{row } U_2(-1):      && c_2^2 \Delta_h U_2 + \omega^2 U_2 = f_2   && \text{(Helmholtz on side 2, centred at $U_2(0)$)},
+\eat
+\ese
+where $\nv_1$ and $\nv_2=-\nv_1$ are the outward normals of the two grids, and the derivatives are centred at the interface points.
+Applying the Helmholtz equation on both sides of the interface is equivalent (with $\jumpI{u}=0$) to the compatibility
+condition $\jumpI{c^2\Delta u - f}=0$ (continuity of $\p_t^2 w$) at second order. The equations are arranged so that every row has a non-zero diagonal entry, as needed by the PETSc solvers.
+At interface end points that lie on a Dirichlet boundary, the Dirichlet conditions are kept and the interface ghost points on both sides are extrapolated.
+Interface points that are not discretization points (mask $\le 0$) are treated the same way.
+
+\paragraph{Equations at fourth order}
+At fourth order the four equations~\eqref{eq:directInterfaceOrder2} are used with the fourth-order accurate approximations
+to $\Delta$ and $\grad$. The second ghost points $U_1(-2)$ and $U_2(-2)$ are given by fifth-order extrapolation,
+\ba
+   \text{rows } U_m(-2):\quad  U_m(-2) - 5 U_m(-1) + 10 U_m(0) - 10 U_m(1) + 5 U_m(2) - U_m(3) = 0, \qquad m=1,2,
+\ea
+where $U_m(k)$ is the value on line $k$ of grid $m$ (with $k$ increasing into the grid).
+On Dirichlet boundaries both ghost lines are extrapolated, and on Neumann boundaries the first ghost line holds the fourth-order Neumann
+condition and the second ghost line is extrapolated. The corners are also filled by fifth-order extrapolation.
+The wave solver uses different interface conditions at fourth order (compatibility conditions such as $\jumpI{c^2\Delta u}=0$ and
+$\jumpI{\kappa c^2\p_n\Delta u}=0$ for the second ghost line), and the WaveHoltz solution includes errors from the time-stepping,
+so the WaveHoltz and direct solutions do not agree to the WaveHoltz tolerance, but the difference converges to zero with
+(at least) fourth-order accuracy as the grid is refined (Section~\ref{sec:multiDomainResultsOrder4}).
+Extrapolation is a simpler choice for the second ghost line than the compatibility conditions. Stability is not an issue for the direct solve.
+The same interface equations are also used for implicit time-stepping (Section~\ref{sec:implicitInterfaces}), where stability does matter:
+they work well for WaveHoltz with implicit time-stepping (only a few time steps per period, see Section~\ref{sec:implicitInterfaces}),
+but in long time-dependent runs on overset grids upwinding is needed, and compatibility conditions for the second ghost line may then be preferable.
+
+\paragraph{Current limitations}
+The multi-domain direct solver currently supports: orders of accuracy two and four, real and complex solutions (complex solutions include damping and
+dispersive GDM materials, Section~\ref{sec:gdmDirectSolverResults}), two and three space dimensions, serial only,
+Dirichlet and Neumann physical boundaries, and no upwinding, super-grid or scattered-field option. These cases stop with a ``finish me'' message.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Implementation notes} \label{sec:multiDomainImplementation}
+
+\begin{itemize}
+  \item \textbf{Helmholtz forcing (bcOptWave).} The Helmholtz forcing is formed by \texttt{getHelmholtzForcing}, which calls
+     \texttt{bcOptWave} with \texttt{assignBCForImplicit=2} to fill the boundary-condition right-hand sides. For interface boundaries
+     the interface ghost values are set to zero; the right-hand sides of the interface equations~\eqref{eq:directInterfaceOrder2}
+     are assigned by \texttt{fillInterfaceRHS} (Section~\ref{sec:implicitInterfaces}). Implicit time-stepping with interfaces
+     (\texttt{assignBCForImplicit=1}) does the same.
+  \item \textbf{Residual.} \texttt{CgWaveHoltz::residual} reports the jumps $\jumpI{v}$ and $\jumpI{\kappa\, \nv\cdot\grad v}$ at each interface
+     (in two and three dimensions), together with $\max\vert v\vert$ and $\max\vert\kappa\,\nv\cdot\grad v\vert$ on the interface, which give the scale for the jumps.
+     The bulk modulus must be indexed by the domain number and not the grid number (found with valgrind, Dec 2, 2026).
+  \item \textbf{Source terms near interfaces.} At second order the source $f$ may be non-zero at an interface: in the direct solver $f$ only appears
+     in the Helmholtz equations~\eqref{eq:directInterfaceOrder2}, and the second-order interface conditions of the wave solver only use the jump conditions.
+     The interface routines of the wave solver (\texttt{interfaceWave.bf90}) currently only add twilight-zone forcing, so at fourth order
+     (where compatibility conditions are used) the source should be zero near interfaces, as it should near physical boundaries.
+  \item \textbf{Bug: uninitialized coefficients.} \texttt{assignCoefficients} only fills the first $(p+1)^d$ entries of the
+     stencil (the first version of the solver used $2\cdot 3^d+1$ entries at second order), so the work arrays must be zeroed. Without this the matrix had garbage entries, and on the Mac the Yale solver stopped with a
+     ``null row'' on the \texttt{innerOuterFixed} grid, while the code happened to run on Linux (Dec 2, 2026).
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Results: Gaussian source with two domains} \label{sec:multiDomainResults}
+
+We consider the Gaussian source of Section~\ref{sec:gaussianPulse} with $\omega=5$, $a=100$, $\beta=15$, $(x_0,y_0)=(0.55,0.6)$,
+Dirichlet boundary conditions, second-order accuracy, explicit time-stepping and a WaveHoltz tolerance of $10^{-10}$.
+The WaveHoltz solution is compared with the solution of the direct solver of Section~\ref{sec:directHelmholtzInterfaces}.
+The grids are:
+\begin{itemize}
+  \item \texttt{twoSquaresInterface}: two squares with a planar interface (Cartesian grids),
+  \item \texttt{twoNonSquaresInterface}: the same grid points, treated as curvilinear grids,
+  \item \texttt{innerOuterFixed}: a disk-shaped inner domain inside a square, with a curved interface between two annular grids,
+     each overlapping a Cartesian background grid (four grids, the annular grids have fixed width).
+\end{itemize}
+Three-dimensional results are given in Section~\ref{sec:multiDomainResults3d}.
+
+Table~\ref{tab:multiDomainGaussian} gives the results. In all cases the direct solution satisfies the interface conditions to
+round-off, and the WaveHoltz and direct solutions agree to within the WaveHoltz tolerance. The difference for the fixed-point
+iteration is larger since its final residual is larger ($6\times10^{-10}$).
+The direct-solve residual on \texttt{innerOuterFixede4} with matched materials ($1.6\times10^{-10}$) is larger than in the other cases;
+this has not been investigated.
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|c|c|c|c|c|} \hline
+ grid & $\rho$ & $\kappa$ & direct residual & direct $\jumpI{\kappa\,\p_n v}$ & WaveHoltz its & $\|v_{\rm WH}-v_{\rm direct}\|_\infty/\|v\|_\infty$ \\ \hline
+ twoSquaresInterfacee4    & 1, 1 & 1, 1   & $1.7\times10^{-13}$ & $1.1\times10^{-15}$ & GMRES 15 & $4.3\times10^{-11}$ \\
+ twoSquaresInterfacee4    & 1, 2 & 2, 3   & $4.7\times10^{-13}$ & $6.7\times10^{-15}$ & GMRES 11 & $1.2\times10^{-10}$ \\
+ twoSquaresInterfacee4    & 1, 2 & 2, 3   & $4.7\times10^{-13}$ & $6.7\times10^{-15}$ & FP 284   & $4.4\times10^{-9}$ \\
+ twoSquaresInterfacee4    & 1, 1 & 1, 0.5 & $3.2\times10^{-13}$ & $2.2\times10^{-15}$ & GMRES 21 & $4.9\times10^{-11}$ \\
+ twoNonSquaresInterfacee4 & 1, 2 & 2, 3   & $4.8\times10^{-13}$ & $6.7\times10^{-15}$ & GMRES 11 & $1.2\times10^{-10}$ \\
+ twoSquaresInterfacee8    & 1, 2 & 2, 3   & $2.8\times10^{-12}$ & $1.8\times10^{-14}$ & GMRES 11 & $1.0\times10^{-10}$ \\ \hline
+ innerOuterFixede4        & 1, 1 & 1, 1   & $1.6\times10^{-10}$ & $1.8\times10^{-14}$ & GMRES 28 & $2.2\times10^{-9}$ \\
+ innerOuterFixede4        & 1, 2 & 2, 3   & $6.3\times10^{-12}$ & $4.8\times10^{-14}$ & GMRES 17 & $3.8\times10^{-10}$ \\
+ innerOuterFixede4        & 1, 1 & 1, 0.5 & $1.8\times10^{-11}$ & $3.7\times10^{-15}$ & GMRES 26 & $5.5\times10^{-10}$ \\
+ innerOuterFixede4        & 2, 1 & 3, 1   & $4.5\times10^{-12}$ & $1.2\times10^{-14}$ & GMRES 20 & $3.5\times10^{-11}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Gaussian source with two domains, $\omega=5$, order 2. The values of $\rho$ and $\kappa$ are for domains 1 and 2
+  (for \texttt{innerOuterFixed}: outer, inner). The jump $\jumpI{v}$ is zero (to round-off) in all cases. FP = fixed-point iteration.}
+\label{tab:multiDomainGaussian}
+\end{table}
+
+\noindent Example command (in \texttt{runsWaveHoltz/gaussian}; see the \texttt{memo} file there for more):
+{\footnotesize
+\begin{verbatim}
+cgwh -noplot gaussian.cmd -g=innerOuterFixede4.order2 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1
+     -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0
+     -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1
+     -filterTimeDerivative=0 -damp=0 -bc=d -go=dks
+\end{verbatim}
+}
+
+% ---------------------------------------------------------------------------------------------------
+\subsubsection{Three-dimensional results} \label{sec:multiDomainResults3d}
+
+The same tests in three dimensions use the grids
+\texttt{twoBoxesInterfacee2} (two boxes $[-1,0]\times[0,.5]^2$ and $[0,1]\times[0,.5]^2$ with a planar interface at $x=0$, Cartesian grids,
+grid spacing $h=0.05$) and \texttt{twoNonBoxesInterfacee2} (the same grid points, treated as curvilinear grids).
+The interface face has $11\times 11$ points: the interface conditions are applied at the 81 interior points, while at the 40 points on
+the Dirichlet edges the Dirichlet conditions are kept and the interface ghost points are extrapolated.
+Table~\ref{tab:multiDomainGaussian3d} gives the results. The interface conditions are satisfied to round-off and the WaveHoltz
+and direct solutions agree to within the WaveHoltz tolerance. The results on the curvilinear grids \texttt{twoNonBoxesInterfacee2} are the
+same as those on \texttt{twoBoxesInterfacee2} to the digits shown.
+With the source at $x_0=0.55$ the solution on the interface is small ($\max\vert v\vert= 1.8\times10^{-3}$), so the
+last case puts the source near the interface, $(x_0,y_0,z_0)=(0.1,0.2,0.3)$, to give a stronger test of the interface conditions;
+the jump in the flux is then $3\times10^{-16}$ compared with $\max\vert\kappa\,\p_n v\vert=1.8$.
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|c|c|c|c|c|c|c|c|} \hline
+ $\rho$ & $\kappa$ & $(x_0,y_0,z_0)$ & \shortstack{direct\\ residual} & \shortstack{direct\\ $\jumpI{\kappa\,\p_n v}$} & \shortstack{interface\\ $\max\vert v\vert$, $\max\vert\kappa\,\p_n v\vert$} & \shortstack{GMRES\\ its} & \shortstack{relative\\ WH$-$direct} \\ \hline
+ 1, 1 & 1, 1   & (.55,.25,.25) & $1.7\times10^{-14}$ & $6.9\times10^{-18}$ & --                                  & 8 & $1.8\times10^{-10}$ \\
+ 1, 2 & 2, 3   & (.55,.25,.25) & $9.7\times10^{-15}$ & $1.0\times10^{-17}$ & $1.8\times10^{-3}$, $2.9\times10^{-2}$ & 7 & $1.8\times10^{-10}$ \\
+ 1, 1 & 1, 0.5 & (.55,.25,.25) & $2.2\times10^{-14}$ & $4.2\times10^{-17}$ & --                                  & 9 & $1.3\times10^{-10}$ \\
+ 1, 2 & 2, 3   & (.1,.2,.3)    & $1.1\times10^{-14}$ & $3.3\times10^{-16}$ & $7.5\times10^{-2}$, $1.8$             & 6 & $2.7\times10^{-9}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Gaussian source with two domains in three dimensions, \texttt{twoBoxesInterfacee2} (the results for \texttt{twoNonBoxesInterfacee2} are the same),
+  $\omega=5$, order 2. The last column is $\|v_{\rm WH}-v_{\rm direct}\|_\infty/\|v\|_\infty$. The jump $\jumpI{v}$ is zero (to round-off) in all cases. A dash means the value was not printed (runs made before this output was added).}
+\label{tab:multiDomainGaussian3d}
+\end{table}
+
+\noindent Example command:
+{\footnotesize
+\begin{verbatim}
+cgwh -noplot gaussian.cmd -g=twoBoxesInterfacee2.order2 -ts=explicit -cfl=.95 -x0=0.1 -y0=0.2 -z0=.3
+     -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10
+     -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1
+     -filterTimeDerivative=0 -damp=0 -bc=d -go=dks
+\end{verbatim}
+}
+
+% ---------------------------------------------------------------------------------------------------
+\subsubsection{Fourth-order results} \label{sec:multiDomainResultsOrder4}
+
+At fourth order the WaveHoltz and direct solutions are not expected to agree to the WaveHoltz tolerance
+(Section~\ref{sec:directHelmholtzInterfaces}), so the difference is computed on a sequence of grids.
+Table~\ref{tab:multiDomainGaussianOrder4} gives the results for the Gaussian source with $(x_0,y_0)=(0.55,0.6)$ (the source
+is negligible at the interface $x=0$, as required at fourth order). On all grids the direct solution has a residual between $10^{-13}$ and $10^{-11}$ and
+satisfies the interface conditions to round-off. When WaveHoltz converges the difference decreases by a factor of about $25$ to $34$
+each time the grid spacing is halved, i.e.\ at about fifth order.
+The order-two results of Tables~\ref{tab:multiDomainGaussian} and~\ref{tab:multiDomainGaussian3d} were rerun after the changes for fourth order
+(stencil size and compact flux row) and are unchanged.
+
+The results on the curvilinear grids \texttt{twoNonSquaresInterface} are the same as those on \texttt{twoSquaresInterface}
+(same differences and GMRES iterations on e2, e4 and e8), after the fix to the curvilinear interface conditions described below.
+
+\paragraph{Fix to the fourth-order curvilinear interface conditions}
+At fourth order the wave solver assigns the two ghost lines at each interface point by solving a $4\times4$ system for
+$w_1(-1)$, $w_2(-1)$, $w_1(-2)$, $w_2(-2)$ (after a second-order predictor for the first ghost line), from the jump conditions
+$\jumpI{\kappa\p_n w}=0$, $\jumpI{c^2\Delta w}=0$, $\jumpI{\kappa c^2\p_n\Delta w}=0$ and $\jumpI{c^4\Delta^2 w}=0$
+(\texttt{interfaceWave.bf90}). The system is solved once (\texttt{avoidInterfaceIterations=1}, so \texttt{nit=1}).
+In the rectangular case (\texttt{assignInterfaceGhost24r}) the matrix holds the exact coefficients of the ghost values, so
+one solve satisfies the jump conditions. In the curvilinear case (\texttt{assignInterfaceGhost24c}) the tangential grid spacing
+used to form the matrix was set to a large value (\texttt{dsBig}$=10^{20}$), which drops the cross-derivative terms from the coefficients
+of the ghost values in the conditions on $\p_n\Delta w$ and $\Delta^2 w$. These terms were meant to be lagged and iterated, but with
+\texttt{nit=1} they were never iterated, so the jump conditions were not satisfied after the single solve. The dropped terms are
+not small: on a Cartesian grid with $\Delta x=\Delta y$ the coefficient of $w(-1)$ was $1/\Delta x^3$ instead of $2/\Delta x^3$ in the condition on
+$\p_n\Delta w$, and $-4/\Delta x^4$ instead of $-8/\Delta x^4$ in the condition on $\Delta^2 w$.
+This caused the failure of WaveHoltz on \texttt{twoNonSquaresInterfacee8} (no convergence after 1000 GMRES iterations, relative difference
+$2.3\times10^{-4}$), while the same grid treated as Cartesian converged in 15 iterations.
+The three-dimensional curvilinear and the GDM curvilinear interface routines form the exact matrix by perturbing the ghost values, and were not affected.
+The fix (Dec 4, 2026) uses the actual tangential grid spacing (new flag \texttt{useDsBig=0}); \texttt{useDsBig=1} gives the old behaviour.
+The checkWave regression test \texttt{twoNonSquaresOrder4Trig} (trigonometric twilight-zone solution, no GDM) covers this case; its errors are the same as those of the same run on the Cartesian grid \texttt{twoSquaresInterfacee2.order4}.
+(The large tangential spacing had been introduced for ``tall cells'', where the tangential grid spacing is small compared to the normal grid spacing.)
+
+\paragraph{Stability at fourth order}
+For matched materials ($\rho=\kappa=1$) on the finest grids (e16) with $\text{cfl}=0.95$ and no upwinding, the number of WaveHoltz GMRES
+iterations is erratic (94, 537 and 541 iterations in different runs on \texttt{twoSquaresInterfacee16} and \texttt{twoNonSquaresInterfacee16},
+compared with 15 on the coarser grids), on both the Cartesian and curvilinear grids. This indicates a (weak) instability of the fourth-order
+interface conditions. It is removed by lowering the CFL number (on \texttt{twoSquaresInterfacee16}: 28 iterations with $\text{cfl}=0.85$,
+15 iterations with $\text{cfl}=0.75$ and $0.5$) or by using upwinding (15 iterations with \texttt{-upwind=1}, $\text{cfl}=0.95$,
+on the grid \texttt{twoSquaresInterfacee16.order4.ng3}, which has the extra ghost line needed for upwinding).
+Upwinding is the preferred option, since it is needed for overset grids anyway.
+The direct solver has no upwinding, but the comparison is still valid when the Helmholtz problem is not adjusted for upwinding
+(\texttt{-adjustHelmholtzForUpwinding=0}), since upwinding then only changes the wave solve.
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|c|c|c|} \hline
+ \multirow{2}{*}{grid} & \multicolumn{2}{c|}{$\rho=1,1$, $\kappa=1,1$} & \multicolumn{2}{c|}{$\rho=1,2$, $\kappa=2,3$} \\ \cline{2-5}
+       & WH$-$direct & GMRES its & WH$-$direct & GMRES its \\ \hline
+ twoSquaresInterfacee2     & $3.65\times10^{-5}$ & 15   & $6.30\times10^{-6}$  & 11 \\
+ twoSquaresInterfacee4     & $1.16\times10^{-6}$ & 15   & $2.17\times10^{-7}$  & 11 \\
+ twoSquaresInterfacee8     & $3.64\times10^{-8}$ & 15   & $7.89\times10^{-9}$  & 11 \\
+ twoSquaresInterfacee16    & $1.14\times10^{-9}$ & 15$^*$ & $3.21\times10^{-10}$ & 11 \\ \hline
+\end{tabular}
+\end{center}
+\caption{Gaussian source with two domains, $\omega=5$, order 4, $\text{cfl}=0.95$. WH$-$direct is $\|v_{\rm WH}-v_{\rm direct}\|_\infty/\|v\|_\infty$.
+  The results for \texttt{twoNonSquaresInterface} on e2, e4 and e8 are the same.
+  $^*$With upwinding (grid \texttt{twoSquaresInterfacee16.order4.ng3}); without upwinding the GMRES iteration is erratic (see text).}
+\label{tab:multiDomainGaussianOrder4}
+\end{table}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Implicit time-stepping with interfaces} \label{sec:implicitInterfaces}
+
+The interface equations of the direct Helmholtz solver (Section~\ref{sec:directHelmholtzInterfaces}) are also used for implicit
+time-stepping (\texttt{implicit.bC}), so that WaveHoltz with implicit time-stepping will solve the same discrete interface equations
+as the direct solver. The interface rows are built by two functions in \texttt{interfaceEquations.C}, which are shared by the two solvers:
+\begin{itemize}
+  \item \texttt{CgWave::fillInterfaceEquations(coeff,op)} fills the matrix rows at the interface points: $U_1(0)$ and $U_2(-1)$ hold the
+        interior equation of each side (copied from the row at $U_2(0)$, so any interior operator of the form $a\,I+b\,\Delta_h$ can be used),
+        $U_2(0)$ holds $\jumpI{u}=0$ and $U_1(-1)$ holds $\jumpI{\kappa\p_n u}=0$ (compact row). At fourth order the second ghost lines are extrapolated (fifth order).
+        For the direct solver the interior equation is $c_d^2\Delta_h U+\omega^2 U$; for implicit time-stepping it is
+        $U - c_{\rm imp}(c_d\Delta t)^2\Delta_h U$ (plus damping).
+  \item \texttt{CgWave::fillInterfaceRHS(rhs,component,addTwilightZone,t)} sets the right-hand sides: the interior right-hand side of $U_2(0)$
+        is copied to $U_2(-1)$, and the right-hand sides of $\jumpI{u}$ and $\jumpI{\kappa\p_n u}$ are zero (or the twilight-zone forcing).
+\end{itemize}
+In \texttt{formImplicitTimeSteppingMatrix} the predefined Oges equations are not used when there are interfaces, the interface sides
+are skipped in the boundary and corner loops, and \texttt{fillInterfaceEquations} is called before \texttt{finishBoundaryConditions}.
+\texttt{takeImplicitStep} calls \texttt{fillInterfaceRHS} after the boundary-condition right-hand sides are assigned. With implicit
+time-stepping the explicit interface conditions of the wave solver (\texttt{assignInterfaceBoundaryConditions}) are \emph{not}
+applied after the implicit solve, so the solution satisfies the implicit interface equations; this is expected to be more stable, and
+will match the direct solver. The code stops for implicit upwinding, super-grid, or an explicit grid next to an interface.
+
+\paragraph{Results}
+Table~\ref{tab:implicitInterfaces} gives the max errors for twilight-zone solutions with $\rho=1,2$ and $\kappa=1,3$, Dirichlet boundaries,
+no upwinding, and the first step taken implicitly. At fourth order in space only second order in time is used (\texttt{-orderInTime=2}),
+as for WaveHoltz. Polynomial solutions (degree two at order two, degree $[2,4]$ in $[t,x]$ at order four) are computed exactly
+on the Cartesian and curvilinear-Cartesian grids in two and three dimensions, also with large time steps ($\text{cfl}=5$).
+They are not exact on \texttt{innerOuterFixed} since the mapping is not polynomial.
+For trigonometric solutions the error is second order when $\Delta t\sim h$ (the $\Delta t^2$ error dominates), and fourth order
+in space when $\Delta t$ is small. On the coarse three-dimensional grids the order-two errors are not yet asymptotic, but are the same as
+for explicit time-stepping (FD22, $\text{cfl}=0.9$: $9.1\times10^{-3}$, $2.9\times10^{-3}$, $8.0\times10^{-4}$).
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|c|c|c|c|c|} \hline
+ grid & order & cfl & $t_f$ & e1 & e2 & e4 \quad (e8) \\ \hline
+ twoSquaresInterface    & 2 & 5   & 1  & $1.43\times10^{-1}$ & $3.38\times10^{-2}$ & $1.04\times10^{-2}$ \quad ($2.47\times10^{-3}$) \\
+ twoSquaresInterface    & 4 & 1   & 1  & $9.18\times10^{-3}$ & $1.43\times10^{-3}$ & $3.79\times10^{-4}$ \quad ($9.66\times10^{-5}$) \\
+ twoSquaresInterface    & 4 & .05 & .2 & $5.74\times10^{-3}$ & $1.68\times10^{-4}$ & $8.33\times10^{-6}$ \\ \hline
+ innerOuterFixed        & 2 & 1   & 1  & --                  & $6.0\times10^{-3}$  & $1.5\times10^{-3}$ \quad ($3.7\times10^{-4}$) \\
+ innerOuterFixed        & 4 & 1   & 1  & --                  & $2.5\times10^{-4}$  & $7.2\times10^{-5}$ \quad ($1.9\times10^{-5}$) \\
+ innerOuterFixed        & 4 & .1  & .2 & --                  & $1.7\times10^{-5}$  & $8.9\times10^{-7}$ \quad ($6.6\times10^{-8}$) \\ \hline
+ twoNonBoxesInterface   & 2 & 1   & .5 & $6.1\times10^{-3}$  & $2.1\times10^{-3}$  & $7.5\times10^{-4}$ \\
+ twoNonBoxesInterface   & 4 & .1  & .1 & $5.1\times10^{-3}$  & $1.8\times10^{-4}$  & $6.0\times10^{-6}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{Implicit time-stepping with interfaces, trigonometric twilight-zone solution, max errors. $\rho=1,2$, $\kappa=1,3$, no upwinding,
+  \texttt{-orderInTime=2} at order 4. The results for \texttt{twoNonSquaresInterface} are the same as for \texttt{twoSquaresInterface}.
+  For reference, explicit FD44 ($\text{cfl}=0.9$) on twoSquares e1, e2, e4 at $t_f=0.2$ gives $6.66\times10^{-3}$, $3.08\times10^{-4}$, $1.12\times10^{-5}$.}
+\label{tab:implicitInterfaces}
+\end{table}
+
+\paragraph{WaveHoltz with implicit time-stepping}
+Table~\ref{tab:implicitWaveHoltz} compares WaveHoltz with implicit time-stepping and the direct solver for the Gaussian source
+($\omega=5$, $a=100$, $\beta=15$, $(x_0,y_0)=(0.55,0.6)$ in two dimensions and $(x_0,y_0,z_0)=(0.1,0.2,0.3)$ in three dimensions),
+with a large time step ($\text{cfl}=1000$; the time step is then set by the number of time steps per period, about 10 or a small multiple of that), \texttt{-orderInTime=2}, no upwinding and a tolerance of $10^{-10}$.
+Since the implicit time-stepping and the direct solver now use the same discrete interface equations, the two solutions agree to the
+WaveHoltz tolerance at fourth order as well as at second order (with explicit time-stepping they only agree to the discretization error at fourth order,
+Table~\ref{tab:multiDomainGaussianOrder4}). The number of GMRES iterations does not depend on the grid spacing, the curvilinear grids give the same results as the
+Cartesian grids, and the matched-material case on the e16 grids, where explicit time-stepping without upwinding gave an erratic number of
+iterations, converges in 16 iterations without upwinding.
+WaveHoltz with implicit time-stepping is more robust than the long time-dependent runs (where the fourth-order scheme on \texttt{innerOuterFixed}
+needs upwinding) for two reasons: each WaveHoltz iteration takes only a few time steps (about 10 per period, or a small multiple of that),
+so a weak instability has little time to grow, and the WaveHoltz time filter adds some damping.
+
+\begin{table}[htb]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|c|c|c|c|c|} \hline
+ grid & order & $\rho$ & $\kappa$ & GMRES its & WH residual & WH$-$direct \\ \hline
+ twoSquaresInterfacee4              & 2 & 1, 2 & 2, 3   & 13 & $2.9\times10^{-9}$  & $1.95\times10^{-10}$ \\
+ twoSquaresInterfacee4 ($\text{cfl}=5$) & 2 & 1, 2 & 2, 3 & 12 & $3.9\times10^{-10}$ & $1.01\times10^{-10}$ \\
+ twoSquaresInterfacee8              & 2 & 1, 2 & 2, 3   & 13 & $2.6\times10^{-9}$  & $1.67\times10^{-10}$ \\
+ innerOuterFixede4                  & 2 & 1, 2 & 2, 3   & 20 & $5.6\times10^{-9}$  & $5.15\times10^{-9}$ \\
+ innerOuterFixede4                  & 2 & 1, 1 & 1, 0.5 & 30 & $1.9\times10^{-9}$  & $8.24\times10^{-10}$ \\
+ twoBoxesInterfacee2                & 2 & 1, 2 & 2, 3   &  8 & $5.5\times10^{-9}$  & $4.18\times10^{-10}$ \\ \hline
+ twoSquaresInterfacee4              & 4 & 1, 2 & 2, 3   & 13 & $2.5\times10^{-9}$  & $1.75\times10^{-10}$ \\
+ twoSquaresInterfacee4 ($\text{cfl}=5$) & 4 & 1, 2 & 2, 3 & 11 & $7.4\times10^{-9}$ & $4.66\times10^{-10}$ \\
+ twoSquaresInterfacee8              & 4 & 1, 2 & 2, 3   & 13 & $2.5\times10^{-9}$  & $1.66\times10^{-10}$ \\
+ twoSquaresInterfacee16             & 4 & 1, 2 & 2, 3   & 13 & $2.5\times10^{-9}$  & $1.65\times10^{-10}$ \\
+ twoNonSquaresInterfacee8           & 4 & 1, 1 & 1, 1   & 16 & $4.8\times10^{-9}$  & $5.11\times10^{-10}$ \\
+ twoSquaresInterfacee16             & 4 & 1, 1 & 1, 1   & 16 & $4.9\times10^{-9}$  & $4.84\times10^{-10}$ \\
+ innerOuterFixede4                  & 4 & 1, 2 & 2, 3   & 16 & $6.7\times10^{-9}$  & $6.67\times10^{-9}$ \\
+ innerOuterFixede8                  & 4 & 1, 2 & 2, 3   & 16 & $6.7\times10^{-9}$  & $9.18\times10^{-10}$ \\
+ innerOuterFixede4                  & 4 & 1, 1 & 1, 0.5 & 26 & $1.4\times10^{-9}$  & $2.36\times10^{-10}$ \\
+ twoBoxesInterfacee2                & 4 & 1, 2 & 2, 3   &  8 & $3.1\times10^{-9}$  & $2.63\times10^{-10}$ \\
+ twoBoxesInterfacee4                & 4 & 1, 2 & 2, 3   &  8 & $6.1\times10^{-9}$  & $4.51\times10^{-10}$ \\ \hline
+\end{tabular}
+\end{center}
+\caption{WaveHoltz with implicit time-stepping and interfaces compared with the direct solver, Gaussian source, $\omega=5$, $\text{cfl}=1000$ unless noted,
+  \texttt{-orderInTime=2}, no upwinding. WH residual is the max relative residual and WH$-$direct is $\|v_{\rm WH}-v_{\rm direct}\|_\infty/\|v\|_\infty$.
+  The results on \texttt{twoNonSquaresInterface} are the same as on \texttt{twoSquaresInterface} (e4 and e16 checked).}
+\label{tab:implicitWaveHoltz}
+\end{table}
+
+\noindent Example command (in \texttt{runsWaveHoltz/gaussian}):
+{\footnotesize
+\begin{verbatim}
+cgwh -noplot gaussian.cmd -g=innerOuterFixede8.order4 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1
+     -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0
+     -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1
+     -filterTimeDerivative=0 -damp=0 -bc=d -go=dk
+\end{verbatim}
+}
+
+\paragraph{Stability}
+On \texttt{twoSquaresInterface} and \texttt{twoNonSquaresInterface} the errors stay bounded in long runs ($t_f=60$) at orders two and four,
+except for a slow growth at $\text{cfl}=5$ on the coarse grid e4 which levels off and is attributed to phase error (it is not seen with
+$\text{cfl}=1$ or on e8). On the overset grid \texttt{innerOuterFixed} without upwinding the fourth-order scheme is unstable in long runs
+(at $\text{cfl}=0.5$, 1 and 2, also for $\rho=\kappa=1$); explicit FD44 without upwinding is also unstable on this grid, so this is the usual instability of
+overset grids without upwinding and not caused by the interface conditions.
+
+\textbf{Open problem (set aside for now):} implicit time-stepping with (explicit) upwinding (\texttt{-upwind=1}, \texttt{-implicitUpwind=0}) on
+\texttt{innerOuterFixede4.order4.ng3} blows up locally near the interface (max error $5\times10^5$ at $t=1$ while the $l_2$ error stays small).
+The error grows first on the interface ghost lines of the annular grid (at $t=0.2$: $2.5\times10^{-4}$, $1.3\times10^{-3}$ and
+$3.8\times10^{-3}$ on ghost lines 1, 2 and 3, compared with $3\times10^{-5}$ in the interior). Since the explicit interface conditions are not applied,
+the third ghost line needed by the upwind stencil is now extrapolated after the implicit solve (it was not set before), but this is not enough.
+Implicit time-stepping with upwinding works on \texttt{twoSquaresInterfacee4.order4.ng3} and on a single-domain overset grid, and explicit
+time-stepping with upwinding works on \texttt{innerOuterFixed}. Possible fixes: re-apply the interface equations after the upwind correction,
+put the upwinding into the implicit matrix (\texttt{-implicitUpwind=1}), or use compatibility conditions instead of extrapolation for the second ghost line.
+
+\noindent Example command (in \texttt{runs/tz}; see the \texttt{memo} file there for more):
+{\footnotesize
+\begin{verbatim}
+cgWave -noplot tz.cmd -g=innerOuterFixede4.order4 -numDomains=2 -rho=1 2 -kappa=1 3 -ts=implicit
+       -orderInTime=2 -takeImplicitFirstStep=1 -upwind=0 -cfl=1 -tf=1 -tp=.5 -dtMax=10 -bc=d
+       -dm=none -tz=trig -go=go
+\end{verbatim}
+}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Things to do} \label{sec:multiDomainToDo}
+
+\begin{enumerate}
+  \item Stability of the fourth-order interface conditions without upwinding (Section~\ref{sec:multiDomainResultsOrder4}); for now use upwinding or a lower CFL number.
+  \item The ``tall cell'' case of the fourth-order curvilinear interface conditions, now that the cross-derivative terms are in the matrix
+     (\texttt{useDsBig=0}).
+  \item Fourth-order results on \texttt{innerOuterFixed} and in three dimensions; compatibility conditions instead of extrapolation
+     for the second ghost line in the direct solver; sixth and higher order.
+  \item Upwinding, super-grid and radiation boundary conditions in the direct solver with interfaces (the complex direct solver with interfaces was added Dec 5, 2026).
+  \item Parallel version (PETSc).
+  \item Implicit time-stepping with interfaces (Section~\ref{sec:implicitInterfaces}): implicit time-stepping with (explicit) upwinding
+        on overset grids with interfaces (\texttt{innerOuterFixed}), implicit upwinding (\texttt{-implicitUpwind=1}) with interfaces,
+        WaveHoltz with implicit time-stepping and upwinding; a checkWave test on an overset grid with an interface (regression tests added Dec 4--5, 2026: checkWaveHoltz \texttt{twoSquaresInterfaceImp}, \texttt{twoNonSquaresInterfaceO4Imp}; checkWave \texttt{twoSquaresOrder2Imp}, \texttt{twoNonSquaresOrder4Imp}, \texttt{twoNonSquaresOrder4ImpTrig}, \texttt{twoNonBoxesOrder2Imp}, \texttt{twoBoxesOrder4Imp}).
+  \item Exact solutions (plane wave hitting a planar interface, scattering from a disk) to check the accuracy.
+  \item Regression tests in \texttt{checkWaveHoltz}.
+  \item Three-dimensional tests on finer grids (\texttt{twoBoxesInterfacee4}) and with curved interfaces; the Yale direct solver may be too expensive
+        in three dimensions on finer grids.
+  \item Include the Helmholtz source term in the fourth-order interface compatibility conditions of the wave solver.
+  \item The check on the size of the forcing at boundaries in \texttt{CgWaveHoltz::residual} (warning ``maxBoundaryForce is LARGE'') is
+        incomplete: it only checks Dirichlet boundaries (not Neumann, \texttt{exactBC} or interfaces), only checks points on the boundary
+        (not the points near the boundary used by the compatibility conditions), uses $f$ instead of $\vert f\vert$, and is not done for the
+        complex residual. If the source terms are added to the fourth-order boundary and interface compatibility conditions (see above) this
+        check is no longer needed and can be removed; otherwise it should be fixed (for interfaces only at fourth and higher order, since at
+        second order a non-zero source at an interface is fine).
+  \item WaveHoltz for the dispersive (GDM) equations, where the solution has both $\cos(\omega t)$ and $\sin(\omega t)$ components
+        (Section~\ref{sec:dispersiveWaveHoltz}).
+\end{enumerate}

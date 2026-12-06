@@ -2741,6 +2741,7 @@ real uzzzzzz
         real pv(0:maxNumberOfPolarizationVectors-1)
         real pvm(0:maxNumberOfPolarizationVectors-1)
         real rhspv(0:maxNumberOfPolarizationVectors-1)
+        real alpha2Imp,beta2Imp,dImp,gImp,dfImp,gfImp,rImp,feImp,ewImp,pwImp,fu0Imp,fp0Imp,lapUImp,uttImp,deltaImp
         real betav(0:maxNumberOfPolarizationVectors-1)
         real fpv(0:maxNumberOfPolarizationVectors-1)
         real fptv(0:maxNumberOfPolarizationVectors-1)
@@ -5948,9 +5949,113 @@ real uzzzzzz
                                       end do
                                       end do
                           end if 
+           ! --- dispersive GDM: add the polarization terms to the RHS (second-order in time only) *new* Dec 5, 2026 ---
+                      if( dispersionModel.ne.noDispersion )then
+                          if( orderInTime.ne.2 )then
+                              write(*,'("advWave: implicit time-stepping with dispersion: only orderInTime=2 is implemented, orderInTime=",i2)') orderInTime
+                              stop 5151
+                          end if
+                              alpha2Imp = cImp(-1,0)
+                              beta2Imp  = cImp( 0,0)
+                                  do i3=n3a,n3b
+                                  do i2=n2a,n2b
+                                  do i1=n1a,n1b
+                                      if( mask(i1,i2,i3).gt.0 )then
+                                  uv  = u(i1,i2,i3,ex)
+                                  uvm = um(i1,i2,i3,ex)   ! holds u_t(0) for the first step
+                                  pSum = 0.
+                                  feImp = 0.
+                                  if( addForcing.ne.0 .and. forcingOption.eq.twilightZoneForcing )then
+                                              call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ex,e0t )
+                                      ewImp=0.
+                                      do mt=-1,1
+                                          tm = t + dt*mt
+                                                  call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tm, ex,e0 )
+                                          ewImp = ewImp + cImp(mt,0)*e0
+                                      end do
+                                      if( takeImplicitFirstStep.eq.1 )then
+                     ! unweighted forcing at t for the first-step predictor: fU0 = ue_tt - c^2 Lap(ue) (+ alphaP*sum Pe_tt below)
+                                                  call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ex,e0 )
+                                                  call ogDeriv(ep, 2,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ex,e0tt )
+                                                  call ogDeriv(ep, 0,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ex,e0xx )
+                                                  call ogDeriv(ep, 0,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ex,e0yy )
+                                              fu0Imp = e0tt - csq*( e0xx + e0yy )
+                                      end if
+                                  end if
+                                  if( takeImplicitFirstStep.eq.1 )then
+                   ! Laplacian of U^0 for the first-step predictor
+                                                  lapUImp = ulaplacian42(i1,i2,i3,ex)
+                                      if( addForcing.eq.0 .or. forcingOption.ne.twilightZoneForcing )then
+                                          fu0Imp=0.
+                                      end if
+                                      uttImp   = csq*lapUImp - damp*uvm + fu0Imp   ! the -alphaP*sum Ptt terms are added below
+                                      deltaImp = 0.
+                                  end if
+                                  do iv=0,numberOfPolarizationVectors-1
+                                      pv0  = p(i1,i2,i3,iv)
+                                      pvm0 = pm(i1,i2,i3,iv)  ! holds P_t(0) for the first step
+                                      fp = 0.
+                                      if( addForcing.ne.0 .and. forcingOption.eq.twilightZoneForcing )then
+                                          pce = pxc+iv + 1 ! tz component starts at "1" since P follows u
+                                                  call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0t )
+                                                  call ogDeriv(ep, 2,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0tt )
+                                          pwImp=0.
+                                          do mt=-1,1
+                                              tm = t + dt*mt
+                                                      call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tm, pce,p0 )
+                                              pwImp = pwImp + cImp(mt,0)*p0
+                                          end do
+                                          fp = p0tt + b1v(iv)*p0t + b0v(iv)*pwImp - a0v(iv)*ewImp - a1v(iv)*e0t
+                                          feImp = feImp + alphaP*p0tt
+                                          if( takeImplicitFirstStep.eq.1 )then
+                                                      call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0 )
+                                              fp0Imp = p0tt + b1v(iv)*p0t + b0v(iv)*p0 - a0v(iv)*e0 - a1v(iv)*e0t  ! unweighted, at t
+                                              uttImp = uttImp + alphaP*p0tt   ! TZ forcing for u includes alphaP*sum Pe_tt
+                                          end if
+                                      else
+                                          fp0Imp = 0.
+                                      end if
+                                      dImp = 1. + .5*dt*b1v(iv) + alpha2Imp*b0v(iv)*dtSq
+                                      gImp = ( alpha2Imp*a0v(iv)*dtSq + .5*a1v(iv)*dt )/dImp
+                                      if( takeImplicitFirstStep.eq.0 )then
+                     ! --- general step ---
+                                          rImp = ( 2.*pv0 - (1.-.5*b1v(iv)*dt)*pvm0 - b0v(iv)*dtSq*( beta2Imp*pv0 + alpha2Imp*pvm0 ) + a0v(iv)*dtSq*( beta2Imp*uv + alpha2Imp*uvm ) - .5*a1v(iv)*dt*uvm + dtSq*fp )/dImp
+                                          pSum = pSum + 2.*pv0 - pvm0 - rImp
+                                      else
+                     ! --- first step (pvm0=P_t(0), uvm=u_t(0)) ---
+                                          dfImp = 1. + alpha2Imp*b0v(iv)*dtSq
+                                          gfImp = alpha2Imp*a0v(iv)*dtSq/dfImp
+                                          rImp = ( pv0 + dt*pvm0 - .5*b1v(iv)*dtSq*pvm0 - b0v(iv)*dtSq*( .5*beta2Imp*pv0 - alpha2Imp*dt*pvm0 ) + a0v(iv)*dtSq*( .5*beta2Imp*uv - alpha2Imp*dt*uvm ) + .5*a1v(iv)*dtSq*uvm + .5*dtSq*fp )/dfImp
+                                          pSum = pSum + pv0 + dt*pvm0 - rImp
+                     ! predictor term for the difference between the first-step and general-step matrices (U* is added after the loop)
+                                          deltaImp = deltaImp + ( gImp - gfImp )
+                                          uttImp = uttImp - alphaP*( -b1v(iv)*pvm0 - b0v(iv)*pv0 + a0v(iv)*uv + a1v(iv)*uvm + fp0Imp )   ! -alphaP*Ptt_m
+                                      end if
+                                      pn(i1,i2,i3,iv) = rImp  ! save R_m : P_m^{n+1} = gam_m*U^{n+1} + R_m is evaluated after the implicit solve
+                                  end do
+                                  if( takeImplicitFirstStep.eq.1 )then
+                                      if( solveHelmholtz.eq.0 )then
+                     ! second-order predictor U* = U^0 + dt*Ut + .5*dt^2*Utt (exact for quadratics in time)
+                                          pSum = pSum + deltaImp*( uv + dt*uvm + .5*dtSq*uttImp )
+                                      else
+                     ! WaveHoltz: predictor that is exact for the discrete time-periodic solution U^n = Re( Uhat exp(sigma*i*omegaTilde*t^n) ),
+                     !   U^1 = cos(omegaTilde*dt)*U^0 + dt*D0t U^0   (uvm holds D0t U^0), so that it is an exact fixed point *new* Dec 5, 2026
+                                          pSum = pSum + deltaImp*( cos(frequencyArray(0)*dt)*uv + dt*uvm )
+                                      end if
+                                  end if
+                                  un(i1,i2,i3,ex) = un(i1,i2,i3,ex) + alphaP*pSum + tsf*feImp
+                                      end if
+                                  end do
+                                  end do
+                                  end do
+                      end if
                   else
            ! write(*,'(" advWave: Use SUPER-GRID + IMPLICIT + RECTANGULAR")') 
            !  stop 1111
+                      if( dispersionModel.ne.noDispersion )then
+                          write(*,'("advWave: implicit time-stepping with dispersion and superGrid is not implemented")')
+                          stop 5152
+                      end if
                           if( orderOfAccuracy.eq.4 .and. orderInTime.eq.2 )then
               ! FD24 : second-order in time and fourth-order in space
                                 if( (debug.gt.3) .and. t.lt.2*dt )then

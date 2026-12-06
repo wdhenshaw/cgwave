@@ -14,7 +14,8 @@ replace:
 	
 
 # build grids that are used by the regression tests (and not already in Overture/sampleGrids)
-buildGrids: grids/square64.order2.hdf grids/square32.order4.ng3.hdf grids/square32.order2.hdf grids/cice2.order2.hdf
+buildGrids: grids/square64.order2.hdf grids/square32.order4.ng3.hdf grids/square32.order2.hdf grids/cice2.order2.hdf \
+            grids/twoSquaresInterfacee2.order2.hdf grids/twoNonSquaresInterfacee2.order4.hdf
 	touch buildGrids
 	rm -f ogen.cmd ogen.check ogen.log	
 
@@ -34,3 +35,11 @@ grids/square32.order2.hdf:
 grids/cice2.order2.hdf:
 	$(Overture)/bin/ogen -noplot $(Overture)/sampleGrids/cicArg -factor=2 -interp=e -order=2
 	mv cice2.order2.hdf grids/	
+
+grids/twoSquaresInterfacee2.order2.hdf:
+	$(Overture)/bin/ogen -noplot $(Overture)/sampleGrids/twoSquaresInterface -interp=e -order=2 -factor=2
+	mv twoSquaresInterfacee2.order2.hdf grids/
+
+grids/twoNonSquaresInterfacee2.order4.hdf:
+	$(Overture)/bin/ogen -noplot $(Overture)/sampleGrids/twoSquaresInterface -interp=e -angle=0.0 -prefix=twoNonSquaresInterface -order=4 -factor=2
+	mv twoNonSquaresInterfacee2.order4.hdf grids/

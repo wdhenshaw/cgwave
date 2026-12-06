@@ -310,6 +310,175 @@ the fourth-order interface conditions, see Table~\ref{tab:gdmInterfaceDt}, which
 Several cases are included in the regression tests (\texttt{*GDMFirstStep*}).
 
 % ---------------------------------------------------------------------------------------------------
+\subsection{Implicit time-stepping (second order in time)} \label{sec:gdmImplicit}
+% *new* Dec 5, 2026 -- design, not implemented yet
+
+This section describes a second-order accurate (in time) implicit scheme for the GDM equations~\eqref{eq:gdmScaled}, for use with
+the implicit time-stepping of Section~\ref{sec:implicitTimeStepping} (and, later, WaveHoltz with implicit time-stepping).
+\textbf{Status:} implemented Dec 5, 2026 (not tested yet): \texttt{addImplicitDispersive} in \texttt{advWave.bf90} (right-hand side, saves $R_m$ in $P^{n+1}$),
+\texttt{getImplicitGDMCoefficients}, \texttt{getImplicitGDMDiagonal} and \texttt{updateImplicitPolarization} in \texttt{implicit.bC} (matrix diagonal and
+$P_m^{n+1}=\gamma_m U^{n+1}+R_m$ after the solve, called from \texttt{advance}).
+
+\mni\textbf{The scheme.} Let
+\ba
+  \{W\}_w^n \eqdef \alpha_2 W^{n+1} + \beta_2 W^n + \alpha_2 W^{n-1}, \qquad 2\alpha_2+\beta_2=1,
+\ea
+denote the time-weighting used for the Laplacian in the implicit scheme~\eqref{eq:implicitOrder2}
+($\alpha_2=\texttt{cImp(-1,0)}=\texttt{cImp(1,0)}$, $\beta_2=\texttt{cImp(0,0)}$; the default is $\alpha_2=\half$, $\beta_2=0$).
+The scheme is (with the scaled coefficients $a_{k,m}\leftarrow a_{k,m}/\alphaP$, and an optional linear damping term)
+\bse
+\label{eq:gdmImplicit}
+\ba
+  & \Dptmt\big( U^n + \alphaP P^n \big) = c^2 \Lap_{h} \{U\}_w^n - \texttt{damp}\,\Dzt U^n + \{\fu\}_w^n, \qquad P^n=\sum_m P_m^n , \label{eq:gdmImplicitU} \\
+  & \Dptmt P_m^n + b_{1,m} \Dzt P_m^n + b_{0,m}\{P_m\}_w^n = a_{0,m}\{U\}_w^n + a_{1,m} \Dzt U^n + \{f_{P,m}\}_w^n . \label{eq:gdmImplicitP}
+\ea
+\ese
+The terms $b_{0,m}P_m$ and $a_{0,m}u$ use the same time-weighting as the Laplacian (in the explicit scheme~\eqref{eq:gdmOrder2} they are evaluated at $t^n$).
+The reasons for this choice are given below.
+
+\mni\textbf{Local solve for the polarization vectors.} Equation~\eqref{eq:gdmImplicitP} only couples values at the same grid point, and gives
+$P_m^{n+1}$ as a linear function of $U^{n+1}$,
+\bse
+\label{eq:gdmImplicitPsolve}
+\ba
+ & P_m^{n+1} = \gamma_m\, U^{n+1} + R_m , \qquad
+   \gamma_m \eqdef \f{ \alpha_2 a_{0,m}\dt^2 + \half a_{1,m}\dt }{ d_m }, \qquad
+   d_m \eqdef 1 + \half b_{1,m}\dt + \alpha_2 b_{0,m}\dt^2 , \\
+ & R_m \eqdef \f{1}{d_m}\Big[ 2P_m^n - \big(1-\half b_{1,m}\dt\big) P_m^{n-1} - b_{0,m}\dt^2\big(\beta_2 P_m^n + \alpha_2 P_m^{n-1}\big) \nonumber \\
+ & \hspace{4em} + a_{0,m}\dt^2\big(\beta_2 U^n + \alpha_2 U^{n-1}\big) - \half a_{1,m}\dt\, U^{n-1} + \dt^2\{f_{P,m}\}_w^n \Big] ,
+\ea
+\ese
+where $R_m$ only depends on known values. (For $\alpha_2=0$, $\beta_2=1$ these reduce to the explicit formulas~\eqref{eq:gdmOrder2Psolve}.)
+
+\mni\textbf{Implicit equations for $U^{n+1}$.} Substituting~\eqref{eq:gdmImplicitPsolve} into~\eqref{eq:gdmImplicitU} (multiplied by $\dt^2$) gives
+\ba
+  & \Big[ \Big( 1 + \half\,\texttt{damp}\,\dt + \alphaP\sum_m\gamma_m \Big) I - \alpha_2 (c\dt)^2 \Lap_h \Big] U^{n+1} \nonumber \\
+  & \qquad = 2U^n - \big(1-\half\,\texttt{damp}\,\dt\big)U^{n-1} + (c\dt)^2\Lap_h\big( \beta_2 U^n + \alpha_2 U^{n-1}\big) \nonumber \\
+  & \qquad\quad + \alphaP\sum_m\big( 2P_m^n - P_m^{n-1} - R_m \big) + \dt^2\{\fu\}_w^n .  \label{eq:gdmImplicitSystem}
+\ea
+The implicit matrix has the same form as for the non-dispersive equations, $a_d I + b_d\Lap_h$, with a different constant
+$a_d = 1 + \half\,\texttt{damp}\,\dt + \alphaP\sum_m\gamma_m$ in each (dispersive) domain $d$, and $b_d=-\alpha_2(c_d\dt)^2$. Thus:
+\begin{itemize}
+  \item only the diagonal constant of the implicit matrix changes (in \texttt{formImplicitTimeSteppingMatrix});
+  \item the right-hand side of~\eqref{eq:gdmImplicitSystem} is the non-dispersive right-hand side plus $\alphaP\sum_m(2P_m^n-P_m^{n-1}-R_m)$, which
+        can be added in the implicit update of \texttt{advWave} (where $R_m$ can be saved temporarily in the array for $P_m^{n+1}$);
+  \item after the implicit solve, $P_m^{n+1}=\gamma_m U^{n+1}+R_m$ is evaluated at all points. No spatial derivatives of $P_m$ are needed, so the polarization vectors
+        need no boundary conditions;
+  \item the interface equations of the implicit scheme (Section ``Implicit time-stepping with interfaces'' of the cgwh documentation) can be used unchanged, since the
+        interior equation still has the form $a_d I + b_d\Lap_h$ and its row is copied to the ghost point.
+\end{itemize}
+
+\mni\textbf{Why the terms $b_{0,m}P_m$ and $a_{0,m}u$ are time-weighted.}
+\begin{enumerate}
+  \item \textsl{Stability with large time-steps.} With these terms evaluated at $t^n$ (as in the explicit scheme), the local ODE for $P_m$ has a time-step restriction of
+        roughly $\dt\sqrt{b_{0,m}}<2$, which would limit the time-step for stiff materials. For example, for a single Fourier mode with $c^2\vert\kv\vert^2=\lambda^2=25$, $\dt=0.5$,
+        $a_0=1$, $a_1=0$, $b_1=0.1$, the largest amplification factor is $\vert z\vert=0.9987,~22.5,~2437$ for $b_0=1,~10^2,~10^4$ with the explicit treatment,
+        but $\vert z\vert\le1$ for all three with the time-weighting.
+  \item \textsl{WaveHoltz frequency adjustment.} The adjustment of the GDM coefficients for WaveHoltz is then the same as the existing adjustment of the damping coefficient
+        (see below), and $a_{0,m}$, $b_{0,m}$ are not changed.
+\end{enumerate}
+
+\mni\textbf{Stability check.} For a single Fourier mode, $\Lap_h\rightarrow-\lambda^2/c^2$, $U^n=\hat U z^n$, $P_m^n=\Phat_m z^n$, the scheme~\eqref{eq:gdmImplicit} (with $\Npv=1$, no damping,
+$\alpha_2=\half$, $\beta_2=0$) gives a quartic polynomial for $z$. Its roots were computed (with exact rational arithmetic for the coefficients, to avoid cancellation
+when the roots are clustered near $z=1$) for 2032 random parameter sets with $\lambda\in[10^{-2},10^3]$, $\dt\in[10^{-3},10]$, $a_0\in[10^{-2},10^3]$, and
+$a_1\in\{0\}\cup[10^{-2},10^2]$, $b_0\in\{0\}\cup[10^{-2},10^4]$, $b_1\in\{0\}\cup[10^{-2},10^2]$ (log-uniform), restricted to \textsl{passive} materials for which the roots $s$ of the
+continuous problem, $(s^2+\lambda^2)(s^2+b_1 s+b_0)+s^2(a_0+a_1 s)=0$, satisfy $\Re(s)\le0$. In all cases $\vert z\vert\le 1+3\times10^{-9}$ (round-off), so the scheme appears to be
+unconditionally stable for passive materials. For non-passive parameters (e.g.\ $a_1 b_0 \gg a_0 b_1$) the continuous solutions grow and so do the discrete ones.
+
+\mni\textbf{First time step.} The implicit first step (Section~\ref{sec:implicitTimeStepping}) eliminates $U^{-1}=U^1-2\dt\, u_1$ and $P_m^{-1}=P_m^1-2\dt\,p_{m,1}$
+using the initial conditions $\Dzt U^0=u_1$, $\Dzt P_m^0=p_{m,1}$. The local equations for $P_m^1$ are then
+\bse
+\ba
+  & P_m^1 = \gamma_{m,f}\, U^1 + R_{m,f}, \qquad \gamma_{m,f} \eqdef \f{\alpha_2 a_{0,m}\dt^2}{d_{m,f}}, \qquad d_{m,f}\eqdef 1+\alpha_2 b_{0,m}\dt^2, \\
+  & R_{m,f} \eqdef \f{1}{d_{m,f}}\Big[ P_m^0 + \dt\, p_{m,1} - \half b_{1,m}\dt^2\, p_{m,1} - b_{0,m}\dt^2\big(\half\beta_2 P_m^0 - \alpha_2\dt\, p_{m,1}\big) \nonumber \\
+  & \hspace{4em} + a_{0,m}\dt^2\big(\half\beta_2 U^0 - \alpha_2\dt\, u_1\big) + \half a_{1,m}\dt^2\, u_1 + \half\dt^2\{f_{P,m}\}_w^0 \Big],
+\ea
+\ese
+and the equation for $U^1$ becomes
+\ba
+  & \Big[ \Big( 1 + \alphaP\sum_m\gamma_{m,f} \Big) I - \alpha_2 (c\dt)^2 \Lap_h \Big] U^1 \nonumber \\
+  & \qquad = U^0 + \dt\big(1-\half\,\texttt{damp}\,\dt\big)u_1 + (c\dt)^2\Lap_h\big( \half\beta_2 U^0 - \alpha_2\dt\, u_1\big) \nonumber \\
+  & \qquad\quad + \alphaP\sum_m\big( P_m^0 + \dt\, p_{m,1} - R_{m,f} \big) + \half\dt^2\{\fu\}_w^0 . \label{eq:gdmImplicitFirstStepExact}
+\ea
+When $a_{1,m}$, $b_{1,m}$ or \texttt{damp} are non-zero, the diagonal constant differs from that of the general step, $\gamma_{m,f}\ne\gamma_m$.
+To avoid forming a second implicit matrix, the first step uses the matrix of the general step: with
+\ba
+  \delta \eqdef \half\,\texttt{damp}\,\dt + \alphaP\sum_m\big(\gamma_m-\gamma_{m,f}\big) = O(\dt),
+\ea
+the term $\delta\,U^1$ is added to both sides of~\eqref{eq:gdmImplicitFirstStepExact}, and $U^1$ on the right-hand side is replaced by the second-order predictor
+\ba
+  & U^* = U^0+\dt\,u_1+\half\dt^2\,\p_t^2U^0, \\
+  & \p_t^2U^0 = c^2\Lap_h U^0 - \alphaP\sum_m \p_t^2P_m^0 - \texttt{damp}\,u_1 + \fu^0, \\
+  & \p_t^2P_m^0 = -b_{1,m}p_{m,1} - b_{0,m}P_m^0 + a_{0,m}U^0 + a_{1,m}u_1 + f_{P,m}^0 ,
+\ea
+(with the twilight-zone forcings evaluated at $t=0$ without the time-weighting):
+\ba
+  \Big[ \Big( 1 + \half\,\texttt{damp}\,\dt + \alphaP\sum_m\gamma_m \Big) I - \alpha_2 (c\dt)^2 \Lap_h \Big] U^1 = (\text{right-hand side of~\eqref{eq:gdmImplicitFirstStepExact}}) + \delta\,U^* .
+\ea
+Since $U^1-U^*=O(\dt^3)$ the local error of the first step is $O(\dt^4)$, and the first step is exact for twilight-zone solutions of degree two in time.
+(A first version used $U^*=U^0+\dt\,u_1$, which was not exact for these solutions; e.g.\ an error of $4\times10^{-8}$ after the first step for
+$a_1=b_1=0.1$, $\dt=0.01$.) After the solve, $P_m^1=\gamma_{m,f}U^1+R_{m,f}$ is evaluated with the computed $U^1$.
+\begin{itemize}
+  \item The existing implicit first step with damping (\texttt{advWave}, ``CHECK ME FOR DAMPING'') uses the same idea with the predictor $U^*=U^0$
+        ($\texttt{ts1}=1+\half\texttt{damp}\,\dt$, $\texttt{ts2}=\dt-\half\texttt{damp}\,\dt^2$), which gives an $O(\dt^2)$ local error in the first step (still second-order globally).
+        The damping part has not been changed; it could use the same second-order predictor.
+  \item Because of the predictor, the first step does not reproduce the discrete time-periodic solution exactly, so the discrete time-periodic solution is not
+        an exact fixed point of WaveHoltz with implicit time-stepping when $a_{1,m}$, $b_{1,m}$ or \texttt{damp} are non-zero (the difference is a time-discretization error).
+  \item \textbf{To look at later: a predictor for WaveHoltz.} When used with WaveHoltz the solution converges to the discrete time-periodic solution
+        $U^n=\Re(\hat U e^{\sigma i\tilde\omega t^n})$, for which $\Dzt U^0=u_1$ implies $U^1=\cos(\tilde\omega\dt)\,U^0+\dt\,u_1$ exactly. Using the predictor
+        $U^*=\cos(\tilde\omega\dt)\,U^0+\dt\,u_1$ the term $\delta(U^1-U^*)$ would vanish at convergence, so the discrete time-periodic solution would be an exact fixed point,
+        while $U^1-U^*=O(\dt^2)$ in general (less accurate than the second-order predictor above, but the first step is taken only once). The same predictor could be used for damping. (Idea suggested by WDH, Dec 5, 2026; not checked yet.)
+\end{itemize}
+
+\mni\textbf{Twilight-zone forcing.} As for the implicit forcing of the non-dispersive equations (where $f_u=\p_t^2u_e(t^n)-c^2\{\Lap u_e\}_w^n$), the
+twilight-zone forcings are chosen so that the scheme is exact for exact solutions $u_e$, $P_{e,m}$ that are quadratic in time (when the spatial approximations are exact):
+the terms $\{\fu\}_w^n$ and $\{f_{P,m}\}_w^n$ in~\eqref{eq:gdmImplicit} are replaced by
+\ba
+  & f_u^n = \p_t^2 u_e(t^n) + \alphaP\sum_m\p_t^2 P_{e,m}(t^n) - c^2\{\Lap u_e\}_w^n, \\
+  & f_{P,m}^n = \p_t^2 P_{e,m}(t^n) + b_{1,m}\p_t P_{e,m}(t^n) + b_{0,m}\{P_{e,m}\}_w^n - a_{0,m}\{u_e\}_w^n - a_{1,m}\p_t u_e(t^n),
+\ea
+since $\Dptmt$ and $\Dzt$ are exact for quadratics in time. The same forcings (at $t=0$) are used in the first step, which, with the second-order
+predictor, is also exact for these solutions (checked: degree $[2,2]$ in $[t,x]$ at order two and $[2,4]$ at order four, with $a_1=b_1=0.1$).
+
+\mni\textbf{Adjustment of the GDM coefficients for WaveHoltz.} For a time-periodic discrete solution $W^n=\Re(\hat W e^{\sigma i\tilde\omega t^n})$ the symbol of the
+time-weighting is $A\eqdef\beta_2+2\alpha_2\cos(\tilde\omega\dt)$. Dividing~\eqref{eq:gdmImplicit} by $A$, the second differences become $-4\sin^2(\tilde\omega\dt/2)/(\dt^2 A)$, which equals $-\omega^2$
+with the existing adjustment of the frequency for implicit time-stepping ($\cos(\tilde\omega\dt)=1/(1+(\omega\dt)^2/2)$ for the default weights), the time-weighted terms
+($\Lap_h$, $b_{0,m}$, $a_{0,m}$, forcing) are unchanged, and $\Dzt\rightarrow\sigma i\sin(\tilde\omega\dt)/(\dt A)$. Thus the discrete time-periodic solution satisfies the Helmholtz problem
+with the exact $\epsHat(\omega)$ if $a_{1,m}$ and $b_{1,m}$ are replaced by
+\ba
+   \tilde a_{1,m} = a_{1,m}\,\f{\omega\dt\, A}{\sin(\tilde\omega\dt)}, \qquad
+   \tilde b_{1,m} = b_{1,m}\,\f{\omega\dt\, A}{\sin(\tilde\omega\dt)}
+   \quad\Big( = \cdot\,\f{\omega\dt}{\tan(\tilde\omega\dt)} \text{ for $\alpha_2=\half$, $\beta_2=0$}\Big),
+\ea
+which is the same factor as the existing adjustment of the damping coefficient for implicit time-stepping, $\texttt{damp}\,\omega\dt/\tan(\tilde\omega\dt)$.
+
+\mni\textbf{Verification (Dec 5, 2026).} With $(a_0,a_1,b_0,b_1)=(1,0.1,1,0.1)$ (and $(2,0.2,3,0.3)$ in a second domain), the implicit first step and $\rho=1,2$, $\kappa=1,3$ for interfaces:
+\begin{itemize}
+  \item Polynomial twilight zone (degree two in time; degree two in space at order two, four at order four with \texttt{-orderInTime=2}): the errors in $u$ and $P$ are
+        $10^{-15}$ to $4\times10^{-14}$ (exact) on square, non-square, box and non-box grids, with $\Npv=2$, $\alphaP=0.5$, CFL number 5, and with interfaces (twoSquares,
+        twoNonSquares, twoBoxes, twoNonBoxes) with GDM in one or both domains.
+  \item Trigonometric twilight zone, \texttt{nonSquare16,32,64}, order two, CFL 1, $t=0.5$: $u$ errors $1.21\times10^{-2}$, $3.34\times10^{-3}$, $8.77\times10^{-4}$
+        (explicit GDM: $1.43\times10^{-2}$, $3.74\times10^{-3}$, $9.44\times10^{-4}$); twoNonSquares e1, e2, e4 with GDM in both domains: $5.12\times10^{-2}$, $1.35\times10^{-2}$,
+        $3.43\times10^{-3}$. At order four (CFL 0.1) the $P$ errors decrease by a factor of four ($8.6\times10^{-6}$, $2.2\times10^{-6}$, $5.7\times10^{-7}$), as $P$ only has
+        the $O(\dt^2)$ time error.
+  \item Large time-steps: bounded to $t=10$ with CFL 5. A stiff material, $b_0=10^4$ (so $\dt\sqrt{b_0}=10$), is also stable; on \texttt{square16} the explicit GDM scheme
+        ($\dt=0.036>2/\sqrt{b_0}$) blows up ($5\times10^{23}$ at $t=1$) while the implicit scheme ($\dt=0.042$) has an error of $10^{-2}$.
+  \item checkWave regression tests: \texttt{squareOrder2ImpGDM}, \texttt{nonSquareOrder4ImpGDMnpv2}, \texttt{twoNonSquaresOrder4ImpGDM} (polynomial, exact) and
+        \texttt{nonSquareOrder2ImpGDMTrig}.
+\end{itemize}
+
+\mni\textbf{Implementation steps.}
+\begin{enumerate}
+  \item \texttt{formImplicitTimeSteppingMatrix}: diagonal constant $1+\half\texttt{damp}\,\dt+\alphaP\sum_m\gamma_m$ in each domain (predefined and directly filled matrices, and with interfaces).
+  \item \texttt{advWave} (implicit update): add $\alphaP\sum_m(2P_m^n-P_m^{n-1}-R_m)$ to the right-hand side and save $R_m$; for the first step use $R_{m,f}$, the extra term $\delta U^*$,
+        and the time-weighted forcings. The GDM arrays must be passed to the implicit update.
+  \item \texttt{takeImplicitStep}: after the solve, $P_m^{n+1}=\gamma_m U^{n+1}+R_m$ (or $\gamma_{m,f}U^1+R_{m,f}$ for the first step) at all points.
+  \item Stop with an error for GDM with implicit upwinding, super-grid, or \texttt{orderInTime=4}.
+  \item Tests: polynomial twilight zone (exact) on square, non-square and overset grids and with interfaces (GDM in one or both domains); trigonometric twilight-zone convergence;
+        large CFL numbers; comparison with the explicit GDM scheme at small $\dt$; a stiff material ($b_0\gg\omega^2$).
+\end{enumerate}
+
+% ---------------------------------------------------------------------------------------------------
 \subsection{Twilight-zone forcing} \label{sec:gdmTZ}
 
 For twilight-zone tests, exact solutions $u_e(\xv,t)$ and $P_{m,e}(\xv,t)$ are chosen (the TZ component for $P_m$ is

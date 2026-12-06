@@ -1,3 +1,1309 @@
+********************************************************
+***** Sun Dec 6, 2026
+
+
+-------------- DISPERSIVE WAVE HOLTZ -------------------
+
+❯ Can you make a plan for adding GMRES?
+
+  Searched for 1 pattern, ran 4 shell commands
+
+I'm still reading the GMRES path. Next I'm checking how unused P components are handled and what blocks GMRES for GDM today.
+
+  Searched for 1 pattern, ran 1 shell command
+
+Adding GMRES should be mostly a matter of enabling it and testing. The PETSc matrix-free GMRES path (solvePETSc.bC) already handles any number of WaveHoltz components. I'd add one small fix for unused P components. Nothing is changed yet; this is the plan.
+
+Why it should work as is
+
+- The full-state map Π is affine in v = [u_r, u_i, p_{1,r}, p_{1,i}, …]. Everything that goes into it is linear in v: P⁰ = v_{p,r}, D0t P⁰ from v_{p,i}, the first step (Taylor, periodic, or the implicit predictor), the GDM time-stepping and the filter. So GMRES on (I − Π)v = Π(0) applies directly, with the right-hand side computed by one solve from v = 0, as now.
+- The matrix-vector product already loops over numCompWaveHoltz components:
+  - vectorToGridFunction and gridFunctionToVector in matrixUtilities.C count numEquations = totalActive*numCompWaveHoltz.
+  - The right-hand side bcg and vOld are sized with numCompWaveHoltz.
+  - advance loads P[cur] from v and updateTimeIntegral filters P, the same path the fixed-point iteration uses.
+  - Active points: with filterTimeDerivative=1, all points including ghosts are unknowns, so the P values on Dirichlet boundaries are part of the iterate.
+
+Steps
+
+1. Enable. In CgWave::initialize, remove the "GMRES not yet" message. Keep the aborts for deflation, augmented GMRES, super-grid, upwinding and order in time ≠ 2.
+2. Zero unused P components. In a two-domain run where one domain has fewer polarization vectors than M (or none), the extra components are never written by the filter, so Π passes them through unchanged. Those rows of I − Π are then zero. With a zero initial guess the Krylov vectors stay zero there, so this is probably harmless, but it is fragile. The fix is to set those components to zero in updateTimeIntegral at the first step, so those rows become the identity. A non-GDM domain next to a GDM domain needs this; the cases run so far had GDM in both domains.
+3. Check assignSolution.
+   - Concern: after the solve, applyBoundaryConditions(current, v, v) is called. For GDM grids the Dirichlet branch now also writes P, but it writes cgWave's own P[current] grid function, not the P components of v.
+   - Likely outcome: harmless, because all points are already unknowns. I'd check that the final v (u and P) is unchanged by this call, and skip the BC call for GDM if it does change anything.
+4. Convergence check. GMRES stops on the 2-norm of the full residual. The P components are small (|P̂| ≈ 0.05 vs |û| ≈ 1), so they carry little weight in that norm. That should be fine because P is tied to u, and the solver already reports the u residual and the P-vs-direct difference. If P lags, scale the P components in the Krylov vector by 1/max|χ̂_m|; I'd only add that if a test needs it.
+5. Tests (runsWaveHoltz/gaussian, -solver=gmres), the same cases as the fixed-point table:
+   - square32 explicit; square32 implicit at cfl = 1 and 1000, orders 2 and 4;
+   - nonSquare32; two polarization vectors;
+   - twoSquares and innerOuter;
+   - a two-domain case with GDM in only one domain, which exercises step 2.
+
+   For each, compare iterations against the fixed-point runs (about 450–530 single-domain and about 300 two-domain), the WaveHoltz-vs-direct difference, and the P difference. For reference, the non-dispersive problem converges in 13–30 GMRES iterations.
+6. Regression test. Add a checkWaveHoltz GDM test on a small grid with GMRES. It is fast and covers the full-state path, including the P components.
+7. Docs. Add GMRES columns or rows to Table 9.9, update the implementation list in Section 9.8, and record the runs in the memo.
+
+Left for later: deflation and augmented GMRES for GDM, and damping with GDM in the first step (still on the to-do list).
+
+Shall I go ahead with steps 1–4 and wait for you before running tests, as last time?
+
+
+
+
+********************************************************
+***** Sat Dec 5, 2026
+
+
+-------------- DISPERSIVE WAVE HOLTZ -------------------
+
+
+❯The next project I would like to work on is WaveHoltz for the dispersive equations. The WaveHoltz algorithm for overset grids is described in ref/AnOrderNHelmholtzSolverUsingWaveHoltzOnOversetGridsSIAMVersion.pdf and there is a brief discussion
+  in cgwhDoc.pdf. The first step I would like to take is to add a section to the cgwh documentation that describes the WaveHoltz algorithm for the dispersive equations which are descibed in in the cgwave documentation. Can you make a plan for this
+  documentation.
+
+
+I've read the overset WaveHoltz paper (Sections 2, 4.2 and 5.2), the WaveHoltz and multi-domain sections of cgwhDoc, and the GDM sections of the cgWave doc. I also looked at how cgwh already handles complex solutions. Here's my plan for the section.
+
+Plan: "WaveHoltz for the dispersive (GDM) equations"
+
+Placement: a new file doc/tex/dispersiveWaveHoltz.tex, included in cgwhDoc.tex after the multi-domain section. The GDM equations, the scaled coefficients and the dispersion relation would be cited from the cgWave doc, not repeated. A few needed macros (\Npv, \chiHat, \alphaP) would be copied into cgwhDoc's preamble.
+
+Outline
+
+1. Problem statement.
+   - The GDM equations with time-harmonic forcing −f(x)cos(ωt) in the u equation only, and boundary data g cos(ωt), using the sign convention of eq. (1).
+   - Look for time-periodic solutions u = Re(û e^{iωt}) and P_m = Re(P̂_m e^{iωt}). In the code's real form this is u = u_r cos ωt + u_i sin ωt, with the same convention as viFactor/omegaSign.
+   - Substituting gives P̂_m = χ̂_m(iω) û and the complex Helmholtz equation
+     c²Δû + ω² ε(ω) û = f, with ε(ω) = 1 + α_P Σ_m χ̂_m(iω).
+   - Written as a real 2×2 system for (u_r, u_i), it has the same structure as the existing complex residual that includes damping.
+   - Interfaces: [û]=0 and [κ∂ₙû]=0, unchanged from the time-domain conditions.
+2. Why the solution is complex.
+   - The terms b₁∂ₜP and a₁∂ₜu make ε(ω) complex, so even with real f and Dirichlet boundaries there is both a cos and a sin part. The real WaveHoltz iteration (filterTimeDerivative=0) can't represent this.
+   - Special case: with b₁=a₁=0 (lossless Lorentz), ε is real and the real iteration applies.
+   - Resonance: near ω² ≈ b₀ the χ̂ terms become large, giving a near-singular Helmholtz problem.
+3. The WaveHoltz operator for GDM.
+   - The time-dependent state is (u, ∂ₜu, P_m, ∂ₜP_m), and all of it must be periodic. There are two formulations to describe:
+     - (A) Reduced iterate. The WaveHoltz unknowns stay v = (v₀, v₁) = (u, ∂ₜu) at t=0, the same size as now and independent of N_P. The initial values of P_m and ∂ₜP_m come from v using P̂_m = χ̂_m(iω)û, with û = v₀ − i v₁/ω (sign as in the code).
+       - The Helmholtz solution is a fixed point.
+       - The filter is the existing complex one applied to w and w_t.
+     - (B) Full-state iterate. Filter all of (u, uₜ, P_m, P_m,t).
+       - This is more general and needs no χ̂, but there are 2+2N_P components and the convergence analysis is harder.
+   - I'd recommend (A) as the main method and mention (B).
+   - The relation to the current complex mode (filterTimeDerivative=1, filterD0t): the filter and Krylov layer are reused.
+4. Convergence (continuous level).
+   - Expand in eigenfunctions of Δ. For each eigenvalue λ_j the GDM system has 2N_P+2 temporal roots s_n(λ_j), from the dispersion relation in the cgWave doc.
+   - Show how the filter acts on e^{s t} for complex s: damped modes are reduced further.
+   - The Helmholtz solution is the unique fixed point when ε(ω) has a non-zero imaginary part, since then there is no resonance.
+   - Slow convergence is expected for weakly damped modes near ω.
+   - I'd keep this short, one mode at a time, and leave a full analysis for later.
+5. Fully discrete problem and frequency adjustment. This is the key subtle point.
+   - With the second-order scheme and W^n = Re(Ŵ e^{iωtⁿ}), D₊ₜD₋ₜ → −ω̃² with ω̃ = (2/Δt) sin(ωΔt/2), and D₀ₜ → iω̄ with ω̄ = sin(ωΔt)/Δt.
+   - So WaveHoltz converges to a discrete Helmholtz problem with χ̂_d = (a₀ + i a₁ω̄)/(b₀ + i b₁ω̄ − ω̃²).
+   - The existing adjustment of ω (ω_e explicit, ω_i implicit) can make ω̃ = ω but not ω̄ = ω at the same time. There are two options:
+     - (i) Accept an O(Δt²) difference, and give the direct solver the same discrete symbols so the two agree to the tolerance.
+     - (ii) Adjust the GDM coefficients used in the time-stepping so the discrete problem matches the continuous one exactly.
+   - Note that the fourth-order modified-equation GDM scheme changes the symbols again. WaveHoltz normally uses -orderInTime=2.
+6. First step and initial conditions. The GDM first step (cgWave doc, Section "The first time step") needs P_m(0) and ∂ₜP_m(0), which in (A) come from step 3. This ties in with the existing implicit and periodic first-step options.
+7. Direct Helmholtz solver for GDM (for verification).
+   - The complex system as a real 2×2 block system, with the interface rows of fillInterfaceEquations applied to (u_r, u_i).
+   - The ε(ω) or χ̂_d coefficients are constant within each domain.
+   - This needs the complex direct solver, which is currently a to-do item.
+8. Exact solutions for verification.
+   - The existing dispersive disk-scattering solution uses complex s, so it decays in time and isn't time-harmonic. With a non-dispersive outer domain and a dispersive inner disk, however, s = −iω gives a real k outside and a complex K₂ inside. That is a true time-harmonic exact solution with the same series coefficients.
+   - The dispersive planar interface can be adapted in the same way.
+   - Also: Gaussian source compared against the direct solver.
+9. Implementation notes and to-do.
+   - What has to change in the code:
+     - initial conditions for P_m from v;
+     - getHelmholtzForcing;
+     - the GDM residual;
+     - the complex direct solver with interfaces;
+     - checking that nothing assumes numCompWaveHoltz = 1 for GDM.
+   - GDM currently supports explicit time-stepping only (there is no GDM code in implicit.bC). Implicit GDM would be a later step; since P only appears in local ODEs, it can be eliminated point-wise, which changes the coefficient of u in the matrix.
+
+Questions for you before I write it
+
+1. Formulation: should I write (A), the reduced (u, uₜ) iterate with P from χ̂, as the main method, as I recommend? Or do you prefer (B), the full state?
+2. Discrete symbols: should I present (i), accept the O(Δt²) difference and match the symbols in the direct solver? Or should the section propose (ii), adjusting the GDM coefficients?
+3. Depth: should Section 4 (convergence) be a short one-mode discussion, or do you want a fuller analysis along the lines of Section 4 of the paper?
+4. Time convention: the cgWave dispersive exact solutions pick the root with s_i < 0 (e^{−iωt}), while the cgwh complex mode uses u_r cos + u_i sin with omegaSign. I'd write the section in the cgwh convention and state the mapping. Is that OK?
+
+
+
+me ❯ To start write up both option (A) reduced iterate, and (B) full-state iterate. However, I will want to eventually first implement option (B) since the (A) will require keeping a complex valued P, I believe, and I want to avoid going that route to start. For the frequency adjustment option (ii) can be used: adjust the gdm coefficients, this is what was done for the damping term in the current code. You can keep the analysis section short for now. cgwh allows for either sign in exp(-i omega t) or exp(+i omega t) but the minus sign is the default. Once you write the docuementation let me have a look before you go further.
+
+
+
+Here's my plan for extending the direct Helmholtz solver to the dispersive problem.
+
+What exists now
+
+- Single-domain complex solver (solveHelmholtzDirect, filterTimeDerivative=1):
+  - builds a 2-component real block system for (u_r, u_i) directly, with entries for every component pair;
+  - already has the ±σω·damp coupling between the two components;
+  - supports Dirichlet, Neumann, EM2 radiation conditions and super-grid.
+- Multi-domain solver (solveHelmholtzDirectMultiDomain):
+  - real only, one component;
+  - the interface rows come from fillInterfaceEquations/fillInterfaceRHS, which assume one component.
+  - The driver aborts when there are several domains and solveComplex is set.
+- GDM parameters: stored per domain in DispersiveMaterialParameters. Its evalEpsAndN evaluates ε̂ but has s = −iω hard-coded and adds cgmx's epsInf, so it isn't quite our ε̂ = 1 + Σχ̂_m(σiω).
+
+The equations (from doc Section 9.1)
+
+In each domain:
+
+c²Δu_r + ω²(ε_r u_r − ε_i u_i) = f_r,  c²Δu_i + ω²(ε_i u_r + ε_r u_i) = f_i
+
+This is the existing complex system with the diagonal ω² replaced by ω²ε_r, and the damping coupling replaced by ∓ω²ε_i. A non-dispersive domain has ε = 1. The interface conditions [û] = 0 and [κ∂ₙû] = 0 don't couple u_r and u_i.
+
+Steps
+
+1. ε̂ helper. Add CgWave::getEpsHat(domain, omega, epsr, epsi), computing 1 + Σχ̂_m(σiω) with σ = omegaSign and the unscaled, unadjusted GDM parameters. ε̂ doesn't depend on α_P. When WaveHoltz later adjusts a₁ and b₁ for the time-stepping, the direct solver must keep using the original values.
+2. Single-domain GDM (quick first step). In the existing complex path, use ω²ε_r on the diagonal blocks and ∓ω²ε_i on the off-diagonal blocks, in addition to any damping. That gives single-grid GDM with all the existing boundary conditions.
+3. Complex multi-domain solver. Generalize solveHelmholtzDirectMultiDomain to one component (real) or two (complex):
+   - interior: the 2×2 block coefficients per domain;
+   - Dirichlet and Neumann rows: one per component, no coupling;
+   - fillInterfaceEquations and fillInterfaceRHS: take the number of components from coeff.
+     - The [u] and flux rows are applied to each component separately.
+     - The U2(−1) row copies the full coupled interior row, including the ε_i entries.
+     - The twilight-zone right-hand sides use components 0 and 1.
+     - With one component, implicit time-stepping gets exactly the current behaviour.
+   - driver: lift the abort.
+4. Right-hand side. The WaveHoltz Helmholtz forcing is (f, 0). For testing, add a complex manufactured solution: take û = (u_r, u_i) from the twilight-zone functions, set f = c²Δû + ω²ε̂û in each domain, and add the jump forcing at the interfaces.
+5. Residual. Extend residual.bC to the complex residual with ε̂ per domain, and report [u_r], [u_i] and the flux jumps at the interfaces.
+6. Polarization amplitudes. Optionally compute P̂_m = χ̂_m û/α_P point by point after the solve. These will be needed to compare against the full-state WaveHoltz iterate later.
+7. Verification.
+   - No dispersion (N_P = 0): the complex solver should reproduce the real multi-domain results exactly, with u_i = 0.
+   - Manufactured solution:
+     - polynomials should be exact on twoSquares and twoNonSquares, at order 2 and order 4 (fifth-order extrapolation is exact for degree 4);
+     - trig convergence at order 2 and 4 on twoSquares, twoNonSquares, innerOuterFixed and twoBoxes;
+     - with GDM in one domain or both, and N_P = 1 and 2.
+   - Gaussian source: residual and interface jumps at round-off.
+   - Later: the time-harmonic dispersive-disk exact solution (Section 9.6).
+8. Regression tests and docs. Add a direct-solver-only check to checkWaveHoltz, and a short subsection with results under Section 9.
+
+Questions
+
+1. Turning on complex mode: for a dispersive grid, should the solver require -filterTimeDerivative=1 and stop with an error otherwise, or switch to complex automatically with a message? I'd require it, since WaveHoltz will need the complex mode anyway.
+2. Order of work: should I do step 2 (single domain) first, as a quick check of ε̂ and the block entries, before step 3? That's my recommendation.
+3. Manufactured solution: is that acceptable as the main test before the WaveHoltz side exists? The complex forcing (f_r, f_i) is only used to test the direct solver; the WaveHoltz forcing stays real.
+
+
+confirms the matrix and the solve agree but not that ε̂ is right. I checked the ε̂ value separately by hand for one case.
+
+Code changes:
+- CgWave::getEpsHat(domain, omega, sigma, epsr, epsi) (new, in CgWave.C, declared in CgWave.h):
+  - computes ε̂ = 1 + Σ_m χ̂_m(σiω) from the original GDM parameters, using real arithmetic;
+  - returns 1 for non-dispersive domains, and aborts if χ̂ is singular (material resonance).
+  - For a₀=1, a₁=0.1, b₀=1, b₁=0.1, ω=5 it gives (0.95879, 0.02169), which matches my hand calculation.
+- solveHelmholtzDirect.bC, complex single-domain path:
+  - the diagonal coefficient is ω²ε_r;
+  - the coupling coefficients are b₁ = σω·damp − ω²ε_i and b₂ = −σω·damp + ω²ε_i.
+- residual.bC: the complex residual uses the same coefficients, in both the standard and super-grid branches.
+- getHelmholtzForcing.bC: removed the dispersion abort for the direct solver. The direct-solve branch of bcOptWave never uses the polarization arrays. The abort is still there for any other use.
+
+Two existing bugs I fixed along the way:
+1. Damping missing without super-grid: in the direct solver's main branch (no super-grid, or all grids curvilinear), the damping coupling was never added to the matrix. The residual did include it, so -damp≠0 without super-grid would have shown a large residual. It's added now, controlled by b₁/b₂ rather than damp, and I also zeroed dCoeff there. With -damp=0.5 on square32 the residual is now 1.2e-13.
+2. Wrong complex residual printout: the complex residual message passed one argument too many. So it printed "omega=0" and showed ω in place of the real residual, which is why the real residual first looked like 5.0. The values themselves were always computed correctly.
+
+Residual checks: σ=−1, ω=5, -bc=d unless noted, -filterTimeDerivative=1, -go=d.
+
+┌─────────────────────────────────────────┬─────────────────────────────────────┐
+│                  case                   │   max relative residual [Re, Im]    │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ square32, order 2 / order 4             │ 2.5e-13, 2.4e-14 / 4.4e-13, 6.6e-14 │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ nonSquare32, order 2 / order 4          │ 2.4e-13, 2.4e-14 / 4.4e-13, 6.6e-14 │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ sice2 (overset), order 2 / order 4      │ 1.0e-13, 2.0e-13 / 1.2e-13, 9.3e-14 │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ N_P=2: square32 / sice2, order 4        │ 2.9e-13, 7.8e-14 / 5.1e-14, 7.8e-14 │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ lossless (a₁=b₁=0), ε̂ real              │ 1.2e-13, 0 (so u_i = 0)             │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ Neumann (-bc=n)                         │ 1.1e-13, 9.5e-14                    │
+├─────────────────────────────────────────┼─────────────────────────────────────┤
+│ damping 0.5, no GDM / with GDM on sice2 │ 1.2e-13, 6.6e-14 / 3.9e-14, 2.1e-14 │
+└─────────────────────────────────────────┴─────────────────────────────────────┘
+
+Not done yet:
+- I haven't rerun checkWaveHoltz after these changes. Several existing tests use the complex path; the two bug fixes only change cases with damping and no super-grid, which those tests don't use.
+- The radiation BC and super-grid were not checked, as you asked.
+- The solver and the residual both hard-code σ=−1 rather than reading omegaSign. I pass that same σ to getEpsHat, so everything is consistent, but +1 isn't supported yet.
+- Nothing has been added to the memo or the doc yet.
+
+
+
+❯ Can you make a plan for the direct solver and multi-domains.
+Found 10 new diagnostic issues in 1 file (ctrl+o to expand)
+
+I'll check two details the plan depends on: how the ghost-extrapolation macro takes equation and component, and how the complex path lays out f and u.
+
+  Ran 2 shell commands
+
+Here's my plan for the multi-domain complex direct solver.
+
+Where things stand
+
+- Driver: solveHelmholtzDirect aborts if there are several domains and the solve is complex. solveHelmholtzDirectMultiDomain is real only, with one component.
+- Shared interface rows: fillInterfaceEquations assumes one component. fillInterfaceRHS works on a single component n, and its twilight-zone terms always use TZ component 0.
+- Already done:
+  - the complex residual takes ε̂ per domain (it's evaluated per grid);
+  - getEpsHat handles each domain separately, returning ε̂ = 1 for non-dispersive domains;
+  - the Helmholtz forcing works for GDM.
+- Interface jumps in the residual: the residual reports jumps only for components freq = 0..numberOfFrequencies-1. In complex mode that's just u_r, so u_i is never checked.
+
+Approach
+
+Generalize solveHelmholtzDirectMultiDomain to nc = 1 (real) or 2 (complex), rather than writing a separate complex routine. That way the boundary and interface code is shared, and the real case stays unchanged.
+
+Steps
+
+1. Driver (solveHelmholtzDirect): with interfaces, call the multi-domain solver for both real and complex solves, and remove the abort. With nc=2 the right-hand side is (f, 0), and the result goes into u components 0 and 1, as in the single-domain complex path.
+2. Matrix layout in solveHelmholtzDirectMultiDomain:
+   - each point has stencilSize·nc² coefficients, set up with setIsACoefficientMatrix(..., nc) and op.setNumberOfComponentsForCoefficients(nc);
+   - fc and uc have nc components.
+3. Interior rows, per grid with domain d, using the same blocks as the single-domain path:
+   - c_d²Δ_h + ω²ε_r,d on the two diagonal blocks;
+   - b₁ = σω·damp − ω²ε_i,d and b₂ = −b₁ on the off-diagonal blocks.
+
+   This would also allow damping with interfaces, which currently aborts. Upwinding, super-grid and the scattered-field option would still abort.
+4. Physical boundary rows (Dirichlet, Neumann, second-ghost extrapolation): applied to each equation component e on its own component, using fillGhostExtrapolation(e,e,…). There's no coupling between components in these rows.
+5. fillInterfaceEquations: take nc from coeff[grid].sparse->numberOfComponents, and loop over equation component e:
+   - row U2(−1), equation e: a copy of the whole U2(0) row for e, including the coupling blocks and equation numbers, so the ε_i coupling carries over;
+   - row U2(0), equation e: [u_e] = 0, with entries only on component e;
+   - row U1(−1), equation e: the compact flux row in block (e, e), with the other block zeroed;
+   - second ghost lines and points with mask ≤ 0 or on Dirichlet end points: extrapolated for each component.
+
+   With nc=1 this is exactly the current code, so implicit time-stepping is unaffected.
+6. fillInterfaceRHS:
+   - Call it once per component, with component = 0 and 1. The copy and the zeroing are already done per component.
+   - Only change: the twilight-zone forcing uses TZ component n instead of 0. That's for the complex manufactured-solution test later; with no TZ the right-hand sides are zero anyway.
+7. Residual: in complex mode, report the interface jumps [v] and [κ∂ₙv] for both u_r and u_i.
+8. Verification:
+   - No dispersion and no damping, complex mode: u_r should match the real multi-domain solution (same max|v|) with u_i = 0, on twoSquares and innerOuterFixed.
+   - Residuals and interface jumps at round-off, for:
+     - GDM in one domain or both, with different ρ and κ;
+     - N_P = 1 and 2;
+     - grids twoSquares, twoNonSquares, innerOuterFixed and twoBoxes;
+     - orders 2 and 4.
+   - Damping with interfaces, if that's enabled as in step 3.
+   - Regression suites: checkWave, because implicit time-stepping uses fillInterfaceEquations, and checkWaveHoltz.
+
+Not in this step
+
+The complex manufactured solution for convergence rates, the time-harmonic dispersive-disk exact solution, the WaveHoltz GDM iteration, and docs and memo updates (unless you want those as part of this step).
+
+One question
+
+Should I enable damping with interfaces as part of step 3? The coupling block is there anyway, so it costs nothing extra, but I can keep it aborting if you'd rather limit this step to GDM.
+
+
+The multi-domain direct solver now solves the complex problem, with GDM materials and damping, at orders 2 and 4 in 2D and 3D. Every case I ran has residuals and interface jumps at round-off. Both regression suites pass: checkWave 79/79, checkWaveHoltz 18/18.
+
+(checkWaveHoltz reported 20 tests earlier because the two blank lines I later removed were counted as tests; there are 18 real ones.)
+
+Code changes:
+- interfaceEquations.C:
+  - fillInterfaceEquations handles one or two components, taking the number from the coefficient matrix.
+  - The [u] row, the flux row and the ghost extrapolation are applied to each component separately.
+  - The U2(−1) row copies the whole interior row, including the coupling between real and imaginary parts.
+  - With one component it's the same code as before, which checkWave confirms.
+  - fillInterfaceRHS now evaluates the twilight-zone function for the requested component instead of always component 0.
+- solveHelmholtzDirect.bC:
+  - With interfaces, the driver now calls the multi-domain solver for both real and complex solves.
+  - That solver builds a two-component system when filterTimeDerivative=1.
+  - The interior blocks use ω²ε̂_r and σω·damp − ω²ε̂_i for each domain.
+  - Dirichlet, Neumann and ghost-extrapolation rows are applied per component.
+  - Damping is now allowed with interfaces.
+  - It stops with a clear error if damping or GDM is requested without the complex solve, or if more than one frequency is used in complex mode.
+  - It prints ε̂ for each domain.
+- residual.bC: I moved the interface-jump check into its own macro. The complex residual now reports [v] and [κ∂ₙv] for both the real and imaginary parts; before, it didn't check interface jumps at all.
+
+Results: ω=5, ρ=(1,2), κ=(2,3), -bc=d, -go=d.
+
+┌───────────────────────────────────────────────────┬─────────────────────────────────────────────────────┬───────────────────────────┐
+│                       case                        │           max relative residual [Re, Im]            │      interface jumps      │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ no GDM, complex vs real (twoSquares e4)           │ 4.7e-13, 0 (real part identical to the real solver) │ ≤ 7e-15, imaginary part 0 │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ GDM in domain 1 only / domain 2 only (order 2)    │ 2.3e-12, 1.7e-13 / 2.1e-12, 1.3e-13                 │ ≤ 2e-14                   │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ GDM in both domains (order 4)                     │ 1.3e-12, 4.3e-13                                    │ ≤ 5e-14                   │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ N_P=2 in domain 1                                 │ 3.4e-12, 1.4e-12                                    │ ≤ 2e-14                   │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ damping 0.5, no GDM / damping 0.5 + GDM (order 4) │ 6.1e-13, 1.1e-13 / 6.2e-13, 5.1e-13                 │ ≤ 3e-14                   │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ twoNonSquares, order 4                            │ 1.3e-12, 4.3e-13 (same as twoSquares)               │ ≤ 5e-14                   │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ innerOuterFixed, order 2 / order 4                │ 6.3e-12, 6.3e-12 / 1.4e-11, 2.1e-11                 │ ≤ 1.2e-13                 │
+├───────────────────────────────────────────────────┼─────────────────────────────────────────────────────┼───────────────────────────┤
+│ twoBoxes (3D), order 2 / order 4                  │ 2.8e-14, 1.7e-16 / 4.9e-14, 3.3e-16                 │ ≤ 2e-15                   │
+└───────────────────────────────────────────────────┴─────────────────────────────────────────────────────┴───────────────────────────┘
+
+The ε̂ values printed for both domains match my hand calculations.
+
+For your runs: on innerOuterFixed, gaussian.cmd needs -domain1=outerDomain -domain2=innerDomain. By default it assigns the GDM parameters to domains named leftDomain/rightDomain, so without those options the run exits before solving.
+
+The residual check confirms the matrix is solved consistently, but not the accuracy of the discretization. That needs the complex manufactured solution or the dispersive-disk exact solution from the plan. I haven't updated the memo or the doc with any of this yet.
+
+
+-------------------------------------------------------
+
+I added five checkWave regression tests for implicit time-stepping with interfaces, and the full suite passes (all 79 tests).
+
+All five use ρ=(1,2), κ=(1,3), Dirichlet boundaries, no upwinding, and take the first step implicitly. At order 4 they use -orderInTime=2, as WaveHoltz does.
+
+┌────────────────────────────┬─────────────────────────────────┬───────────────┬─────┬─────────────────┐
+│            test            │              grid               │ twilight zone │ cfl │    max error    │
+├────────────────────────────┼─────────────────────────────────┼───────────────┼─────┼─────────────────┤
+│ twoSquaresOrder2Imp        │ twoSquaresInterfacee1.order2    │ poly [2,2]    │ 5   │ 4.9e-15 (exact) │
+├────────────────────────────┼─────────────────────────────────┼───────────────┼─────┼─────────────────┤
+│ twoNonSquaresOrder4Imp     │ twoNonSquaresInterfacee1.order4 │ poly [2,4]    │ 5   │ 5.8e-15 (exact) │
+├────────────────────────────┼─────────────────────────────────┼───────────────┼─────┼─────────────────┤
+│ twoNonSquaresOrder4ImpTrig │ twoNonSquaresInterfacee2.order4 │ trig          │ 1   │ 9.4e-4          │
+├────────────────────────────┼─────────────────────────────────┼───────────────┼─────┼─────────────────┤
+│ twoNonBoxesOrder2Imp (3D)  │ twoNonBoxesInterfacee1.order2   │ poly [2,2]    │ 2   │ 4.4e-15 (exact) │
+├────────────────────────────┼─────────────────────────────────┼───────────────┼─────┼─────────────────┤
+│ twoBoxesOrder4Imp (3D)     │ twoBoxesInterfacee1.order4      │ poly [2,4]    │ 2   │ 6.0e-15 (exact) │
+└────────────────────────────┴─────────────────────────────────┴───────────────┴─────┴─────────────────┘
+
+The polynomial tests use large time steps, so they check that the interface rows are exact in both 2D and 3D, on Cartesian and curvilinear grids. The trig test covers the twilight-zone forcing of the interface conditions with a non-polynomial solution.
+
+The tests are in checkWave/testsWave, just before the GDM tests with more than one polarization vector, with their reference files in checkWave/results/. All five use grids the checkWave Makefile already builds, so no new grid rules were needed.
+
+There is no innerOuterFixed test. The checkWave Makefile doesn't build that grid; the existing diskScat tests use a copy placed in checkWave/grids by hand.
+
+I also updated the to-do item in the doc to list all seven new regression tests (these five plus the two checkWaveHoltz ones). The remaining item there is a checkWave test on an overset grid with an interface. The PDF rebuilds cleanly.
+
+
+
+
+❯ Let's move on. Can you come up with a plan to support implicit time stepping with the dispersive equations.
+
+First I'll read how implicit time-stepping works now, in the cgWave doc and in the code, and how the explicit GDM scheme is structured.
+
+  Searched for 1 pattern, ran 1 shell command
+
+Next, how the implicit matrix is formed, including damping, and where the explicit GDM update happens:
+
+  Searched for 1 pattern, ran 5 shell commands
+
+Status: I'm reading the implicit right-hand-side kernel in advWave.bf90 to see where the GDM terms would go. Next I'll write up the plan.
+
+  Ran 2 shell commands
+
+Here's the plan. One finding shapes it: the implicit right-hand-side kernel and the implicit matrix currently ignore dispersion entirely.
+
+What exists
+
+- Implicit right-hand side (advWave.bf90, updateWaveImplicitOpt): a single unified formula, un = ts1·u + ts2·um + ts3·L_h u + ts4·L_h um + tsf·f. It covers both the general step and the implicit first step, but has no GDM terms.
+- Implicit matrix (implicit.bC): A = (1 + damp·Δt/2) I − α₂(c_dΔt)²Δ_h. That is a per-grid constant times I plus a multiple of Δ, so fillInterfaceEquations already handles it with interfaces.
+- Explicit GDM: updateDispersive updates P point by point inside the time-stepping loop.
+- Damping in the implicit first step: the code keeps the general matrix by approximating the damping term (ts1 = 1 + damp·Δt/2, marked "CHECK ME FOR DAMPING"). This matters for how the first step is handled below.
+
+Proposed scheme (second order in time, a₀ and a₁ scaled by 1/α_P)
+
+The scheme uses the same time weights as the Laplacian, written {W}_w = α₂W^{n+1} + β₂W^n + α₂W^{n−1} (defaults α₂ = ½, β₂ = 0):
+
+- u equation: D₊ₜD₋ₜ(U + α_P P)ⁿ = c² L_h{U}_w − damp·D₀ₜUⁿ + F
+- P equation: D₊ₜD₋ₜP_m + b₁D₀ₜP_m + b₀{P_m}_w = a₀{U}w + a₁D₀ₜU + f{P,m}
+
+The P equation involves only the point itself, so it gives P_m^{n+1} = γ_m U^{n+1} + R_m, where
+- γ_m = (α₂a₀ + a₁/(2Δt)) / d_m, with d_m = 1/Δt² + b₁/(2Δt) + α₂b₀;
+- R_m depends only on known values from levels n and n−1.
+
+Substituting into the u equation gives the implicit matrix
+
+A_d = (1 + damp·Δt/2 + α_P Σ_m γ_m) I − α₂(c_dΔt)² Δ_h
+
+This is still a per-domain constant times I plus a multiple of Δ, so:
+- the matrix code only needs a different diagonal constant in each domain;
+- fillInterfaceEquations works unchanged with interfaces;
+- the matrix is still suited to multigrid.
+
+Why weight b₀ and a₀ like the Laplacian (rather than treating them explicitly as in the explicit GDM scheme):
+1. Stability: explicit b₀P^n limits Δt to roughly Δt·√b₀ < 2. That restriction would defeat large implicit time steps for stiff materials.
+2. WaveHoltz adjustment: the coefficient adjustment becomes the same as the one the code already applies to damping. Dividing by the symbol of the weights, cos(ω̃Δt) with the defaults, means only a₁ and b₁ need adjusting, by the factor ωΔt/tan(ω̃Δt), which is exactly the implicit damp factor. a₀ and b₀ stay unchanged.
+
+Steps
+
+1. Doc first. Add a new subsection under "Single grid algorithms for the GDM equations" in the cgWave doc. It would cover the scheme, the per-point solve, the matrix, the first step, the WaveHoltz adjustment, and a stability check: the amplification factors of the scheme for a single Fourier mode with given λ and Δt, checked numerically for |z| ≤ 1.
+2. Matrix (implicit.bC): use the per-domain diagonal 1 + damp·Δt/2 + α_P Σγ_m everywhere the diagonal is set. That's the constantCoeff(0,grid) path, the directly filled path, and the interface path. A small helper would compute Σγ_m for a domain.
+3. Right-hand side (advWave.bf90, new implicit GDM macro):
+   - add α_P(Σ(2P_mⁿ − P_m^{n−1}) − ΣR_m) to un;
+   - store R_m temporarily in the P^{n+1} array.
+   - The implicit kernel needs the P arrays passed to it, as the explicit GDM call already does.
+4. After the implicit solve (takeImplicitStep): set P_m^{n+1} += γ_m U^{n+1} at every point. No spatial derivatives of P are involved, so the polarization arrays need no boundary conditions.
+5. First step (needs your decision, see below).
+6. Twilight zone: weight f_P the same way as F, so polynomial solutions of degree 2 in time are exact.
+7. Interfaces: nothing new is needed. The explicit GDM interface conditions are already skipped for implicit runs, and the interface rows copy the interior row.
+8. Restrictions: stop with an error for GDM combined with orderInTime=4, implicit upwinding or super-grid.
+9. Tests:
+   - polynomial twilight zone exact on square, nonSquare and sice2, and on twoSquares with GDM in one domain or both;
+   - trig convergence at second order;
+   - large cfl;
+   - comparison with explicit GDM at small Δt;
+   - a short run with stiff b₀.
+10. Later: WaveHoltz option B with implicit time-stepping, using the a₁/b₁ adjustment above.
+
+Decisions for you
+
+1. First step. With a₁ or b₁ ≠ 0, eliminating P⁻¹ and U⁻¹ exactly through D₀ₜ changes γ_m, so the first step would need a different diagonal constant in the matrix. There are two options:
+   - (a) Keep the general matrix and approximate the D₀ₜ terms in the first step, the way damping is handled now. This is simpler, but the discrete periodic solution is then not an exact fixed point of WaveHoltz.
+   - (b) Build a second matrix for the first step, differing only in the diagonal constant. It's exact and costs a second factorization or multigrid setup.
+
+   Option (b) matters if WaveHoltz with implicit time-stepping and GDM must match the direct solver to the tolerance; damping has the same issue now. Which do you prefer?
+2. Weighting: do you agree with weighting b₀ and a₀ like the Laplacian, rather than keeping them explicit as in the explicit GDM scheme?
+3. Doc placement: OK to put the derivation in the cgWave doc, as a subsection of the GDM single-grid section?
+
+Worked for 2m 41s · done 12:28 PM
+
+❯ Use option 1(a), and go ahead with the documentation.
+
+Going with option 1(a), and with my recommendations on the two questions you didn't answer: b₀ and a₀ weighted like the Laplacian, and the derivation in the cgWave doc. Before writing, I'll check stability numerically. For one Fourier mode the scheme has a quartic characteristic polynomial (N_P=1), and I'll check that all its roots satisfy |z| ≤ 1 over a range of parameters and time steps.
+
+  Ran 2 shell commands · 1 failed
+
+The worst case at |z| = 1.13 may be a passivity issue in the material model rather than the scheme, and the b₀=100 case shows slight growth of 1.002. I'm checking each parameter set against the continuous roots and comparing discrete |z| with max(1, |e^{sΔt}|) next. · summary
+
+  Ran 1 shell command
+
+Both growing cases also grow in the continuous problem, so they're genuinely non-passive materials rather than scheme instabilities. The largest |z| over the passive cases, 1.0002, comes from a degenerate case near z = 1, so I'll rerun excluding b₀ = b₁ = 0 to confirm. · summary
+
+  Ran 2 shell commands
+
+The remaining 1.2e-4 error is another clustered-root case, since the step is small and lossless, so all four roots sit near z = 1. I'm substituting z = 1 + Δt·ζ to spread them out and remove the root-finder error. · summary
+
+
+>>>>>>>>>>>
+Implicit time-stepping for GDM is implemented and builds, but nothing has been run: no tests, and not the regression suites either. I'll wait for you to look before starting. One limitation: only second order in time is supported.
+
+Code changes:
+- advWave.bf90: new macro addImplicitDispersive(DIM), called after the implicit right-hand side is formed, when the grid is dispersive. At each discretization point it:
+  - computes R_m (or R_{m,f} for the first step, where um and pm hold u_t(0) and P_t(0));
+  - adds α_P Σ(2P_mⁿ − P_m^{n−1} − R_m) to the right-hand side (for the first step: α_P Σ(P⁰ + Δt·P_t − R_{m,f}) plus the predictor term α_P Σ(γ_m − γ_{m,f})(U⁰ + Δt·u_t));
+  - saves R_m in P^{n+1};
+  - adds the twilight-zone forcing.
+
+  It stops with an error for orderInTime ≠ 2, or for super-grid. It is expanded into the order-2 and order-4 kernels in 2D and 3D, Cartesian and curvilinear.
+- implicit.bC:
+  - getImplicitGDMCoefficients(grid, firstStep, gam, alphaP) returns γ_m or γ_{m,f}, with a₀ and a₁ scaled by 1/α_P as in the Fortran.
+  - getImplicitGDMDiagonal(grid) returns α_P Σγ_m, which is added to the matrix diagonal in both places it's set: the predefined-equation constant and the directly filled matrix. With interfaces the interior row is copied as before, so this is picked up too.
+  - updateImplicitPolarization(next, firstStep) sets P_m^{n+1} += γ_m U^{n+1} at points with mask > 0. The interpolation and ghost points of P are then set by the explicit BC call that already follows the implicit step.
+  - formImplicitTimeSteppingMatrix stops for GDM combined with orderInTime ≠ 2, implicit upwinding or super-grid, and prints the extra diagonal term for each dispersive grid.
+- advance.bC: calls updateImplicitPolarization right after takeImplicitStep, with the first-step flag set when step==0 && takeImplicitFirstStep.
+- CgWave.h: declarations for the three new functions.
+
+Differences from the design in the doc:
+- Twilight-zone forcing: I used the same approach as the existing implicit u forcing rather than weighting f, so a solution that is quadratic in time is reproduced exactly:
+  - f_u = u_e,tt + α_P Σ P_e,tt − c²{Δu_e}_w
+  - f_P = P_e,tt + b₁P_e,t + b₀{P_e}_w − a₀{u_e}_w − a₁u_e,t
+
+  I updated the cgWave doc (Section 9.6) to match.
+- Damping in the first step: it is left as it was, still using the predictor U* = U⁰. Only the GDM part uses U⁰ + Δt·u_t.
+
+Doc status updates: Section 9.6 of the cgWave doc and the implicit paragraph in the cgwh doc now say "implemented Dec 5, 2026, not tested yet". Both PDFs build.
+
+For your look:
+- The new macro is near the updateWaveImplicitOpt macro in src/advWave.bf90.
+- The three helper functions are just before takeImplicitStep in src/implicit.bC.
+
+
+
+
+❯ now come up with a plan to implement the full-state WaveHoltz iteration for GDM. Plan to start with the fixed-point iteration and leave GMRES for later.
+
+I'll trace the current WaveHoltz implementation to see where the iterate lives, how it sets the initial conditions, and how the time filter is accumulated.
+
+  Ran 4 shell commands
+
+Here's how the WaveHoltz iterate gets turned into initial conditions, including u_t in complex mode:
+
+  Searched for 1 pattern, ran 1 shell command
+
+The WaveHoltz initial u_t isn't set here, so it must be in takeFirstStep. Next, how the iterate's second component is used there and how updateTimeIntegral filters it:
+
+  Searched for 1 pattern, ran 1 shell command
+
+Here's my plan, based on reading the current WaveHoltz code.
+
+How the complex iteration works now
+
+- The iterate v has numCompWaveHoltz = 2 components: v₀ = u_r and v₁ = u_i. With viFactor = −σ the second component holds u_i, not u_t.
+- First step (takeFirstStepHelmholtz):
+  - u⁰ = v₀ and D₀ₜU⁰ = v₁·scaleD0t, with scaleD0t = sin(ω̃Δt)/(Δt·viFactor). This is exact for the discrete time-periodic solution.
+  - Explicit: Taylor step. Implicit: um holds D₀ₜU⁰.
+- Time filter (updateTimeIntegral): component 0 accumulates the cos filter of Wⁿ. Component 1 accumulates the filter of D₀ₜWⁿ (filterD0t, with extra weights for the first and last steps).
+- Fixed-point loop (CgWaveHoltz::solve): vOld = v, then cgWave.advance(it), then convergence is checked with ‖v − vOld‖ over all components.
+
+Design for the full-state iteration (option B)
+
+- Iterate layout: extend v to numCompWaveHoltz = 2 + 2·N_P,max, ordered (u_r, u_i, p_{1,r}, p_{1,i}, …). Components beyond a grid's own N_P are zero, including all P components on non-dispersive grids.
+  - This keeps a single grid function, so the fixed-point norm and the later Krylov vectors need no changes.
+  - The cost is some unused storage when the domains have different N_P.
+- Mirror the u treatment for P:
+  - P_m⁰ = v_{p,r}, and D₀ₜP_m⁰ = v_{p,i}·scaleD0t;
+  - P is filtered with the same weights as u: cos weights for the real part, the D₀ₜ filter for the imaginary part.
+  - The fixed point is then the discrete time-periodic state, and the iterate holds P̂_m = p_r + i p_i directly.
+
+Steps (fixed-point iteration first)
+
+1. Setup (CgWaveHoltz::setup, CgWave::checkParameters):
+   - for GDM, require filterTimeDerivative=1 and one frequency;
+   - set numCompWaveHoltz = 2 + 2·N_P,max;
+   - stop with an error for GDM combined with deflation, augmented GMRES, super-grid, upwinding or orderInTime ≠ 2 (for now).
+2. Coefficient adjustment (adjustTimeStepAndFrequencies.C, next to the damping adjustment):
+   - compute a scale factor for a₁ and b₁: 1/cos(ω̃Δt/2) for explicit, ωΔt·A/sin(ω̃Δt) for implicit;
+   - store it as one factor (default 1) and apply it where the GDM parameters are used for time-stepping: getGDMParameters (the Fortran kernels), the GDM Taylor first step, and getImplicitGDMCoefficients;
+   - getEpsHat and the direct solver keep the original parameters.
+   - This seems cleaner than overwriting modelParameters.
+3. Initial state for each wave solve (the WaveHoltz initial-condition macro in advance.bC):
+   - P[cur] = v_{p,r} on dispersive grids;
+   - for the first step, P[prev] = D₀ₜP⁰ = v_{p,i}·scaleD0t, and up = v₁·scaleD0t as now.
+4. First step:
+   - Explicit: use the GDM Taylor first step with the D₀ₜ values and adjusted coefficients, plus the Helmholtz forcing term. At second order this equals the scheme with U⁻¹ and P⁻¹ eliminated through D₀ₜ, so it is exact for the discrete periodic solution.
+     - takeFirstStepHelmholtz currently has no GDM terms. I'd add them by reusing the P_tt / S₂ code from the GDM block in takeFirstStep.
+   - Implicit: already handled by addImplicitDispersive, since um and pm hold D₀ₜU⁰ and D₀ₜP⁰.
+     - For an exact fixed point, add your WaveHoltz predictor U* = cos(ω̃Δt)·U⁰ + Δt·D₀ₜU⁰ in place of the Taylor predictor when solveHelmholtz is set.
+     - Without it, WaveHoltz would converge to a slightly different discrete solution, by about the size of the time-discretization error.
+5. Time filter (updateTimeIntegral.C): for each polarization vector, accumulate the cos filter of P_mⁿ into the real component and the D₀ₜ filter into the imaginary component. These have the same weights and the same first-step and extra-step treatment as components 0 and 1, using the P time levels.
+6. Forcing: the Helmholtz forcing only goes into the u equation. I'll check that updateDispersive (explicit) picks it up through getForcing for helmholtzForcing; the implicit path already does.
+7. Convergence and output:
+   - the fixed-point norm ‖v − vOld‖ automatically includes the P components;
+   - the complex residual (comps 0 and 1 with ε̂) is already in place;
+   - I'll add a diagnostic comparing P̂_m from v with χ̂_m(σiω)·û/α_P;
+   - I'll check that the WaveHoltz-vs-direct comparison and the check file only use components 0 and 1.
+8. Tests, in order:
+   a. square32, order 2, explicit, Gaussian source, -solver=none (fixed point) against the direct solver; they should agree to the tolerance;
+   b. the same with implicit time-stepping and the WaveHoltz predictor;
+   c. N_P = 2, then nonSquare and an overset grid;
+   d. interfaces (twoSquares, GDM in one domain or both);
+   e. implicit at order 4 (FD24);
+   f. later: a checkWaveHoltz test, then GMRES.
+9. Docs: an implementation section under Section 9 of the cgwh doc, and memo entries.
+
+Limitations to accept at first
+
+- Explicit: second order only. The explicit GDM scheme doesn't support FD24, and FD44 uses the modified-equation scheme, whose coefficient adjustment hasn't been derived.
+- Implicit: FD22 and FD24 with -orderInTime=2.
+
+Questions
+
+1. Layout: OK to extend v to 2 + 2·N_P,max components? The alternative is a separate grid function per domain for the P components, which saves memory but complicates the fixed-point loop and later GMRES.
+2. Adjustment: one scale factor applied where the GDM parameters are used, rather than overwriting the stored parameters. Agreed?
+3. Implicit predictor: should step 4 include your WaveHoltz predictor, U* = cos(ω̃Δt)·U⁰ + Δt·D₀ₜU⁰, now? Without it, implicit WaveHoltz won't match the direct solver to the tolerance whenever a₁, b₁ or damping is non-zero.
+
+
+The full-state WaveHoltz fixed-point iteration for GDM is implemented and builds (both binaries rebuilt). I haven't run anything, waiting for your look as you asked. GMRES is left for later; for now it only prints a warning rather than stopping.
+
+What's in place:
+- Iterate (CgWave::initialize):
+  - v has 2 + 2M components, (u_r, u_i, p_{1,r}, p_{1,i}, …), where M is the largest N_P over all grids. Components a grid doesn't use stay zero.
+  - It stops with an error unless filterTimeDerivative=1, there's one frequency and the scheme is second order in time. It also stops for super-grid, upwinding, deflation and augmented GMRES.
+- Coefficient adjustment: a new factor gdmD0tFactor (default 1) multiplies a₁ and b₁ in the three places the GDM parameters are used for time-stepping: getGDMParameters (which covers the advance and interface kernels), the GDM Taylor first step, and getImplicitGDMCoefficients. It is set in adjustTimeStepAndFrequencies.bC next to the damping adjustment: 1/cos(ω̃Δt/2) for explicit, ωΔt·A/sin(ω̃Δt) for implicit. The direct solver and getEpsHat keep the original values.
+- Initial state:
+  - P⁰ = v_{p,r}, set in the WaveHoltz initial-condition block of advance.bC;
+  - D₀ₜP⁰ = v_{p,i}·scaleD0t, set in takeFirstStepHelmholtz, the same way as u.
+- First step (takeFirstStepHelmholtz):
+  - explicit: the Taylor step with the GDM terms added, which is exact for the discrete periodic solution;
+  - periodic option: P¹ = p_r·cos(ω̃Δt) + viFactor·p_i·sin(ω̃Δt);
+  - implicit: in addImplicitDispersive, your predictor U* = cos(ω̃Δt)·U⁰ + Δt·D₀ₜU⁰ is used when solveHelmholtz is set; twilight-zone runs still use the Taylor predictor.
+- Filter: updateTimeIntegral now receives the time level. It filters P with the same weights as u: the cos weights for p_r, and the D₀ₜ weights (including the first-step term) for p_i.
+- Diagnostic (solveHelmholtz.bC): after WaveHoltz it prints "rel-max-diff in P", comparing the iterate's P with P̂_m = χ̂_m(σiω)·û/α_P from the direct solution.
+- Direct solver fix: the complex single-domain solve now goes into a 2-component grid function and is copied, because uHelmholtz now has 2 + 2M components.
+
+Things to check:
+- Damping: the explicit WaveHoltz first step has never included the damping term. I didn't add one, so damping combined with GDM isn't consistent in the first step yet.
+- Ghost points of P after the explicit first step: I'm relying on the existing BC call after that step to interpolate and extrapolate P at level next. I haven't confirmed it does.
+- Run options: GDM runs need -filterTimeDerivative=1 -filterD0t=1, plus -domain1/-domain2 names on innerOuter.
+
+Docs: in the cgwh doc, the "Implementation plan" subsection of Section 9 is now "Implementation of the full-state iteration". It describes what was done and what remains, and the status line says it's implemented but untested. The PDF builds.
+
+
+Your test case runs now, and it gives the right answer: WaveHoltz with GDM converges to the direct-solver solution for both u and P.
+
+The crash: the direct solve writes into a 2-component grid function (uh in complex mode), and solveHelmholtz.bC then did uHelmholtz = q. uHelmholtz is now sized for the full iterate, 2 + 2N_P = 4 components here, so A++ stopped on the size mismatch. When the sizes differ, it now copies (u_r, u_i) component by component. Backtrace: CgWaveHoltz::solveHelmholtz, solveHelmholtz.C:1096.
+
+Results (square32, order 2, explicit, fixed-point iteration, a₁ = b₁ = 0.1):
+- Converged in 453 iterations to tolerance 1e-10; the convergence rate is about 0.96 per iteration, which is slow, so GMRES will help.
+- Difference from the direct solver: 1.1e-9 (real part) and 6.9e-10 (imaginary part). The residual is 2.3e-10.
+- Difference in P from χ̂_m·û/α_P: 1.5e-9.
+- gdmD0tFactor = 1.00137 for this explicit time step.
+
+One more change to the P check: at first it reported 1.9e-3. The maximum was on the Dirichlet boundary, where û = 0 and so P̂ = 0, but the explicit GDM scheme updates P there with the interior formula before the boundary condition resets u. That boundary P doesn't feed back into u, which is why u still matched to 1e-9. The check now skips Dirichlet and exact-BC boundary points but keeps Neumann and interface boundaries. Without those points the difference is 1.5e-9, so the iteration and its P components are consistent. I added temporary debug output to find this and have removed it.
+
+I've only run your test case. Implicit, interfaces and the other cases are still untested, waiting for your go-ahead.
+
+
+I replaced the 8 checkWave reference files, and the full suite now passes (83/83).
+
+- Replaced: diskGDMOrder4, nonSquareOrder2GDMFirstStepTrig, nonSquareOrder2ImpGDMTrig, nonSquareOrder4GDMFirstStepTrig, nonSquareOrder4GDMTrig, twoNonBoxesOrder4GDMTrig, twoSquaresOrder4GDMTrig, and twoSquaresOrder4GDMnpv2Trig, all in checkWave/results/.
+- Script output: checkWave.p -replace printed its usage text for each test. The file timestamps confirm all 8 were rewritten, and the suite passes against them.
+- Memo: in runsWaveHoltz/gaussian/memo, under your "FD22r GDM FPI -- test case", I recorded the WaveHoltz result (453 iterations, u within 1e-9 of the direct solver, P within 1.5e-9 of χ̂·û/α_P) and the two fixes it needed: copying (u_r, u_i) into the larger uHelmholtz, and setting P on Dirichlet boundaries. I noted that the boundary fix changed and replaced these 8 references.
+
+- New Section 9.9, "Results for the full-state fixed-point iteration":
+  - Setup: a paragraph giving the source, boundary conditions, tolerance, and the GDM coefficients for each domain and for the two-polarization-vector case. It notes that runs at cfl=1000 use the minimum of 10 steps per period.
+  - Table 9.9: 13 runs:
+    - the explicit square32 case;
+    - implicit runs on square32 and nonSquare32 at orders 2 and 4, at cfl = 1, 5 and 1000, plus one with two polarization vectors;
+    - twoSquares and innerOuter, each with GDM in both domains.
+
+    Columns are iterations, residual, the WaveHoltz-vs-direct difference, and the P difference.
+  - Example command: the innerOuter implicit run.
+  - Conclusion: WaveHoltz and the direct solver agree to the iteration tolerance in every case. The convergence rate is about 0.96 for one domain and 0.94 for two, slower than the non-dispersive problem, which motivates adding GMRES.
+- Section 9.8 (implementation):
+  - Removed "(not tested yet)" and pointed it to 9.9.
+  - Added that only (u_r, u_i) are copied from the direct solution.
+  - Added a Dirichlet item: the boundary condition now sets u and P on the boundary, and without that P differed from the direct value by 2e-3 near the boundary.
+  - The to-do list now has three items: GMRES, damping with GDM in the first steps, and a checkWaveHoltz test.
+
+
+**************************************
+***** Fri Dec 4, 2026
+
+
+❯ I would like to now work at adding the interface conditions used in the direct Helmholtz solver into the implicit time stepping equations defined in implicit.bC. Can you make a plan on how to do this. I have set up a first test example near the top of runs/tz/memo
+
+Here's my plan for adding the direct-solver interface conditions to the implicit time-stepping matrix. I've only read code so far; nothing is changed.
+
+How the implicit step works now
+
+advWave writes the right-hand side into un. Then takeImplicitStep (implicit.bC:41) does three things:
+1. It calls applyBoundaryConditions(..., fillImplicitBoundaryConditions=true), which runs bcOptWave with assignBCForImplicit=1 to put the boundary-condition values into the ghost points of un.
+2. It builds the matrix once, in formImplicitTimeSteppingMatrix (line 2868).
+3. It solves with Oges.
+
+After the solve, advance.bC:1270–1296 applies the explicit boundary conditions and the interface conditions (assignInterfaceBoundaryConditions).
+
+The matrix rows are (I − α c² dt² Δ_h)u^{n+1}, where α = cImp(-1,0), plus fourth-order correction terms at order 4. There are two ways the matrix gets built:
+- Predefined Oges equations: used for order 2 in time with no implicit upwinding. This path uses c of domain 0 for every grid.
+- Built by hand (around line 3250): this path already uses c of each grid's domain. Its stencil size is the base stencil plus one entry, the same layout as in the direct solver.
+
+Three things currently stop interfaces:
+- assert(cg.numberOfDomains()==1);
+- the predefined path, which can't couple two grids;
+- bcOptWave, which stops with "implicit time-stepping with material interfaces is not implemented" when assignBCForImplicit=1.
+
+The equations
+
+The direct-solver rows carry over with the Helmholtz operator replaced by the implicit operator. In both solvers each domain's operator has the form a_d I + b_d Δ_h, so the interface rows don't change. At each matched pair of interface points:
+
+┌──────────────────────────┬─────────────────────────────────────────────┬─────────────────────────────────────────────────────────────────────────┐
+│           row            │                  equation                   │                             right-hand side                             │
+├──────────────────────────┼─────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+│ U₁(0)                    │ implicit equation, grid 1 (already filled)  │ from advWave (unchanged)                                                │
+├──────────────────────────┼─────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+│ U₂(0)                    │ U₂(0) − U₁(0) = 0                           │ 0                                                                       │
+├──────────────────────────┼─────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+│ U₁(−1)                   │ κ₁ n₁·∇U₁ + κ₂ n₂·∇U₂ = 0 (compact row)     │ 0, plus TZ: (κ₁−κ₂) n₁·∇u_e(t+dt)                                       │
+├──────────────────────────┼─────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+│ U₂(−1)                   │ implicit equation, grid 2, centred at U₂(0) │ the value advWave put at U₂(0), copied before that point is overwritten │
+├──────────────────────────┼─────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+│ U₁(−2), U₂(−2) (order 4) │ 5th-order extrapolation                     │ 0                                                                       │
+└──────────────────────────┴─────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────┘
+
+Interface end points on Dirichlet boundaries, and points with mask ≤ 0, keep their usual rows, and their ghost points are extrapolated, as in the direct solver.
+
+Using the implicit equation on both sides together with [u]=0 is the implicit form of the compatibility condition. It isn't exactly the explicit condition [c²Δu]=0, but it is consistent, and for polynomial twilight-zone solutions both are exact.
+
+Steps
+
+1. Factor out the interface-row code. Move the interface loop from solveHelmholtzDirectMultiDomain into a shared function. The rest of that loop (the U₂(−1) copy, the [u] row and the compact flux row) is the same for both solvers.
+   - Name and arguments: something like fillInterfaceEquations(impCoeff, rhsOption), which fills the coefficient rows and records the right-hand-side layout.
+   - Pieces it reuses: the eqNum and extrapolateInterfaceGhost lambdas, the flux-row assembly and the end-point logic.
+   - Where it lives: in CgWave, for example in a new src/interfaceEquations.bC, so that both CgWaveHoltz and implicit.bC can call it.
+   - Regression check: the direct solver must give the same results afterwards. That's quick to check with the order-2 and order-4 twoSquares, innerOuter and twoBoxes runs from the memo.
+2. Matrix (formImplicitTimeSteppingMatrix):
+   - Replace the domain assert with: if gridHasMaterialInterfaces, set usePredefined=false.
+   - Fail with "finish me" for the cases I'd leave for later: implicit upwinding (addUpwinding), super-grid, absorbing/EM2 boundaries, local compatibility boundary conditions, and parallel.
+   - After the physical boundary conditions and before finishBoundaryConditions, call fillInterfaceEquations.
+   - Interface sides have boundary condition interfaceBoundaryCondition (>0), which the boundary loop doesn't know about. They need to be skipped there and in the corner loops, which currently print "unknown boundaryCondition".
+3. Right-hand side (takeImplicitStep):
+   - In bcOptWave, make assignBCForImplicit=1 on interfaces leave the interface ghost points alone instead of stopping.
+   - After applyBoundaryConditions, call a new C++ function fillImplicitInterfaceRHS(rhs, t). It loops over interfaceInfo and fills the right-hand sides in the table above. The U₂(−1) copy must happen before U₂(0) is set to 0.
+   - Twilight-zone forcing for the flux row comes from OGFunction::gd at t+dt. The test case has κ₁=κ₂, so that term is zero there.
+   - Doing this in C++ instead of Fortran keeps it next to the matrix rows, as in the direct solver, and makes the ordering easy to control.
+4. After the solve: advance.bC then calls assignInterfaceBoundaryConditions (values and ghost points). That overwrites the implicit interface ghost values with the explicit conditions.
+   - Option A (first step): leave it as it is. The solution is exact for the polynomial test, and the effect on accuracy should be small.
+   - Option B (afterwards): skip the interface ghost assignment for interfaces where both grids are implicit. Then the solution satisfies the implicit system exactly, which matters for stability and for WaveHoltz with implicit time-stepping.
+
+   I'd do A first, then try B and compare.
+5. The implicit first step: takeImplicitFirstStep uses the same matrix with an adjusted right-hand side from advWave, so it should need nothing beyond step 3. Check this with your test, which has -takeImplicitFirstStep=1.
+
+Testing (in this order)
+
+┌─────┬────────────────────────────────────────────────────────────────────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  #  │                                              case                                              │                                                                    expect                                                                     │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ a   │ your test in runs/tz/memo: twoSquares e1, order 2, poly degree 2/2, ρ=κ=1, -ts=implicit -cfl=1 │ error at round-off (as for explicit, 1e-15)                                                                                                   │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ b   │ the same with ρ=(1,2), κ=(1,3)                                                                 │ exact; checks the flux-row TZ term and the per-domain c                                                                                       │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ c   │ twoNonSquares e1, order 2                                                                      │ exact                                                                                                                                         │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ d   │ trig TZ, e1/e2/e4, order 2                                                                     │ second-order convergence; larger CFL (e.g. 5) stable                                                                                          │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ e   │ order 4: twoSquares, twoNonSquares, poly degree 4                                              │ near round-off. Extrapolating the second ghost line is only 5th order, so this may not be exact for degree 4; if not, use a convergence check │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ f   │ innerOuterFixed, then twoBoxes (3D)                                                            │ as before                                                                                                                                     │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ g   │ WaveHoltz with -ts=implicit on the gaussian twoSquares case against the direct solver          │ as with explicit time-stepping                                                                                                                │
+├─────┼────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ h   │ checkWave tests: twoSquaresOrder2Imp and twoNonSquaresOrder4Imp (poly and trig)                │ regression coverage                                                                                                                           │
+└─────┴────────────────────────────────────────────────────────────────────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+For debugging, takeImplicitStep already has checkResiduals and outputMatrix switches. I'd also add an interface check after the solve that prints [u], [κ∂ₙu] and the implicit-equation residual on side 2, like the one in residual.bC.
+
+Decisions for you
+
+1. The overwrite after the solve (step 4): should the explicit interface assignment keep overwriting the implicit ghost values?
+2. Shared function: OK to move the interface-row code into one function used by both solvers (step 1), or would you rather keep a separate copy in implicit.bC at first?
+3. Second ghost line at order 4: extrapolation, as in the direct solver, or should the implicit scheme use the compatibility conditions there? Stability now matters, unlike for the direct solve.
+
+
+Step 1 is finished: the interface code now lives in one shared file, and the direct solver gives exactly the same results as before.
+
+The new file, src/interfaceEquations.C, has two CgWave functions, declared in CgWave.h:
+- fillInterfaceEquations(coeff, op) fills the interface rows into a sparse coefficient matrix:
+  - U₂(−1): copy of the U₂(0) row (all stencilSize entries, so any extra entries in the implicit rows are copied too);
+  - U₂(0): [u]=0;
+  - U₁(−1): the compact flux row;
+  - order 4: extrapolation for the second ghost line;
+  - interface end points on Dirichlet boundaries and points with mask ≤ 0: ghost points extrapolated.
+
+  It expects the interior equations to be filled already, and the caller still calls finishBoundaryConditions afterwards. It reads the stencil size from the matrix and stops with an error if there isn't room for the flux row.
+- fillInterfaceRHS(rhs, component=0, addTwilightZone=false, t=0) fills the right-hand side to match:
+  - copies rhs(U₂(0)) to rhs(U₂(−1)) first, then sets the [u] and flux entries;
+  - sets the extrapolated ghost points to 0;
+  - with addTwilightZone, sets [u] = u_e(x₂) − u_e(x₁) and flux = κ₁n₁·∇u_e + κ₂n₂·∇u_e at time t, using the "tz" function. The implicit solver will need this when κ₁≠κ₂.
+
+  This function is new code. The direct solver used to set these values inside its matrix loop. The twilight-zone branch hasn't been run yet; it will be exercised once the implicit solver calls it.
+- Other edits:
+  - The test of whether a point gets interface conditions is now one helper that both functions use, so the matrix and the right-hand side can't disagree about it.
+  - solveHelmholtzDirectMultiDomain now calls cgWave.fillInterfaceEquations(coeff, op) and cgWave.fillInterfaceRHS(fc). That replaced about 190 lines of the old interface loop.
+  - I added a forward declaration of CompositeGridOperators to CgWave.h, and obj/interfaceEquations.o to the Makefile.
+
+Checks: both binaries build. The direct solver gives identical numbers on all five comparison cases, and checkWaveHoltz passes 16/16.
+
+┌──────────────────────────────────────────┬──────────┬──────────┐
+│                   case                   │  before  │   now    │
+├──────────────────────────────────────────┼──────────┼──────────┤
+│ twoSquares e4, order 2, ρ=(1,2), κ=(2,3) │ 1.16e-10 │ 1.16e-10 │
+├──────────────────────────────────────────┼──────────┼──────────┤
+│ innerOuterFixed e4, order 2              │ 2.23e-9  │ 2.23e-9  │
+├──────────────────────────────────────────┼──────────┼──────────┤
+│ twoBoxes e2, order 2 (3D)                │ 2.65e-9  │ 2.65e-9  │
+├──────────────────────────────────────────┼──────────┼──────────┤
+│ twoSquares e4, order 4, ρ=(1,2), κ=(2,3) │ 2.17e-7  │ 2.17e-7  │
+├──────────────────────────────────────────┼──────────┼──────────┤
+│ twoNonSquares e8, order 4                │ 3.64e-8  │ 3.64e-8  │
+└──────────────────────────────────────────┴──────────┴──────────┘
+
+The direct-solve residuals and interface jumps are the same to every printed digit too, for example 4.671e-13 and 6.66e-15 on the first case.
+
+Next is step 2, the implicit matrix. That means:
+- removing the single-domain assert and turning off the predefined Oges path when there are interfaces;
+- skipping interfaceBoundaryCondition sides in the boundary and corner loops;
+- calling fillInterfaceEquations before finishBoundaryConditions.
+
+Should I go ahead with it?
+
+
+The matrix assembles correctly, and the run halts at bcOptWave as expected for step 3. Next I'm running checkWave to confirm single-domain implicit runs are unchanged. · summary
+
+  Ran 1 shell command
+
+Step 2 is in place: the implicit matrix now includes the interface rows. Your twoSquares e1 test gets through forming the matrix and then stops in bcOptWave, which is the right-hand-side work in step 3, as expected.
+
+Changes in formImplicitTimeSteppingMatrix (src/implicit.bC):
+- Single-domain assert: removed. It now only stops if there are several domains and no material interfaces.
+- Predefined Oges equations: usePredefined is set to false when there are interfaces, because the predefined equations can't couple grids. The interior rows use each grid's own domain c, which that path already did.
+- Boundary loop: interfaceBoundaryCondition sides are skipped there (they're filled later) instead of stopping with "unknown boundaryCondition".
+- Corner, edge and vertex loops (order 4 with compatibility boundary conditions): sides with interfaces are skipped instead of failing with "Un-supported corner bc".
+- Before finishBoundaryConditions: if there are interfaces, it calls fillInterfaceEquations(impCoeff, op). It first stops with "finish me" in two cases: implicit upwinding or super-grid, or a grid with an interface that isn't implicit.
+
+Test run (twoSquares e1, order 2, implicit, from a scratch directory because runs/tz has no debug directory):
+- The built-by-hand path is used, with stencil size 10.
+- fillInterfaceEquations reports 9 points with interface conditions and 2 end points on the Dirichlet boundary with extrapolated ghosts.
+- The run then stops at bcOptWave:ERROR: implicit time-stepping with material interfaces is not implemented yet.
+
+Regression: checkWave passes 74/74, including the single-domain implicit tests (nonSquareOrder4Imp, nonBoxOrder4Imp, …) and the new twoNonSquaresOrder4Trig.
+
+Step 3 is next, the right-hand side:
+- In bcOptWave, assignBCForImplicit=1 should leave the interface ghost points alone instead of stopping.
+- After applyBoundaryConditions in takeImplicitStep, call fillInterfaceRHS(rhs, 0, twilightZone, t), with the twilight-zone flux term evaluated at t+dt.
+
+Then I'd run your test, which should be exact at round-off. Should I continue?
+
+
+The explicit interface conditions are now off for implicit time-stepping. The implicit runs with interfaces are exact for polynomial solutions, converge at second order for trig, and look stable. checkWave still passes 74/74.
+
+Change (src/advance.bC, after takeImplicitStep): the two assignInterfaceBoundaryConditions calls are skipped when timeSteppingMethod==implicitTimeStepping. The first call sets the interface values, the second sets the ghost points after applyBoundaryConditions. The matrix code already stops if a grid next to an interface isn't implicit. With -takeImplicitFirstStep=0 the explicit first step still uses the explicit interface conditions, which is right because that step doesn't solve the implicit system.
+
+Results (order 2, twoSquares and twoNonSquares, ρ=(1,2), κ=(1,3) unless noted):
+
+┌────────────────────────────────────────────────────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────┐
+│                                      test                                      │                                    result                                     │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ poly degree 2, e1, cfl=1 (also ρ=κ=1, twoNonSquares, -takeImplicitFirstStep=0) │ 1e-14, exact                                                                  │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ poly, cfl=5, dt=0.25                                                           │ 5e-15, exact                                                                  │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ trig, cfl=5, t=1, e1 / e2 / e4 / e8                                            │ 1.43e-1 / 3.38e-2 / 1.04e-2 / 2.47e-3, second order                           │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ trig twoNonSquares e2 / e4                                                     │ same as twoSquares                                                            │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ trig e4, cfl=1, to t=60                                                        │ bounded, oscillates up to 5e-2; explicit time-stepping gives the same pattern │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ trig e8, cfl=5, to t=60                                                        │ bounded, ≤3.6e-2                                                              │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ trig e4, cfl=5, to t=60                                                        │ grows steadily to 0.36                                                        │
+├────────────────────────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────┤
+│ trig e4, cfl=5, ρ=κ=1, to t=60                                                 │ bounded, ≤6.4e-2                                                              │
+└────────────────────────────────────────────────────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────┘
+
+About the growth on e4 at cfl=5: it's the coarse grid with dt about 3h. The growth is roughly linear, about 0.06–0.09 per 10 time units, with no sign of exponential growth. It goes away at cfl=1 and on e8 at the same cfl, which fits the scheme's O(dt²) phase error building up over time rather than an instability. I haven't proved that, for example by an eigenvalue check of the time-stepping operator.
+
+Between them, steps 1–3 and this change cover:
+- interfaceEquations.C (new);
+- in implicit.bC: the matrix in formImplicitTimeSteppingMatrix, and fillInterfaceRHS in takeImplicitStep;
+- bcOptWave.bf90, which now accepts assignBCForImplicit=1 on interfaces;
+- advance.bC.
+
+Still to do from the plan:
+- order 4: twoSquares and twoNonSquares, poly degree 4, then trig convergence;
+- innerOuterFixed and twoBoxes;
+- WaveHoltz with -ts=implicit against the direct solver, which should now match to the WaveHoltz tolerance at order 2;
+- checkWave tests for implicit interfaces (twoSquares order 2, twoNonSquares order 4).
+
+Do you want me to go on to order 4, or record these results in runs/tz/memo first?
+
+
+COMPUTER CRASHED...
+
+Yes. Start it in ~/Dropbox/research/cgwave, and resume the old session there so you get its full context back:
+
+cd ~/Dropbox/research/cgwave
+claude --resume 5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa
+
+(claude --continue from that folder should also pick it up, since it's the most recent session there.)
+
+
+
+I added two checkWaveHoltz regression tests for WaveHoltz with implicit time-stepping and interfaces, and the full suite passes (all 20 tests).
+
+Both tests use a Gaussian source with ω=5, ρ=(1,2), κ=(2,3), cfl=1000, tol=1e-10, and compare against the direct solver (-go=dk):
+
+┌─────────────────────────────┬────────────────────────────────────────────────────────┬────────────┬─────────────┬─────────────┐
+│            test             │                          grid                          │ iterations │ WH residual │ WH − direct │
+├─────────────────────────────┼────────────────────────────────────────────────────────┼────────────┼─────────────┼─────────────┤
+│ twoSquaresInterfaceImp      │ twoSquaresInterfacee2.order2                           │ 13         │ 1.8e-9      │ 1.9e-10     │
+├─────────────────────────────┼────────────────────────────────────────────────────────┼────────────┼─────────────┼─────────────┤
+│ twoNonSquaresInterfaceO4Imp │ twoNonSquaresInterfacee2.order4 (curvilinear, order 4) │ 13         │ 2.8e-9      │ 1.6e-10     │
+└─────────────────────────────┴────────────────────────────────────────────────────────┴────────────┴─────────────┴─────────────┘
+
+The check files record the WH − direct difference, so a change in the interface equations of either solver will make a test fail.
+
+Changes in checkWaveHoltz:
+- testsWaveHoltz: the two new tests. I also removed two blank lines at the end of the file that were making the test script print a "command file .cmd not found" message.
+- Makefile: ogen rules that build the two grids from Overture's sampleGrids, using the same commands as checkWave, plus entries for them in buildGrids.
+- results/: the two new reference .check files.
+
+I didn't add an innerOuterFixed test. That grid is built from io.cmd in your ~/grids folder, not from Overture's sampleGrids, so a fresh checkout couldn't build it.
+
+The doc's to-do item now names the two new tests, leaving only the checkWave tests for implicit interfaces still to do; the PDF rebuilds cleanly.
+
+
+**************************************
+***** Wed Dec 2, 2026
+
+
+>>>>>>>>>> MULTI DOMAIN WAVEHOLTZ: ORDER=4
+
+
+Understood: with a second-order predictor in the wave solver, the order-4 direct solution can only agree with WaveHoltz to discretization error. So the check is that their difference shrinks like h⁴, not that it reaches 1e-10. One more finding that simplifies things: with the default one-sided boundary conditions, bcOptWave handles Dirichlet boundaries at order 4 by extrapolating both ghost lines. So the physical boundary treatment carries over directly.
+
+Plan: fourth-order direct Helmholtz solver with interfaces
+
+Unknowns and equations. At order 4 each pair of matching interface points has six unknowns: U₁(0), U₂(0), and two ghost lines on each side, U₁(−1), U₂(−1), U₁(−2), U₂(−2). The proposed row assignment mirrors the wave solver's order-4 conditions in interfaceWave.bf90. Those are [κ∂ₙu], [c²Δu], [κc²∂ₙΔu] and [c⁴Δ²u], with the source terms now included.
+
+┌────────┬───────────────────────────────────────────────────────────────────────────────────────┬────────────────────────────────────────────────┐
+│  row   │                                       equation                                        │                    accuracy                    │
+├────────┼───────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────┤
+│ U₁(0)  │ Helmholtz on side 1: c₁²Δ_h u + ω²u = f₁                                              │ 4th-order Laplacian (uses both ghost lines)    │
+├────────┼───────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────┤
+│ U₂(0)  │ [u] = 0                                                                               │ exact                                          │
+├────────┼───────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────┤
+│ U₁(−1) │ [κ ∂ₙu] = 0                                                                           │ 4th-order normal derivative                    │
+├────────┼───────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────┤
+│ U₂(−1) │ Helmholtz on side 2, centred at U₂(0) (with [u]=0 this is the same as [c²Δu − f] = 0) │ 4th order                                      │
+├────────┼───────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────┤
+│ U₁(−2) │ [κ ∂ₙ(c²Δu − f)] = 0                                                                  │ 2nd order (enough here, as in the wave solver) │
+├────────┼───────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────────────────┤
+│ U₂(−2) │ [c⁴Δ²u] = [c²Δf − ω²f]                                                                │ 2nd order                                      │
+└────────┴───────────────────────────────────────────────────────────────────────────────────────┴────────────────────────────────────────────────┘
+
+The right side of the last row follows from applying the PDE twice: c²Δ(c²Δu) = c²Δf − ω²(f − ω²u), and [u]=0. Every row still has a non-zero diagonal. In the continuum, the last two rows are implied by [u] and [κ∂ₙu]. Discretely, they are the compatibility conditions that determine the second ghost line.
+
+Implementation steps (in solveHelmholtzDirectMultiDomain):
+
+1. Generalize to order 2 or 4:
+   - stencil width = order + 1, so the base stencil is 5^d;
+   - interface rows hold 2·5^d + 1 entries: 51 in 2D, 251 in 3D;
+   - number of ghost lines = order/2;
+   - ghost extrapolation of order 5.
+2. Interior rows: 4th-order Laplacian plus ω², using the existing code with a 4th-order operator.
+3. Physical boundaries: Dirichlet means the boundary row is the identity and both ghost lines are extrapolated, matching the default one-sided bcOptWave setting. I'd defer Neumann; when added, ghost line 1 would be the 4th-order normal derivative and ghost line 2 extrapolated.
+4. Second-order operators for rows U₁(−2) and U₂(−2): Overture's assignCoefficients doesn't give third or fourth derivatives. So I'd build ∂ₙΔ and Δ² by composing second-order coefficient stencils: Dₓ∘Δ_h and Δ_h∘Δ_h, using 3^d stencils at the neighbouring points, which gives 5^d stencils. This works for curvilinear grids as well as Cartesian ones. It needs a second CompositeGridOperators at order 2.
+5. Source terms on the right side:
+   - The rows U₁(−2) and U₂(−2) need ∂ₙf, Δf and f at the interface.
+   - Compute them by differencing the grid function f at second order. This needs f at the ghost points, which I'll check.
+   - These terms are what the wave solver currently leaves out (addForcing=0).
+6. Interface end points on Dirichlet boundaries: keep Dirichlet and extrapolate both ghost lines on both sides. finishBoundaryConditions fills the corner ghosts. Rows for ghost line 2 get classify ghost2.
+7. Check bcOptWave and residual.bC at order 4:
+   - The interface branch should zero both ghost lines, since it loops to numGhost.
+   - The residual's interface jumps use the order-4 operators.
+
+Tests:
+
+- a. Basic check: twoSquaresInterfacee4.order4, your memo command, with ρ=κ=1, then ρ=(1,2), κ=(2,3). Expect:
+  - direct residual near round-off;
+  - jumps at round-off relative to max|v| on the interface;
+  - WaveHoltz − direct small.
+- b. Convergence of the WaveHoltz − direct difference: run e2, e4, e8 and e16. The ratio should approach 16, as long as the source stays away from the interface.
+- c. Exact (manufactured) solution for the direct solver's accuracy:
+  - Take u_d = sin(k_y y)·g_d(x) with g_d = cos(kx) + s·sin(kx)/κ_d. This satisfies [u] = 0 and [κuₓ] = 0 at x=0 exactly.
+  - The forcing is f_d = c_d²Δu_d + ω²u_d.
+  - This needs a small new known-solution and forcing option.
+  - Errors on e2 to e16 should converge at 4th order.
+  - The source is non-zero at the interface, so this also tests the f terms in step 5. Running WaveHoltz on the same problem would show how much the wave solver's missing interface forcing costs.
+- d. Curvilinear path: twoNonSquaresInterface.
+- e. Later: innerOuterFixed order 4 (curved interface) and 3D twoBoxesInterface order 4.
+
+Open questions:
+1. Are you happy with the second-order discretization of the two compatibility rows (U₁(−2) and U₂(−2))? The alternative is fourth-order one-sided approximations. They would make the matrix bigger and probably aren't needed.
+2. For test c, should I add the manufactured solution as a new user-defined known solution, say interfaceHelmholtz? Or would you rather start with only the WaveHoltz comparisons in a and b?
+
+
+
+It builds cleanly. One last check: confirming that the bcOptWave interface branch will zero both ghost lines at order 4:
+
+  Ran 1 shell command
+
+I've added the fourth-order version to solveHelmholtzDirectMultiDomain in src/solveHelmholtzDirect.bC, and cgwh builds cleanly. As you asked, I haven't run any tests.
+
+Stencil size. Following implicit.bC, the stencil size is now the base stencil plus one entry for interpolation. That is 26 in 2D and 126 in 3D at order 4, and 10 or 28 at order 2. With these sizes SparseRep's default equation numbering uses width order+1, which matches the layout assignCoefficients uses. My first version used two full stencils per interface row (2·5^d+1 = 51 in 2D), which would have given SparseRep a width of 7, inconsistent with the operators.
+
+The interface flux row [κ∂ₙu] still needs entries from both grids. It fits because ∂ₓ, ∂ᵧ, ∂_z only use points on the cross through the interface point: at most 9 non-zeros per side in 2D at order 4, 13 in 3D. So the row now stores only its non-zero entries. It aborts with a message if they ever don't fit.
+
+Rows at each pair of interface points:
+
+┌────────────────┬─────────────────────────────────────┬──────────────────────────────────────────┐
+│      row       │               order 2               │                 order 4                  │
+├────────────────┼─────────────────────────────────────┼──────────────────────────────────────────┤
+│ U₁(0)          │ Helmholtz, side 1                   │ same, with the 4th-order Laplacian       │
+├────────────────┼─────────────────────────────────────┼──────────────────────────────────────────┤
+│ U₂(0)          │ [u] = 0                             │ same                                     │
+├────────────────┼─────────────────────────────────────┼──────────────────────────────────────────┤
+│ U₁(−1)         │ [κ∂ₙu] = 0 (compact row)            │ same, with 4th-order derivatives         │
+├────────────────┼─────────────────────────────────────┼──────────────────────────────────────────┤
+│ U₂(−1)         │ Helmholtz, side 2, centred at U₂(0) │ same                                     │
+├────────────────┼─────────────────────────────────────┼──────────────────────────────────────────┤
+│ U₁(−2), U₂(−2) │ —                                   │ 5th-order extrapolation, classify ghost2 │
+└────────────────┴─────────────────────────────────────┴──────────────────────────────────────────┘
+
+Other changes:
+- Order check: orders 2 and 4 are now accepted. Extrapolation uses 3rd-order coefficients at order 2 and 5th-order (1, −5, 10, −10, 5, −1) at order 4. finishBoundaryConditions fills the corners with order+1 extrapolation.
+- Interface end points on Dirichlet boundaries (or mask ≤ 0): all ghost lines on both sides are extrapolated. A new helper lambda, extrapolateInterfaceGhost, does this and is also used for the second ghost line.
+- Neumann boundaries at order 4: ghost line 1 is the 4th-order normal derivative and ghost line 2 is extrapolated. Dirichlet boundaries already extrapolate all ghost lines, matching the default one-sided treatment in bcOptWave.
+- Derivative coefficient arrays are zeroed before assignCoefficients, as with dCoeff.
+- No change needed in bcOptWave, which already zeroes interface ghost lines 1 to numGhost, or in residual.bC, which uses the order-4 operators.
+
+For when you're ready to test: the order-2 path has also changed, from the old 19-entry rows to the compact flux row. So the first thing should be to rerun one or two order-2 cases, for example twoSquaresInterfacee4 and innerOuterFixede4, and check they still give the earlier numbers. Then run your twoSquaresInterfacee4.order4 case.
+
+Cogi
+
+
+>>>>>>>>>> MULTI DOMAIN WAVEHOLTZ: ORDER=2
+
+me> For your interface conditions at order 2, wouldn't it be simpler to just apply the Helholtz equation on side 2?
+1 skill available
+
+Yes, that's simpler, and it gives the same discrete solution. Here's the row assignment:
+
+┌────────┬────────────────────────────────────────────┬─────────────────────────────────────────────┐
+│  row   │                  equation                  │               diagonal entry                │
+├────────┼────────────────────────────────────────────┼─────────────────────────────────────────────┤
+│ U₁(0)  │ Helmholtz on side 1 at the interface point │ c₁²Δₕ centre coefficient + ω²               │
+├────────┼────────────────────────────────────────────┼─────────────────────────────────────────────┤
+│ U₂(0)  │ [u] = 0: u₂(0) − u₁(0) = 0                 │ 1                                           │
+├────────┼────────────────────────────────────────────┼─────────────────────────────────────────────┤
+│ U₁(−1) │ [κ ∂ₙu] = 0                                │ κ₁ × the ghost coefficient of ∂ₙ on side 1  │
+├────────┼────────────────────────────────────────────┼─────────────────────────────────────────────┤
+│ U₂(−1) │ Helmholtz on side 2, centred at U₂(0)      │ c₂² × the ghost coefficient of Δₕ on side 2 │
+└────────┴────────────────────────────────────────────┴─────────────────────────────────────────────┘
+
+Why it's the same: with the side-1 equation and u₁=u₂, the condition [c²Δₕu + f] = 0 is algebraically identical to the side-2 Helmholtz equation. The matrices differ only by row operations, so the solution is identical. It's also what the WaveHoltz fixed point satisfies.
+
+Why it's simpler:
+- The side-2 equation is the ordinary interior Helmholtz stencil, placed in the ghost row. It refers only to grid 2, so it needs no coupling across grids and no forcing jump on the right-hand side, just −f₂ as usual.
+- Only two short rows couple the grids: [u]=0, with 2 entries, and [κ ∂ₙu]=0.
+- Stencil size:
+  - On rectangular grids, [κ ∂ₙu] needs only about 4 entries (the ghost and first interior line on each side), which fits in the existing stencil.
+  - On curvilinear grids, n·∇ uses up to a 3×3 stencil on each side, at most 18 entries. So the stencil only grows modestly, instead of doubling.
+
+Fourth order: the same idea carries over. The side-2 Helmholtz equation at U₂(0) can go in one of side 2's ghost rows, replacing [c²Δ₄ₕu + f] = 0. The other three conditions ([κ∂ₙu], [κ∂ₙΔu] and [Δ²u]) still couple the grids.
+
+Worked for 20s · done 6:36 AM
+
+❯ You can go ahead and implement your plan for the second-order real case. Let me have a look before you start any testing.
+
+I've implemented the second-order real case for multiple domains, and cgwh builds cleanly. As you asked, I haven't run anything yet.
+
+New function CgWaveHoltz::solveHelmholtzDirectMultiDomain (src/solveHelmholtzDirect.bC:3249, declared in CgWaveHoltz.h). For each frequency it builds a real one-component sparse matrix and solves it with Oges:
+
+1. Stencil: 2·3^d + 1 entries per row (19 in 2D, 55 in 3D), so an interface row can hold a stencil from each side.
+2. Right-hand side:
+   - interior and boundary points get f(freq);
+   - Dirichlet/exact boundaries use the known solution at t=0 when userDefinedKnownSolution is set, and f otherwise;
+   - Neumann ghost points get f; all other ghost rows get 0.
+3. Interior rows: c(domain)² Δₕ + ω² on each grid, with each domain's own wave speed.
+4. Physical boundaries:
+   - Dirichlet/exact: u = g, with the ghost extrapolated to third order;
+   - Neumann: a ghost row n·∇ₕu = g, centred on the boundary point;
+   - any other boundary type aborts.
+5. Interface rows, for each InterfaceInfo (grid 1 ↔ grid 2), point j on grid 2 matched to point i on grid 1 by offset (the same correspondence initializeInterfaces checks):
+   - U₂(−1): side-2 Helmholtz row centred at U₂(0), copied from row U₂(0) before that row is overwritten, with RHS f₂(j);
+   - U₂(0): u₂(0) − u₁(0) = 0, a row that refers to grid 1's global equation number;
+   - U₁(−1): κ₁ n₁·∇ₕu₁ + κ₂ n₂·∇ₕu₂ = 0, using each side's outward normal, with the grid-1 stencil in entries 0–8 and the grid-2 stencil in entries 9–17;
+   - U₁(0): the usual side-1 Helmholtz equation.
+   - Both ghost rows are classified ghost1.
+6. Points where the interface conditions are skipped:
+   - interface end points on a Dirichlet/exact boundary keep their Dirichlet rows;
+   - so do points that aren't discretization points on both sides;
+   - at those points the ghosts on both sides are extrapolated.
+   - At end points on a Neumann boundary, the interface conditions are applied.
+7. Corners are handled by finishBoundaryConditions, with extrapolation of order 3.
+
+Changes to solveHelmholtzDirect:
+- The numberOfDomains()==1 assert is replaced by an error for multiple domains when the solve is complex or there are no material interfaces.
+- The predefined-BC loop now skips interface boundaries instead of aborting.
+- For real solves on grids with material interfaces, it calls the new function and then residual().
+
+Limitations (these abort with a message):
+- order 4;
+- upwinding, superGrid, damping, scattered-field solves;
+- dispersive grids;
+- parallel builds.
+
+Points worth your review:
+1. Interface end points: only grid 1's boundary conditions decide whether an end point counts as a Dirichlet end. That assumes grid 2's corresponding boundary has the same type.
+2. finishBoundaryConditions: I'm assuming it only fills corner (ghost-of-ghost) points and never overwrites the interface ghost rows at the ends of the interface.
+3. Unused stencil entries 9–17 in ordinary rows keep equation number 0 and a zero coefficient. The complex path's extra interpolation entry relies on Oges ignoring these too.
+4. Equation numbers: I call SparseRepForMGF::indexToEquation through a small lambda, eqNum, because the file's indexToEquation(n,i1,i2,i3) macro expands the member call. It uses each grid's own equationOffset, so rows can refer to unknowns on another grid.
+
+When you're happy with it, the first test I'd run is twoSquaresInterfacee4.order2 with ρ=(1,2), κ=(2,3). I'd compare the direct solution with the WaveHoltz fixed-point and Krylov results from your memo, then use the plane-wave interface exact solution with Dirichlet data at t=0.
+
+
+.... trouble running innerOuter ... stops in Yale solver.
+
+me❯ Here is what I learned. I compiled the code on a linux machine and ran somes tests using valgrind. It found a mistake in residual.bC since the kappa array should be indexed by domain and not grid. I fixed this. It also found some uninitialized memory reads in the sparse solver but that example you were running actually ran (results in the memo file). I also ran some other cases such as a double annulus which has not interpolation points and this case ran.
+
+I found and fixed an uninitialized-memory bug in my matrix build. With the fix, the curved interface case (innerOuterFixede4.order2) now runs on the Mac.
+
+The bug. When I fill the interior equations in solveHelmholtzDirectMultiDomain, the temporary coefficient array dCoeff has 19 entries per point, which is the interface row size. assignCoefficients fills only the first 9 (the 3×3 stencil). I then copied all 19 into the matrix. So entries 9–18 of every interior row got garbage values on the diagonal's equation number. Freshly allocated memory on Linux is usually zero, which is why your run worked there. On the Mac the garbage gave the Yale null row. This is probably also the uninitialized read that valgrind flagged in the sparse solver.
+
+The fix (src/solveHelmholtzDirect.bC): dCoeff=0. before each assignCoefficients call, with a comment explaining why.
+
+Your memo command on the Mac after the fix:
+
+┌─────────────────────────────────────────┬──────────────────────────────────────────────────┬───────────────┐
+│                                         │             before (your Linux run)              │ after the fix │
+├─────────────────────────────────────────┼──────────────────────────────────────────────────┼───────────────┤
+│ interface points                        │ 202 with interface conditions, none extrapolated │ same          │
+├─────────────────────────────────────────┼──────────────────────────────────────────────────┼───────────────┤
+│ direct solve residual                   │ —                                                │ 1.6e-10       │
+├─────────────────────────────────────────┼──────────────────────────────────────────────────┼───────────────┤
+│ interface jumps [v], [κ v·n]            │ —                                                │ 0, 1.8e-14    │
+├─────────────────────────────────────────┼──────────────────────────────────────────────────┼───────────────┤
+│ WaveHoltz (GMRES, 28 its) residual      │ 3.3e-9                                           │ 3.1e-9        │
+├─────────────────────────────────────────┼──────────────────────────────────────────────────┼───────────────┤
+│ difference between WaveHoltz and direct │ 6.5e-9                                           │ 2.2e-9        │
+└─────────────────────────────────────────┴──────────────────────────────────────────────────┴───────────────┘
+
+The Linux run probably carried small garbage values (or the kappa(grid) bug you fixed), which would explain why its difference is slightly larger.
+
+One thing to watch: the direct residual here is 1.6e-10, compared with about 1e-13 on the matching-interface grids. I haven't looked into it. My guess is conditioning or the Yale solve on the overset grid, not the interface equations, since the jumps are at round-off.
+
+I didn't rerun the matching-interface cases. The change only zeroes entries that should have been zero, so they shouldn't be affected.
+
+
+**************************************
+***** Tues Dec 1, 2026
+
+>>>>>>>>>> MULTI DOMAIN WAVEHOLTZ:
+
+
+What already exists
+- runsWaveHoltz/gaussian/gaussian.cmd already accepts -numDomains, -rho, -kappa and the GDM options.
+- The WaveHoltz residual (src/residual.bC) uses each domain's own wave speed. It also has an interface check that prints [v] and [κ v·n].
+- The direct Helmholtz solver only handles one domain: solveHelmholtzDirect.bC:2089 asserts numberOfDomains()==1, so any -go=d… option aborts on two-domain grids.
+- getHelmholtzForcing.bC stops with "finish me for dispersion".
+- The matlab output writes only one wave speed, cd(0) (a "FIX ME" in CgWaveHoltz.C).
+
+Quick runs on twoSquaresInterfacee4.order2, Gaussian source, ω=2, explicit, order 2:
+- With equal materials and with ρ=(1,2), κ=(2,3), both Krylov (4 iterations) and fixed-point (6 iterations) converged.
+- The reported residuals were 3e-7 to 8e-7 (Krylov) and 5e-10 (fixed-point). The interface jumps were round-off.
+- These numbers may not mean much yet. The interface residual code has problems, and the main issue is that I had no reference solution to check against.
+- The run files are in /private/tmp/claude-501/-Users-henshaw-Dropbox-research-cgwave/5fb212d8-0bbc-4a42-a186-4f07dfa2d6aa/scratchpad/wh.
+
+Problems in the interface residual code (residual.bC, around lines 818–864), from reading it:
+- kappa(grid1)/kappa(grid2) index κ by grid, but κ is stored by domain. It should be kappa(cg.domainNumber(grid)).
+- There are index typos: vx2(Jb1,Ib2,Ib3) and normal2(Jb1,Jb2,Ib3,1) mix the two grids' indices, and resFlux(…,freq) takes 4 indices on a 3D array.
+- The derivatives are taken over all frequency components but stored in single-component arrays.
+- It only works in 2D (assert).
+
+Points for a plan
+1. Reference solutions for two domains.
+   - The plane-wave interface and disk-scattering solutions are already time-harmonic for non-dispersive materials.
+   - Their real and imaginary parts each satisfy a real Helmholtz problem. So they could verify multi-domain WaveHoltz with exact outer boundary data, which would also need boundary forcing in cgwh.
+2. Dispersive WaveHoltz is a bigger change.
+   - With GDM, χ̂(iω) is complex. So even for real forcing, the periodic solution is Re(û e^{iωt}) = û_r cos ωt − û_i sin ωt.
+   - The current filter, cos(ωt)−1/4 on u and u_t, only extracts a solution of the form u(x)cos ωt.
+   - Two things need working out from the paper's framework: how to filter both the cos and sin parts (or use a complex iteration), and whether P and P_t belong in the iterated state.
+   - The exact solutions would also need a "real ω, complex k" mode. The current classes fix a real k and find a complex s; evaluateComplexWaveNumber already does the other direction.
+3. Docs: cgwhDoc.tex has no section on multiple domains or dispersion yet.
+
+Where would you like to start? Two options are reading the paper and writing up the multi-domain and dispersive formulation in cgwhDoc.tex, or fixing the residual and verifying multi-domain WaveHoltz against an exact solution.
+
+❯ I have fixed the typos in residual.bC. You have found my initial tests for two domin problems in runsWaveHoltz/gaussian/memo. I have made a few changes to get these to work. The next step is to fix solveHelmholtzDirect.bC to handle multiple domains. These means that we need to add the interface conditions to this solver. The problem is that currently, for real valued solutions, the direct Helmholtz solver can use the predefined equations and boundary conditions in the Oges solver. Oges does not support interface conditions. This means that when there are interface conditions we will need to build the sparse equations directly. I think this approach can follow the way that the implicit time-stepping equations are created in implicit.bC. Can you make a plan for changing solveHelmholtzDirect.bC to handle multiple domains?
+
+  Ran 6 shell commands
+
+I'm checking how Oges numbers equations across grids, since the interface equations on one grid must refer to unknowns on the grid across the interface.
+
+  Ran 3 shell commands
+
+The global equation numbering already allows equations on one grid to refer to unknowns on another. Now reading the main paths of solveHelmholtzDirect.
+
+  Ran 2 shell commands
+
+Now checking which discrete interface conditions the time-stepping code uses, so the direct solver can use the same ones.
+
+  Ran 3 shell commands
+
+Plan: interface conditions in solveHelmholtzDirect.bC
+
+Where things stand
+
+- Two paths:
+  - Real path (solveComplex=false): Oges builds the equations from its predefined heatEquationOperator with Dirichlet/Neumann boundary conditions. It uses a single wave speed, cd(0).
+  - Complex path (solveComplex = filterTimeDerivative): fills a 2-component coefficient matrix itself (Laplacian, Dirichlet, Neumann, EM RBCs, superGrid, upwinding). It also uses a single cSq.
+- Two-domain grids are rejected:
+  - assert(cg.numberOfDomains()==1) at line 2089;
+  - the boundary-condition loop aborts on interfaceBoundaryCondition;
+  - formImplicitTimeSteppingMatrix in implicit.bC has the same assert.
+- Overture already supports coupling across grids.
+  - The coefficient grid function numbers equations globally: each grid's sparse->equationOffset is set in setIsACoefficientMatrix.
+  - So an equation on grid 1 can refer to an unknown on grid 2 through coeff[grid2].sparse->indexToEquation(n,j1,j2,j3). Oges and PETSc only see global equation numbers.
+  - This is how interpolation equations already refer to donor grids.
+- InterfaceInfo (assignInterfaceBoundaryConditions.bC) already stores the matching grid1/grid2 boundary index ranges and checks them. Interpolation never crosses domains, so Oges's interpolation equations on the full cg should still be correct.
+
+Discrete equations at an interface
+
+Use the same conditions as the time-stepping code (gdmInterface.tex). Then the WaveHoltz fixed point and the direct solution satisfy the same discrete equations. Time derivatives become ∂t² → −ω².
+
+Second order. For each matching pair of interface points, the unknowns are U₁(0), U₂(0), U₁(−1) and U₂(−1), and the four rows are:
+
+┌────────┬────────────────────────────────────────────────────┐
+│  row   │                      equation                      │
+├────────┼────────────────────────────────────────────────────┤
+│ U₁(0)  │ Helmholtz equation on side 1: c₁²Δₕu₁ + ω²u₁ = −f₁ │
+├────────┼────────────────────────────────────────────────────┤
+│ U₂(0)  │ [u] = 0: u₂(0) − u₁(0) = 0                         │
+├────────┼────────────────────────────────────────────────────┤
+│ U₁(−1) │ [κ ∂ₙu] = 0                                        │
+├────────┼────────────────────────────────────────────────────┤
+│ U₂(−1) │ [c²Δₕu + f] = 0                                    │
+└────────┴────────────────────────────────────────────────────┘
+
+- Together these imply the Helmholtz equation on side 2.
+- At the fixed point, the time-stepping code's impedance-weighted average gives the same equations: once the compatibility condition holds, the two sides' residuals are equal.
+
+Fourth order.
+- The unknowns are U₁(0), U₂(0) and two ghost lines on each side. The interface-point rows are as above.
+- The four ghost rows are the conditions in eq:gdmInterfaceDiscrete4:
+  - [κ n·∇₄ₕu] = 0;
+  - [c²Δ₄ₕu + f] = 0;
+  - [κ(c² n·∇₂ₕΔ₂ₕu + ∂ₙf)] = 0;
+  - [c⁴Δ²₂ₕu + c²Δf − ω²f] = 0.
+- Unlike the time-stepping code, which uses two stages and treats some cross terms explicitly, all four are solved together. The matrix is exact rather than iterated.
+
+Right-hand sides: jumps of f and its derivatives (Δf, ∂ₙf), computed from the forcing grid function. They are zero for the exact-solution tests, which only have boundary data.
+
+Ends of the interface (where it meets a physical boundary): Dirichlet keeps the boundary equation, and the corner ghost points are extrapolated. This needs checking against what assignInterfaceBoundaryConditions does.
+
+Implementation steps
+
+1. Choosing the path. If any grid has an interface boundary condition, use a filled matrix (with your own coefficients) for the real case too, instead of the predefined equations. Keep the predefined path for single-domain problems so existing results don't change.
+2. Per-domain coefficients: use cd(cg.domainNumber(grid)) and kappa(domain) everywhere: Laplacian, ω², printing. Remove the assert.
+3. Generic coefficient fill, refactoring the complex path's macros:
+   - Laplacian + ω²;
+   - Dirichlet / Neumann / extrapolation;
+   - classify and equation numbers.
+   - Write them for numberOfComponents = 1 (real) or 2 (complex), so the complex case can reuse everything later.
+4. New fill for the interface equations, in a separate file such as fillInterfaceEquations.bC, as a CgWave member so implicit.bC can use it later:
+   - loop over InterfaceInfo, and use its index ranges to match grid-1 and grid-2 points;
+   - build the derivative stencils (normal derivative, Δ, n·∇Δ, Δ²; rectangular and curvilinear) from the operator coefficient arrays and the metrics on each side;
+   - write the grid-2 entries with grid-2's global equation numbers;
+   - set classify = ghost1 on the interface rows so they have a right-hand side.
+   - The stencil formulas already in implicit.bC (Laplacian squared, n·∇Δ from laplacianCoefficients.mpl) can be reused.
+5. Stencil size: interface rows hold two stencils, so with interfaces use stencilSize = 2·(orderOfAccuracy+1)^d + 1.
+   - That is 19 / 51 in 2D and 55 / 251 in 3D, for orders 2 / 4.
+   - It applies to every row, which doubles memory only when there are interfaces.
+6. RHS assembly: Dirichlet data from the known solution, as now; interface-row RHS from the jumps of f.
+7. Residual: check that residual() reports the interface jumps correctly with your fixes. Add a check of the direct solution's own residual in the interface rows.
+
+Verification
+
+For a non-dispersive real problem, the exact solution at any fixed time t₀, u(x,t₀) = Re(û e^{−iωt₀}), solves a real Helmholtz problem. So both the plane-wave interface and disk scattering solutions can be used directly, with Dirichlet data from the known solution at t=0. Order of tests:
+
+1. twoSquaresInterface order 2: -known=pwi, plus the Gaussian source from your memo. Compare with WaveHoltz fixed-point and Krylov results.
+2. twoNonSquaresInterface: curvilinear interface code, same points.
+3. innerOuterFixed: curved interface on overset grids, with disk scattering. Then convergence tables at orders 2 and 4.
+4. 3D twoBoxesInterface.
+5. A checkWaveHoltz test (-go=d… on a two-domain grid) and a section in cgwhDoc.tex.
+
+Later work, outside this plan
+
+- Complex/GDM: the same interface fill with complex coefficients. The compatibility conditions pick up a (1+χ̂(iω)) factor, and the Helmholtz equation becomes −ω²(1+Σχ̂)û = c²Δû + f.
+- Implicit time-stepping for multiple domains: reuse the interface fill in formImplicitTimeSteppingMatrix.
+- Parallel: interface rows need grid-2 metrics on the processor that owns them, so build and test in serial first.
+
+Questions for you
+
+1. Which row gets which equation. I'd follow the time-stepping assignment above. The other option is the Helmholtz equation on both sides at the interface, with the jumps in the ghost rows. Do you want to match exactly what WaveHoltz converges to, including the fourth-order ghost conditions?
+2. Order 4: is the direct solver expected to match the time-stepping's discrete fixed point to tolerance, given the modified-equation corrections and adjusted ω? Or only to agree to discretization error?
+
+
+
+>>>>>>>>>>>>>>>>>>>>>>>>>
+
+
+me> I have comitted the current version
+
+Thanks. These are the items from this work that are still open:
+
+- Upwinding on the original innerOuter grids: the issue near interpolation points close to the interface. It probably also explains the large order-4 error on innerOuterFixede2.
+- Non-zero errors at t=0 in the diskScat* check files: 6.5e-5 at order 2 and 2.2e-7 at order 4. If this gets fixed, those check files will need regenerating with -replace.
+- 3D order-4 Neumann GDM: the edge and corner treatment in cornersWave.
+- CBC with GDM: the compatibility conditions still leave out the −α_P P_tt term.
+- runs/tz/tz.cmd: it still hardcodes the GDM domain names leftDomain/rightDomain.
+
+Let me know which one you'd like to take on next.
+
+
+
 **************************************
 ***** Sun Nov 29, 2026
 
@@ -141,7 +1447,7 @@ Max errors at t=0.5 with upwinding (same parameters as your memo examples):
 - Order 2 has ratios of about 3.9. Order 4 has ratios of about 13–17 from e4 to e16.
 - Order-4 e2 is a large outlier (6e-3). It's probably just too coarse for the .order4.ng3 grid, but you may want to look at it.
 - Long runs to t=5 on e8 with upwinding stay bounded. Without upwinding these runs went unstable. Final max errors were about 3e-3 at order 2, 7e-7 at order 4, and 4e-7 at order 4 GDM.
-  
+
 
 >>>>>>>>>>>>> GDM and non-GDM disk eigenmodes <<<<<<<<<<<<<<<<<
 

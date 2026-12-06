@@ -1,0 +1,16 @@
+\begin{table}[H]\tableFont % you should set \tableFont to \footnotesize or other size
+% \newcommand{\num}[2]{#1e{#2}} % use this command to set the format of numbers in the table.
+\tableColour  % use this command to set the colour in the table.
+\begin{center}
+\begin{tabular}{|l|c|c|c|} \hline 
+grid  & N &  $ u $ & r \\ \hline 
+twoSquaresInterface2 &     2 & \num{1.2}{-3} &        \\ \hline
+twoSquaresInterface4 &     4 & \num{9.2}{-5} & 13.12  \\ \hline
+twoSquaresInterface8 &     8 & \num{6.4}{-6} & 14.38  \\ \hline
+twoSquaresInterface16 &    16 & \num{4.2}{-7} & 15.33  \\ \hline
+twoSquaresInterface32 &    32 & \num{2.6}{-8} & 15.77  \\ \hline
+    rate             &       &  $3.87$       &       \\ \hline
+\end{tabular}
+\caption{CgWave, planeWaveInterface, max norm, order=$4$, ts=explicit, orderInTime=-1, $t=.5$, cfl=$0.9$, upwind=0, nuc=1, bcScat=5, bc=e, bcApproach=oneSided, meApproach=std, -known=planeWaveInterface,   , rho=[1,2], kappa=[2,3], Sun Nov 29 12:58:31 2026}\label{table:pwiTwoSquaresOrder4}
+\end{center}
+\end{table}

@@ -55,6 +55,7 @@ int CgWave::adjustTimeStepAndFrequencies( const int it, Real & nextTimeToPlot )
   IntegerArray & gridIsImplicit     = dbase.get<IntegerArray>("gridIsImplicit");
   const RealArray & bImp            = dbase.get<RealArray>("bImp");
   const RealArray & cImp            = dbase.get<RealArray>("cImp");  
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
   
   // adjust dt to reach tFinal
   // dt = tFinal/numberOfTimeSteps;
@@ -184,6 +185,18 @@ int CgWave::adjustTimeStepAndFrequencies( const int it, Real & nextTimeToPlot )
       // Adjustment for damping with implicit time-stepping 
       damp = dampSave*( frequencyArraySave(0)*dts )/tan(frequencyArray(0)*dts);
 
+      // GDM: adjust a1 and b1 (coefficients of first time-derivatives) for implicit time-stepping  *new* Dec 5, 2026
+      //   factor = omega*dt*A/sin(omegaTilde*dt),  A = beta2 + 2*alpha2*cos(omegaTilde*dt)  (= omega*dt/tan(omegaTilde*dt) for alpha2=1/2)
+      //   (see the section on implicit time-stepping for the GDM equations in cgWave.pdf)
+      {
+        Real & gdmD0tFactor = dbase.get<Real>("gdmD0tFactor");
+        const Real wt = frequencyArray(0)*dts;
+        const Real A = beta2 + 2.*alpha2*cos(wt);
+        gdmD0tFactor = frequencyArraySave(0)*dts*A/sin(wt);
+        if( dispersionModel!=noDispersion )
+          printF("adjustTimeStepAndFrequencies: GDM: implicit: scale a1,b1 by gdmD0tFactor=%14.6e\n",gdmD0tFactor);
+      }
+
       if( false )
       {
         for( int freq=0; freq<numberOfFrequencies; freq++ )
@@ -238,6 +251,14 @@ int CgWave::adjustTimeStepAndFrequencies( const int it, Real & nextTimeToPlot )
        
        // Adjustment for damping with explicit time-stepping 
        damp = dampSave/( cos(frequencyArray(0)*dts/2) );
+
+       // GDM: adjust a1 and b1 (coefficients of first time-derivatives) for explicit time-stepping *new* Dec 5, 2026
+       {
+         Real & gdmD0tFactor = dbase.get<Real>("gdmD0tFactor");
+         gdmD0tFactor = 1./cos(frequencyArray(0)*dts/2);
+         if( dispersionModel!=noDispersion )
+           printF("adjustTimeStepAndFrequencies: GDM: explicit: scale a1,b1 by gdmD0tFactor=%14.6e\n",gdmD0tFactor);
+       }
 
        for( int freq=0; freq<numberOfFrequencies; freq++ )
        {

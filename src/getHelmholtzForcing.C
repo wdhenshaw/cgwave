@@ -120,10 +120,13 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
     const int assignCornerGhostPoints = bcApproach==useCompatibilityBoundaryConditions ||
                                                                             bcApproach==useLocalCompatibilityBoundaryConditions;
 
-    int cur=0, prev=0; // fix me for dispersion
-    if( dispersionModel!=noDispersion )
+  // For dispersive grids getBcOptParameters passes pointers to the polarization arrays (time levels cur, prev).
+  // These are not used when filling the BC right-hand sides for the direct Helmholtz solver (assignBCForImplicit=2),
+  // since the Helmholtz forcing only enters the equation for u. *wdh* Dec 5, 2026
+    int cur=0, prev=0;
+    if( dispersionModel!=noDispersion && !dbase.get<int>("solveHelmholtzDirect") )
     {
-        printF("getHelmholtzForcing:ERROR: finish me for dispersion\n");
+        printF("getHelmholtzForcing:ERROR: finish me for dispersion (only implemented for the direct Helmholtz solver)\n");
         OV_ABORT("error");
     }
 
@@ -215,7 +218,8 @@ int CgWave::getHelmholtzForcing( realCompositeGridFunction & f  )
                 numberOfFrequencies,             // ipar(18)
                 assignCornerGhostPoints,         // ipar(19)
                 orderOfExtrapolation,            // ipar(20)
-                dispersionModelThisGrid
+                dispersionModelThisGrid,         // ipar(21)
+                (dispersionModelThisGrid ? getNumberOfPolarizationVectors(grid) : 0)  // ipar(22) *new* Dec 5, 2026
                                       };
             Real cEM2 = c;
             if( solveHelmholtz ) 

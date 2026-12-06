@@ -27,6 +27,7 @@ CgWaveHoltz( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn),
 {
 
   dbase.put<int>("debug")=0;
+  dbase.put<Real>("relDiffPolarization")=-1.;  // GDM: rel-max-diff between WaveHoltz P and chiHat*uHat/alphaP (-1 = not computed)
   dbase.put<int>("cgWaveDebugMode")=0;
 
   real & omega = dbase.put<real>("omega")=30.1;
@@ -1157,6 +1158,8 @@ int CgWaveHoltz::outputCheckFile( const RealArray & maxResArray, const Real erro
     fPrintF(checkFile,"maxResImag=%8.2e;\n",maxResArray(1));
   }
   fPrintF(checkFile,"errorBetweenWaveHoltzAndHelmholtz=%9.3e;\n",errorBetweenWaveHoltzAndHelmholtz);
+  if( dbase.get<Real>("relDiffPolarization")>=0. )  // GDM full-state WaveHoltz *new* Dec 6, 2026
+    fPrintF(checkFile,"relDiffPolarization=%9.3e;\n",dbase.get<Real>("relDiffPolarization"));
 
   // fPrintF(checkFile,"numberOfStepsPerSolve=%d;\n",numberOfStepsPerSolve);
   // fPrintF(checkFile,"numEigsRequested=%d;\n",numEigsToCompute);
@@ -1556,12 +1559,12 @@ getPointsPerWaveLength( const Real omega, const Real epsr,
   // -- Compute points-per-wavelength --- 
   RealArray & dxMinMax = cgWave.dbase.get<RealArray>("dxMinMax");
 
-  // For now compute the PPW based on the largest c over all domains. 
+  // For now compute the PPW based on the smallest over all domains. 
   // We could instead compute a PPW per domain.
-  Real c=0.;
+  Real c=REAL_MAX;
   for( int domain=0; domain<cg.numberOfDomains(); domain++ )
   {
-    c = max(c,cd(domain));
+    c = min(c,cd(domain));
   }
   // assert( cg.numberOfDomains()==1 );
   // const Real & c = cd(domain);  

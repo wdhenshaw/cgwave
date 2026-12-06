@@ -24,7 +24,7 @@ buildGrids: grids/square16.order2.hdf grids/square16.order4.ng3.hdf grids/square
             grids/box1.order2.hdf grids/box1.order4.hdf grids/nonBox1.order2.hdf grids/nonBox1.order4.hdf \
             grids/sice2.order2.hdf grids/sice2.order4.ng3.hdf grids/sice2.order6.ng4.hdf grids/sice2.order8.ng5.hdf \
             grids/twoSquaresInterfacee1.order2.hdf grids/twoSquaresInterfacee1.order4.hdf grids/twoSquaresInterfacee2.order4.hdf \
-            grids/twoNonSquaresInterfacee1.order2.hdf grids/twoNonSquaresInterfacee1.order4.hdf \
+            grids/twoNonSquaresInterfacee1.order2.hdf grids/twoNonSquaresInterfacee1.order4.hdf grids/twoNonSquaresInterfacee2.order4.hdf \
             grids/twoBoxesInterfacee1.order2.hdf grids/twoBoxesInterfacee1.order4.hdf \
             grids/twoNonBoxesInterfacee1.order2.hdf grids/twoNonBoxesInterfacee1.order4.hdf
 	touch buildGrids
@@ -130,6 +130,10 @@ grids/twoNonSquaresInterfacee1.order2.hdf:
 grids/twoNonSquaresInterfacee1.order4.hdf:
 	$(Overture)/bin/ogen -noplot $(Overture)/sampleGrids/twoSquaresInterface -interp=e -angle=0.0 -prefix=twoNonSquaresInterface -order=4 -factor=1
 	mv twoNonSquaresInterfacee1.order4.hdf grids/
+
+grids/twoNonSquaresInterfacee2.order4.hdf:
+	$(Overture)/bin/ogen -noplot $(Overture)/sampleGrids/twoSquaresInterface -interp=e -angle=0.0 -prefix=twoNonSquaresInterface -order=4 -factor=2
+	mv twoNonSquaresInterfacee2.order4.hdf grids/
 
 grids/twoBoxesInterfacee1.order2.hdf:
 	$(Overture)/bin/ogen -noplot $(Overture)/sampleGrids/twoBoxesInterface -rectangular=1 -interp=e -order=2 -factor=1

@@ -149,6 +149,53 @@
 
       maxDiff = max(urDiff,uiDiff);  // for check file 
       solutionNorm = uNormTotal;     // for check file
+
+      // ---- GDM full-state WaveHoltz: compare the polarization vectors in the iterate with Phat_m = chiHat_m(sigma*i*omega)*uHat/alphaP
+      //      computed from the direct solution uHat *new* Dec 5, 2026
+      const int & numWaveHoltzPolarizationVectors = cgWave.dbase.get<int>("numWaveHoltzPolarizationVectors");
+      if( numWaveHoltzPolarizationVectors>0 )
+      {
+        const Real sigma = -1.;  // must match solveHelmholtzDirect
+        const Real omegaP = cgWave.dbase.get<real>("omega");
+        const Real & viFactorP = cgWave.dbase.get<Real>("viFactor");
+        Real maxPDiff=0., maxP=0.;
+        for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+        {
+          const int numberOfPolarizationVectors = cgWave.getNumberOfPolarizationVectors( grid );
+          if( numberOfPolarizationVectors==0 ) continue;
+          MappedGrid & mg = cg[grid];
+          const int domain = cg.domainNumber(grid);
+          const DispersiveMaterialParameters & dmp = cgWave.getDomainDispersiveMaterialParameters(domain);
+          const Real alphaP = dmp.alphaP>0. ? dmp.alphaP : 1.;
+          OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
+          OV_GET_SERIAL_ARRAY(Real,v[grid],vLocal);
+          OV_GET_SERIAL_ARRAY(Real,uHelmholtz[grid],uHelmholtzLocal);
+          getIndex(mg.gridIndexRange(),I1,I2,I3);
+          bool ok=ParallelUtility::getLocalArrayBounds(v[grid],vLocal,I1,I2,I3);
+          if( !ok ) continue;
+          for( int m=0; m<numberOfPolarizationVectors; m++ )
+          {
+            // chiHat = N/D,  N = a0 + i*a1*sigma*omega,  D = (b0-omega^2) + i*b1*sigma*omega
+            const Real a0=dmp.modelParameters(0,m), a1=dmp.modelParameters(1,m);
+            const Real b0=dmp.modelParameters(2,m), b1=dmp.modelParameters(3,m);
+            const Real nr=a0, ni=a1*sigma*omegaP, dr=b0-omegaP*omegaP, di=b1*sigma*omegaP, dSq=dr*dr+di*di;
+            const Real chir=(nr*dr+ni*di)/dSq, chii=(ni*dr-nr*di)/dSq;
+            FOR_3D(i1,i2,i3,I1,I2,I3)
+            {
+              if( maskLocal(i1,i2,i3)<=0 ) continue;
+              const Real ur=uHelmholtzLocal(i1,i2,i3,0), ui=uHelmholtzLocal(i1,i2,i3,1);
+              const Real pr=(chir*ur-chii*ui)/alphaP, pi=(chir*ui+chii*ur)/alphaP;
+              maxP     = max(maxP,max(fabs(pr),fabs(pi)));
+              maxPDiff = max(maxPDiff,max(fabs(vLocal(i1,i2,i3,2+2*m)-pr),fabs(viFactorP*vLocal(i1,i2,i3,3+2*m)-pi)));
+            }
+          }
+        }
+        maxP     = ParallelUtility::getMaxValue(maxP);
+        maxPDiff = ParallelUtility::getMaxValue(maxPDiff);
+        printF("solveHelmholtz: GDM: rel-max-diff in P=%8.2e, max|Phat|=%8.2e (between WaveHoltz and chiHat*uHat/alphaP from the direct solution)\n",
+               maxPDiff/max(maxP,REAL_MIN*100),maxP);
+        dbase.get<Real>("relDiffPolarization") = maxPDiff/max(maxP,REAL_MIN*100);  // saved in the check file
+      }
     }
 
     errorBetweenWaveHoltzAndHelmholtz = maxDiff;
@@ -1088,7 +1135,22 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
 
       cpuSolveHelmholtz = getCPU()-cpu0;
 
-      uHelmholtz = q;
+      if( uHelmholtz.getComponentBound(0)==q.getComponentBound(0) )
+        uHelmholtz = q;
+      else
+      {
+        // uHelmholtz has extra components (GDM full-state WaveHoltz: polarization vectors), copy (ur,ui) *new* Dec 5, 2026
+        uHelmholtz=0.;
+        const int numCompQ = q.getComponentBound(0)-q.getComponentBase(0)+1;
+        for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+        {
+          OV_GET_SERIAL_ARRAY(Real,q[grid],qLocal);
+          OV_GET_SERIAL_ARRAY(Real,uHelmholtz[grid],uHelmholtzLocal);
+          getIndex(cg[grid].dimension(),I1,I2,I3);
+          for( int ic=0; ic<numCompQ; ic++ )
+            uHelmholtzLocal(I1,I2,I3,ic) = qLocal(I1,I2,I3,ic);
+        }
+      }
       helmholtzFromDirectSolverWasComputed=true;
 
       // --- RESIDUAL IS NOW CALLED IN THE DHS SOLVER ---

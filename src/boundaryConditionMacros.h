@@ -89,7 +89,8 @@
     numberOfFrequencies,             // ipar(18)
     assignCornerGhostPoints,         // ipar(19)
     orderOfExtrapolation,            // ipar(20)
-    dispersionModelThisGrid
+    dispersionModelThisGrid,         // ipar(21)
+    (dispersionModelThisGrid ? getNumberOfPolarizationVectors(grid) : 0)  // ipar(22) *new* Dec 5, 2026
                };
 
   Real cEM2 = c;

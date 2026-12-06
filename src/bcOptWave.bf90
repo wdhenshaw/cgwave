@@ -712,13 +712,9 @@ end do
         if( mask(i1,i2,i3).ne.0 )then
          
           ! --- get the RHS to the Dirichlet BC ---
-          x=xy(i1,i2,i3,0)
-          y=xy(i1,i2,i3,1)
-          if( nd.eq.3 )then
-            z=xy(i1,i2,i3,2)
-          end if
+          ! Note: xy is only valid for grids with vertices (TZ or known solutions), 
+          !       do not access it otherwise (e.g. Cartesian grids with zero BC data) *fixed* Dec 5, 2026
 
-          ! *** FIX THIS ***
           if( assignTwilightZone.eq.1 )then
 
             if( nd.eq.2 )then
@@ -739,6 +735,11 @@ end do
           else if( assignKnownSolutionAtBoundaries.eq.1 )then
             ! -- we set inhomogeneous Dirichlet values for some known solutions 
             if( knownSolutionOption.eq.planeWave )then
+              x=xy(i1,i2,i3,0)
+              y=xy(i1,i2,i3,1)
+              if( nd.eq.3 )then
+                z=xy(i1,i2,i3,2)
+              end if
               getDispersivePlaneWave(x,y,z,t,ubv,pbv)
             end if
           else
@@ -780,7 +781,24 @@ end do
   else
 
     ! --- no forcing ----
-    if( numGhost.eq.1 )then
+    if( dispersionModel.ne.noDispersion .and. numberOfPolarizationVectors.gt.0 )then
+      ! dispersive: u=0 and P_m=0 on the boundary (the time-harmonic relation P_m = chi_m*u/alphaP), extrapolate ghost *new* Dec 5, 2026
+      beginLoops3d()
+        u(i1,i2,i3,uc)=0.
+        do iv=0,numberOfPolarizationVectors-1
+          p(i1,i2,i3,iv)=0.
+        end do
+        do ghost=1,numGhost
+          j1=i1-is1*ghost
+          j2=i2-is2*ghost
+          j3=i3-is3*ghost
+          u(j1,j2,j3,uc) = EXTRAP(u,j1+is1,j2+is2,j3+is3,uc,is1,is2,is3) 
+          do iv=0,numberOfPolarizationVectors-1
+            p(j1,j2,j3,iv) = EXTRAP(p,j1+is1,j2+is2,j3+is3,iv,is1,is2,is3) 
+          end do
+        end do
+      endLoops3d()
+    else if( numGhost.eq.1 )then
       ghost=1
       beginLoops3d()
         ! --- Dirichlet BC ---
@@ -3627,6 +3645,27 @@ end do ! end edgeDirection
       end if
 
 
+    else if( bc(side,axis) == interfaceBoundaryCondition )then
+
+      ! ============== MATERIAL INTERFACE *new* Dec 2, 2026 =============
+      if( assignBCForImplicit.eq.1 .or. assignBCForImplicit.eq.2 )then
+        ! Implicit time-stepping (=1, *new* Dec 4, 2026) or direct Helmholtz solve (=2): the boundary (interface)
+        ! points keep the RHS of the interior equation. Set the RHS on the ghost lines to zero: the RHS for the
+        ! interface equations is assigned in CgWave::fillInterfaceRHS (which knows the matching points on the
+        ! other side of the interface).
+        beginLoops3d()
+          do ghost=1,numGhost
+            j1=i1-is1*ghost
+            j2=i2-is2*ghost
+            j3=i3-is3*ghost
+            u(j1,j2,j3,uc) = 0.
+          end do  
+        endLoops3d()        
+      else
+        write(*,'("bcOptWave:ERROR: implicit time-stepping with material interfaces is not implemented yet -- finish me")') 
+        stop 6667
+      end if
+
     else if( bc(side,axis) > 0 )then
 
       write(*,'("bcOptWave:fill RHS for direct Helmholtz solver, unexpected boundaryCondition=",i4)') bc(side,axis)
@@ -4200,6 +4239,9 @@ subroutine NAME( ARGLIST() )
     getDispersiveBoundaryForcing=1
  
     ! initializeDispersivePlaneWave()
+  else if( dispersionModel .ne. noDispersion )then
+    ! get the number of polarization vectors (so that P is assigned on Dirichlet boundaries) *new* Dec 5, 2026
+    numberOfPolarizationVectors = ipar(22)
   end if  
 
   if( t.le.3*dt .and. debug.gt.1 )then

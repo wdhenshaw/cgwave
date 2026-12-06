@@ -3,12 +3,13 @@
 An exact solution to the Helmholtz equation on a square domain $[0,1]^2$ is
 given by the trigonometric function 
 \bas
-   u_e(\xv,t) \eqdef \sin( k_x x) \, \sin( k_y y) \, \cos(\omega t), \\
+   u_e(\xv) \eqdef \sin( k_x x) \, \sin( k_y y) , 
 \eas
-where the forcing function is
+where the forcing function in~\eqref{eq:Helmholtz} is
 \bas
-  f(\xv,t) = \Big( -\omega^2 + c^2( k_x^2 + k_y^2) \Big) u_e(\xv,t)
+  f(\xv) = \Big( \omega^2 - c^2( k_x^2 + k_y^2) \Big) u_e(\xv) .
 \eas
+The corresponding time-periodic solution of the wave equation~\eqref{eq:WaveIBVP} is $w=u_e(\xv)\cos(\omega t)$.
 This solution is also used on other domains in which case we allow for in-homogeneous BCs.
 
 \mni

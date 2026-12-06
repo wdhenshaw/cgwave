@@ -38,6 +38,121 @@ void bcOptWave( const int&nd,
 /// \brief Take an implicit time step to new time t
 /// \param t (input) : new time
 // ============================================================================================
+// =========================================================================================================
+/// \brief Implicit time-stepping for the GDM equations: return the coefficients gam_m in the local solve
+///      P_m^{n+1} = gam_m U^{n+1} + R_m
+///  (see the section "Implicit time-stepping (second order in time)" for the GDM equations in cgWave.pdf).
+/// \param firstStep (input) : if true return the coefficients gam_{m,f} for the implicit first step.
+/// \param gam (output) : gam(m), m=0,..,numberOfPolarizationVectors-1 (length 0 for a non-dispersive grid).
+/// \param alphaP (output) : alphaP for this grid.
+///  Note: the a0,a1 coefficients are scaled by 1/alphaP as in getGDMParameters (gdmParOption=1).
+///  *new* Dec 5, 2026
+// =========================================================================================================
+int CgWave::
+getImplicitGDMCoefficients( const int grid, const bool firstStep, RealArray & gam, Real & alphaP )
+{
+  gam.redim(0);
+  alphaP=0.;
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion || !isDispersive(grid) )
+    return 0;
+
+  const real & dt          = dbase.get<real>("dt");
+  const RealArray & cImp   = dbase.get<RealArray>("cImp");
+  const Real alpha2 = cImp(-1,0);
+
+  const DispersiveMaterialParameters & dmp = getDispersiveMaterialParameters(grid);
+  alphaP = dmp.alphaP;
+  const int numberOfPolarizationVectors = dmp.numberOfPolarizationVectors;
+  gam.redim(numberOfPolarizationVectors);
+  const Real dtSq=dt*dt;
+  for( int m=0; m<numberOfPolarizationVectors; m++ )
+  {
+    Real a0=dmp.modelParameters(0,m), a1=dmp.modelParameters(1,m);
+    const Real b0=dmp.modelParameters(2,m), b1=dmp.modelParameters(3,m);
+    if( alphaP>0. ){ a0/=alphaP; a1/=alphaP; }  // scale as in getGDMParameters (gdmParOption=1)
+    // WaveHoltz: adjust a1 and b1 for time-discretization errors (factor=1 otherwise)
+    const Real & gdmD0tFactor = dbase.get<Real>("gdmD0tFactor");
+    a1 *= gdmD0tFactor;
+    const Real b1Adj = b1*gdmD0tFactor;
+
+    if( !firstStep )
+      gam(m) = ( alpha2*a0*dtSq + .5*a1*dt )/( 1. + .5*dt*b1Adj + alpha2*b0*dtSq );
+    else
+      gam(m) = ( alpha2*a0*dtSq )/( 1. + alpha2*b0*dtSq );
+  }
+  return 0;
+}
+
+// =========================================================================================================
+/// \brief Implicit time-stepping for the GDM equations: return the extra term alphaP*sum_m gam_m in the diagonal
+///   of the implicit matrix for this grid (zero for a non-dispersive grid). *new* Dec 5, 2026
+// =========================================================================================================
+Real CgWave::
+getImplicitGDMDiagonal( const int grid )
+{
+  RealArray gam;
+  Real alphaP;
+  getImplicitGDMCoefficients( grid, false, gam, alphaP );
+  Real diag=0.;
+  for( int m=0; m<gam.getLength(0); m++ )
+    diag += alphaP*gam(m);
+  return diag;
+}
+
+// =========================================================================================================
+/// \brief Implicit time-stepping for the GDM equations: after the implicit solve for U^{n+1}, evaluate
+///      P_m^{n+1} = gam_m U^{n+1} + R_m
+///   where R_m has been saved in P_m^{n+1} by advWave. The values are assigned at points with mask>0 (as in advWave);
+///   the interpolation and ghost points of P are assigned later by applyBoundaryConditions.
+/// \param next (input) : time level of the new solution.
+/// \param firstStep (input) : true for the implicit first step (use gam_{m,f}).
+///  *new* Dec 5, 2026
+// =========================================================================================================
+int CgWave::
+updateImplicitPolarization( const int next, const bool firstStep )
+{
+  const DispersionModelEnum & dispersionModel = dbase.get<DispersionModelEnum>("dispersionModel");
+  if( dispersionModel==noDispersion )
+    return 0;
+
+  const IntegerArray & gridIsImplicit  = dbase.get<IntegerArray>("gridIsImplicit");
+  realCompositeGridFunction *& u = dbase.get<realCompositeGridFunction*>("ucg");
+
+  Index I1,I2,I3;
+  for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+  {
+    if( !gridIsImplicit(grid) || !isDispersive(grid) )
+      continue;
+
+    RealArray gam;
+    Real alphaP;
+    getImplicitGDMCoefficients( grid, firstStep, gam, alphaP );
+    const int numberOfPolarizationVectors = gam.getLength(0);
+    if( numberOfPolarizationVectors==0 ) continue;
+
+    MappedGrid & mg = cg[grid];
+    OV_GET_SERIAL_ARRAY(int,mg.mask(),maskLocal);
+    OV_GET_SERIAL_ARRAY(Real,u[next][grid],unLocal);
+    realMappedGridFunction & pNext = getDispersionModelMappedGridFunction( grid,next );
+    OV_GET_SERIAL_ARRAY(Real,pNext,pnLocal);
+
+    getIndex(mg.gridIndexRange(),I1,I2,I3);
+    bool ok=ParallelUtility::getLocalArrayBounds(mg.mask(),maskLocal,I1,I2,I3);
+    if( !ok ) continue;
+
+    for( int m=0; m<numberOfPolarizationVectors; m++ )
+    {
+      where( maskLocal(I1,I2,I3)>0 )
+      {
+        pnLocal(I1,I2,I3,m) += gam(m)*unLocal(I1,I2,I3,0);
+      }
+    }
+  }
+  return 0;
+}
+
+
 int CgWave::takeImplicitStep( Real t )
 {
   real cpu0=getCPU();
@@ -193,7 +308,12 @@ int CgWave::takeImplicitStep( Real t )
     bool applyExplicitBoundaryConditions = false; // what should this be ? 
     bool fillImplicitBoundaryConditions  = true;
     // *fixed* Oct 1, 2024: need to pass uc for EM radiation BC
-    applyBoundaryConditions( next,t, rhs, uc, applyExplicitBoundaryConditions, fillImplicitBoundaryConditions ); 
+    applyBoundaryConditions( next,t, rhs, uc, applyExplicitBoundaryConditions, fillImplicitBoundaryConditions );
+
+    // --- material interfaces: RHS for the interface equations (see fillInterfaceEquations) *new* Dec 4, 2026 ---
+    //  Note: t is the new time (t+dt in advance)
+    if( dbase.get<int>("gridHasMaterialInterfaces") )
+      fillInterfaceRHS( rhs, 0, twilightZone, t );
 
     // applyBoundaryConditions( rhs, rhs, t, applyExplicitBoundaryConditions, fillImplicitBoundaryConditions );
   }
@@ -2896,6 +3016,27 @@ int CgWave::formImplicitTimeSteppingMatrix()
 
   const bool addUpwinding = upwind && implicitUpwind;
 
+  // --- implicit time-stepping with dispersive (GDM) materials: only second-order in time, no implicit upwinding or superGrid *new* Dec 5, 2026
+  {
+    bool hasDispersion=false;
+    for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+      hasDispersion = hasDispersion || ( gridIsImplicit(grid) && isDispersive(grid) );
+    if( hasDispersion && ( orderOfAccuracyInTime!=2 || addUpwinding || useSuperGrid ) )
+    {
+      printF("CgWave::formImplicitTimeSteppingMatrix:ERROR: implicit time-stepping with dispersive materials is only implemented for\n"
+             "   orderInTime=2 without implicit upwinding or superGrid: orderInTime=%d, implicitUpwind=%d, useSuperGrid=%d\n",
+             orderOfAccuracyInTime,(int)addUpwinding,useSuperGrid);
+      OV_ABORT("finish me");
+    }
+    if( hasDispersion )
+    {
+      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+        if( isDispersive(grid) )
+          printF("formImplicitTimeSteppingMatrix: grid=%d is dispersive: extra diagonal term alphaP*sum gam_m = %12.4e (dt=%9.3e)\n",
+                 grid,getImplicitGDMDiagonal(grid),dt);
+    }
+  }
+
   const BoundaryConditionApproachEnum & bcApproach  = dbase.get<BoundaryConditionApproachEnum>("bcApproach");
 
   FILE *& debugFile  = dbase.get<FILE*>("debugFile");
@@ -2944,8 +3085,13 @@ int CgWave::formImplicitTimeSteppingMatrix()
   }
 
   int domain=0;
-  const Real & c = cd(domain);
-  assert( cg.numberOfDomains()==1 );
+  const Real & c = cd(domain);   // (only used for output and the predefined equations)
+  const int & gridHasMaterialInterfaces = dbase.get<int>("gridHasMaterialInterfaces");
+  if( cg.numberOfDomains()>1 && !gridHasMaterialInterfaces )
+  {
+    printF("CgWave::formImplicitTimeSteppingMatrix:ERROR: numberOfDomains=%d but there are no material interfaces\n",cg.numberOfDomains());
+    OV_ABORT("error");
+  }
   
   printF("\n ==================== FORM MATRIX FOR IMPLICIT TIME-STEPPING ===================\n");
   printF("   c=%.4g, dt=%9.3e, orderOfAccuracy=%d, orderOfAccuracyInTime=%d  bcApproach=%d\n",
@@ -3056,6 +3202,10 @@ int CgWave::formImplicitTimeSteppingMatrix()
 
   usePredefined = usePredefined && ( useMultigrid || bcApproach != useCompatibilityBoundaryConditions);
 
+  // The predefined equations in Oges do not couple grids at material interfaces  *new* Dec 4, 2026
+  if( gridHasMaterialInterfaces )
+    usePredefined=false;
+
   // We cannot use predefined if there are Cartesian grids with superGrid
   bool isAllRectangular=true;
   bool isAllCurvilinear=true;
@@ -3132,7 +3282,7 @@ int CgWave::formImplicitTimeSteppingMatrix()
       if( gridIsImplicit(grid)==0 )
         alpha=0.; // this grid is explicit
 
-      constantCoeff(0,grid) = 1. + damp*dt*.5;
+      constantCoeff(0,grid) = 1. + damp*dt*.5 + getImplicitGDMDiagonal(grid);  // GDM term *new* Dec 5, 2026
       constantCoeff(1,grid) = - alpha*SQR(c*dt);
     }
 
@@ -3419,7 +3569,7 @@ int CgWave::formImplicitTimeSteppingMatrix()
           coeffLocal(M0,I1,I2,I3)  = ccLap*lapCoeff;
 
           // set diagonal entry
-          coeffLocal(mDiag,I1,I2,I3) += 1.0 + damp*.5*dt;
+          coeffLocal(mDiag,I1,I2,I3) += 1.0 + damp*.5*dt + getImplicitGDMDiagonal(grid);  // GDM term *new* Dec 5, 2026
 
         }
 
@@ -3860,6 +4010,10 @@ int CgWave::formImplicitTimeSteppingMatrix()
           } // end for ghost
 
         }
+        else if( mg.boundaryCondition(side,axis)==interfaceBoundaryCondition )
+        {
+          // interface equations are filled below (fillInterfaceEquations)
+        }
         else if(  mg.boundaryCondition(side,axis)> 0 )
         {
           printF("fill implicit matrix:ERROR: unknown boundaryCondition=%d \n",mg.boundaryCondition(side,axis));
@@ -3890,7 +4044,8 @@ int CgWave::formImplicitTimeSteppingMatrix()
 
           const int bc1 = mg.boundaryCondition(side1,0);
           const int bc2 = mg.boundaryCondition(side2,1);
-          if( bc1>0 && bc2>0 && bc1!=exactBC && bc2!=exactBC )
+          if( bc1>0 && bc2>0 && bc1!=exactBC && bc2!=exactBC &&
+              bc1!=interfaceBoundaryCondition && bc2!=interfaceBoundaryCondition )
           {
             if( bc1!=dirichlet && bc1!=exactBC && bc1!=neumann )
             {
@@ -4018,7 +4173,8 @@ int CgWave::formImplicitTimeSteppingMatrix()
               bc2=mg.boundaryCondition(side3,2);
             }
          
-            if( bc1>0 && bc2>0 && bc1!=exactBC && bc2!=exactBC )
+            if( bc1>0 && bc2>0 && bc1!=exactBC && bc2!=exactBC &&
+                bc1!=interfaceBoundaryCondition && bc2!=interfaceBoundaryCondition )
             {
               // -- this is an edge between two physical boundaries --
               if( bc1!=dirichlet && bc1!=exactBC && bc1!=neumann )
@@ -4100,7 +4256,8 @@ int CgWave::formImplicitTimeSteppingMatrix()
           const int bc1 = mg.boundaryCondition(side1,0);
           const int bc2 = mg.boundaryCondition(side2,1);
           const int bc3 = mg.boundaryCondition(side3,2);
-          if( bc1>0 && bc2>0 && bc3>0 && bc1!=exactBC && bc2!=exactBC && bc3!=exactBC )
+          if( bc1>0 && bc2>0 && bc3>0 && bc1!=exactBC && bc2!=exactBC && bc3!=exactBC &&
+              bc1!=interfaceBoundaryCondition && bc2!=interfaceBoundaryCondition && bc3!=interfaceBoundaryCondition )
           {
             if( bc1!=dirichlet && bc1!=exactBC && bc1!=neumann )
             {
@@ -4186,6 +4343,30 @@ int CgWave::formImplicitTimeSteppingMatrix()
     } 
 
     
+    // --- material interfaces: fill the interface equations (shared with the direct Helmholtz solver) *new* Dec 4, 2026 ---
+    if( gridHasMaterialInterfaces )
+    {
+      if( addUpwinding || useSuperGrid )
+      {
+        printF("CgWave::formImplicitTimeSteppingMatrix:ERROR: implicit upwinding (addUpwinding=%d) or superGrid (useSuperGrid=%d)\n"
+               "  are not implemented yet with material interfaces.\n",(int)addUpwinding,(int)useSuperGrid);
+        OV_ABORT("finish me");
+      }
+      for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+      {
+        MappedGrid & mg = cg[grid];
+        ForBoundary(side,axis)
+        {
+          if( mg.boundaryCondition(side,axis)==interfaceBoundaryCondition && gridIsImplicit(grid)!=1 )
+          {
+            printF("CgWave::formImplicitTimeSteppingMatrix:ERROR: grid=%d has an interface but is not implicit -- finish me\n",grid);
+            OV_ABORT("finish me");
+          }
+        }
+      }
+      fillInterfaceEquations( impCoeff, op );
+    }
+
     if( !useCompatibility )
     {
       // *wdh* add this back Oct 1, 2024

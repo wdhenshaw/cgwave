@@ -1,9 +1,33 @@
-cgwh= $(HOME)/research/cgwave/bin/cgwh
+# 
+# ADD THESE TO grids/Makefile: 
+# ogen -noplot multiKnivesGrid -prefix=sixteenKnivesGrid -nke=8 -xke=-.45 -0.35 -0.25 -0.15 0.15 0.25 0.35 .45 -nker=8 -xker=-0.4 -0.3 -0.2 -0.1 0.1 0.2 0.3 0.4 -interp=e -order=2 -factor=256
+# ogen -noplot multiKnivesGrid -prefix=sixteenKnivesGrid -nke=8 -xke=-.45 -0.35 -0.25 -0.15 0.15 0.25 0.35 .45 -nker=8 -xker=-0.4 -0.3 -0.2 -0.1 0.1 0.2 0.3 0.4 -interp=e -order=2 -factor=16
+# ogen -noplot multiKnivesGrid -prefix=sixteenKnivesGrid -nke=8 -xke=-.45 -0.35 -0.25 -0.15 0.15 0.25 0.35 .45 -nker=8 -xker=-0.4 -0.3 -0.2 -0.1 0.1 0.2 0.3 0.4 -interp=e -order=4 -factor=32
+#
+# ogen -noplot multiKnivesGrid -prefix=fourteenKnivesGrid -nke=6 -xke=-0.35 -0.25 -0.15 0.15 0.25 0.35 -nker=8 -xker=-0.4 -0.3 -0.2 -0.1 0.1 0.2 0.3 0.4 -interp=e -order=2 -factor=16
+
+cgwh= $(HOME)/Dropbox/research/cgwave/bin/cgwh
 WAHO= $(HOME)/Dropbox/AMP/waho
+plotStuff= $(HOME)/Overture.g/bin/plotStuff
 
 CWH = $(HOME)/Dropbox/complexWaveHoltz
 complexWaveHoltz= $(HOME)/Dropbox/complexWaveHoltz
 
+
+
+# ================= MULITI-DOMAIN WAVEHOLTZ EXAMPLES ===================
+
+# material disk in a square, WaveHoltz solution, run and save a plot 
+matDiskInSquareFreq31:
+	$(cgwh) -noplot gaussian.cmd -g=innerOuterFixede4.order4 -ts=explicit -cfl=.95 -x0=0.55 -y0=0.6 -nf=1 -freq=31 -amp=900 -beta=30 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=1000 -numDomains=2 -rho=0.5 1 -kappa=2 1 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -matlab=junk -show=matDiskInSquareFreq31.show -go=dks
+	plotStuff plotSolution.cmd -show=matDiskInSquareFreq31 -solution=1 -comp=absv -machine=$(OSTYPE) -pause=0
+	pspdf pspdf matDiskInSquareFreq31absv0.ps
+	rm matDiskInSquareFreq31absv0.ps
+
+matDiskInSquareFreq31Plot:
+	$(plotStuff) plotSolution.cmd -show=matDiskInSquareFreq31 -solution=1 -comp=absv -machine=$(OSTYPE) -pause=0
+	pspdf pspdf matDiskInSquareFreq31absv0.ps
+	rm matDiskInSquareFreq31absv0.ps
 
 # ============ COMPLEX WAVEHOLTZ PAPER - COUNT ITERATIONS VERUS OMEGA ========
 

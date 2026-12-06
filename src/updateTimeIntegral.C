@@ -604,7 +604,7 @@ initializeTimeIntegral( Real dt )
 
   const int & numCompWaveHoltz = dbase.get<int>("numCompWaveHoltz");
   if( filterTimeDerivative )
-    assert( numCompWaveHoltz==2 );
+    assert( numCompWaveHoltz==2+2*dbase.get<int>("numWaveHoltzPolarizationVectors") );  // GDM: full-state iterate
   else
     assert( numCompWaveHoltz==numberOfFrequencies );
 
@@ -690,7 +690,7 @@ initializeTimeIntegral( Real dt )
 /// \param u (input) : current solution
 // ================================================================================================
 int CgWave::
-updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCompositeGridFunction& u )
+updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCompositeGridFunction& u, int timeLevel /* = -1 */ )
 {
   Real cpu0 = getCPU();
   
@@ -729,11 +729,23 @@ updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCo
 
   const int & numCompWaveHoltz = dbase.get<int>("numCompWaveHoltz");
   if( filterTimeDerivative )
-    assert( numCompWaveHoltz==2 );
+    assert( numCompWaveHoltz==2+2*dbase.get<int>("numWaveHoltzPolarizationVectors") );  // GDM: full-state iterate
   else
     assert( numCompWaveHoltz==numberOfFrequencies );
 
   // numCompWaveHoltz = filterTimeDerivative ? 2 : numberOfFrequencies;   // ******* MOVE THIS *****
+
+  // WaveHoltz with GDM: full-state iterate v = [ur, ui, p_{1,r}, p_{1,i}, ...] *new* Dec 5, 2026
+  const int & numWaveHoltzPolarizationVectors = dbase.get<int>("numWaveHoltzPolarizationVectors");
+  if( numWaveHoltzPolarizationVectors>0 )
+  {
+    if( !(useFilterWeights && filterTimeDerivative && filterD0t) || timeLevel<0 )
+    {
+      printF("updateTimeIntegral:ERROR: WaveHoltz with GDM requires useFilterWeights=1, filterTimeDerivative=1, filterD0t=1 and the time level\n"
+             "  useFilterWeights=%d, filterTimeDerivative=%d, filterD0t=%d, timeLevel=%d\n",useFilterWeights,filterTimeDerivative,filterD0t,timeLevel);
+      OV_ABORT("error");
+    }
+  }
 
   if( !solveHelmholtz )
   {
@@ -904,6 +916,30 @@ updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCo
           vLocal(I1,I2,I3,1) = filterWeights(0,nct)*vLocal(I1,I2,I3,1)      // D0t W^0 = vDot
                               +filterWeights(1,nct)*uLocal(I1,I2,I3);       // W^0
 
+          // GDM: filter the polarization vectors in the same way (P^0 and D0t P^0 from the iterate) *new* Dec 5, 2026
+          const int numberOfPolarizationVectors = numWaveHoltzPolarizationVectors>0 ? getNumberOfPolarizationVectors( grid ) : 0;
+          if( numberOfPolarizationVectors>0 )
+          {
+            realMappedGridFunction & pg = getDispersionModelMappedGridFunction( grid,timeLevel );
+            OV_GET_SERIAL_ARRAY(real,pg,pLocal);
+            for( int m=0; m<numberOfPolarizationVectors; m++ )
+            {
+              const int mr=2+2*m, mi=3+2*m;
+              vLocal(I1,I2,I3,mr) = filterWeights(step,0)*pLocal(I1,I2,I3,m);
+              vLocal(I1,I2,I3,mi) = filterWeights(0,nct)*vLocal(I1,I2,I3,mi) + filterWeights(1,nct)*pLocal(I1,I2,I3,m);
+            }
+          }
+          // GDM: components for polarization vectors not used on this grid (fewer than the max over all grids) are set to zero
+          // so that Pi maps them to zero (otherwise Pi is the identity there and I-Pi has zero rows for GMRES) *new* Dec 6, 2026
+          if( numWaveHoltzPolarizationVectors>0 )
+          {
+            for( int m=numberOfPolarizationVectors; m<numWaveHoltzPolarizationVectors; m++ )
+            {
+              vLocal(I1,I2,I3,2+2*m)=0.;
+              vLocal(I1,I2,I3,3+2*m)=0.;
+            }
+          }
+
           // printF("  after first step:  |v(:,:,:,1)|=%9.2e uLocal=[%9.2e,%9.2e]\n",max(fabs(vLocal(J1,J2,J3,1))),
           //     min(uLocal(J1,J2,J3)), max(uLocal(J1,J2,J3)));                    
 
@@ -967,6 +1003,19 @@ updateTimeIntegral( int step, StepOptionEnum stepOption, Real t, Real dt, realCo
 
           vLocal(I1,I2,I3,0) += filterWeights(step  ,0)*uLocal(I1,I2,I3);  // filter W 
           vLocal(I1,I2,I3,1) += filterWeights(step+1,1)*uLocal(I1,I2,I3);  // add contribution for D0t W
+
+          // GDM: filter the polarization vectors in the same way *new* Dec 5, 2026
+          const int numberOfPolarizationVectors = numWaveHoltzPolarizationVectors>0 ? getNumberOfPolarizationVectors( grid ) : 0;
+          if( numberOfPolarizationVectors>0 )
+          {
+            realMappedGridFunction & pg = getDispersionModelMappedGridFunction( grid,timeLevel );
+            OV_GET_SERIAL_ARRAY(real,pg,pLocal);
+            for( int m=0; m<numberOfPolarizationVectors; m++ )
+            {
+              vLocal(I1,I2,I3,2+2*m) += filterWeights(step  ,0)*pLocal(I1,I2,I3,m);
+              vLocal(I1,I2,I3,3+2*m) += filterWeights(step+1,1)*pLocal(I1,I2,I3,m);
+            }
+          }
 
           // printF("updateTimeIntegral: step=%d : filterD0t t=%9.3e fw(%d,1)=%10.3e |v(:,:,:,1)|=%9.2e\n",step,t,step+1,filterWeights(step+1,1), max(fabs(vLocal(J1,J2,J3,1))));
         }

@@ -278,7 +278,7 @@ OBJC = obj/CgWave.o obj/advance.o obj/plot.o obj/applyBoundaryConditions.o obj/u
 			 obj/takeFirstStep.o obj/deflation.o obj/eigenModes.o \
 			 obj/rjbesl.o obj/rybesl.o obj/buildSuperGrid.o obj/residual.o \
 			 obj/coefficientsByDelta.o  obj/getEnergyNorm.o  obj/matrixUtilities.o obj/optFilterParameters.o obj/adjustTimeStepAndFrequencies.o \
-			 obj/assignInterfaceBoundaryConditions.o obj/DispersiveMaterialParameters.o obj/ComplexArray.o obj/PlaneInterfaceExactSolution.o \
+			 obj/assignInterfaceBoundaryConditions.o obj/interfaceEquations.o obj/DispersiveMaterialParameters.o obj/ComplexArray.o obj/PlaneInterfaceExactSolution.o \
        obj/evalDispersionRelation.o obj/setupGridFunctions.o obj/setupDispersiveGridFunctions.o obj/PlaneWaveExactSolution.o \
        obj/DiskScatteringExactSolution.o obj/zbsubs.o
 			 
@@ -484,6 +484,7 @@ obj/initializeLCBC.o : src/initializeLCBC.C; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/deflation.o : src/deflation.C; $(CXX) $(CCFLAGSO) -o $*.o -c $<
 obj/eigenModes.o : src/eigenModes.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
 obj/assignInterfaceBoundaryConditions.o : src/assignInterfaceBoundaryConditions.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
+obj/interfaceEquations.o : src/interfaceEquations.C src/CgWave.h; $(CXX) $(CCFLAGS) -o $*.o -c $<
 
 obj/DispersiveMaterialParameters.o : src/DispersiveMaterialParameters.C; $(CXX) $(CCFLAGS) -o $*.o -c $<
 obj/ComplexArray.o : src/ComplexArray.C; $(CXX) $(CCFLAGS) -o $*.o -c $<  
@@ -563,73 +564,77 @@ src/PlaneInterfaceExactSolution.C: src/PlaneInterfaceExactSolution.bC; @cd src; 
 src/PlaneWaveExactSolution.C: src/PlaneWaveExactSolution.bC; @cd src; $(BPP) -clean -quiet -I$(Overture)/include PlaneWaveExactSolution.bC
 
 # -- optimized advance routines
+# NOTE: bpp generates the split files (e.g. src/advWave2dOrder2r.f90) together with the master file (src/advWave.f90).
+#   The objects are compiled by the static pattern rule '$(FNOBJO) : obj/%.o : %.f90', which finds the source through VPATH
+#   under a different name, so each object must also depend directly on the master .f90 file, otherwise (especially with make -j)
+#   the objects may not be recompiled after the .bf90 file changes. *wdh* Dec 5, 2026
 src/advWave.f90: src/advWave.bf90 
 				@cd src; $(BPP) -clean -quiet -I$(Overture)/include advWave.bf90
 
-src/advWave2dOrder2r.f90 : src/advWave.f90
-src/advWave3dOrder2r.f90 : src/advWave.f90
-src/advWave2dOrder2c.f90 : src/advWave.f90
-src/advWave3dOrder2c.f90 : src/advWave.f90
+src/advWave2dOrder2r.f90 obj/advWave2dOrder2r.o : src/advWave.f90
+src/advWave3dOrder2r.f90 obj/advWave3dOrder2r.o : src/advWave.f90
+src/advWave2dOrder2c.f90 obj/advWave2dOrder2c.o : src/advWave.f90
+src/advWave3dOrder2c.f90 obj/advWave3dOrder2c.o : src/advWave.f90
 
-src/advWave2dOrder4r.f90 : src/advWave.f90
-src/advWave3dOrder4r.f90 : src/advWave.f90
-src/advWave2dOrder4c.f90 : src/advWave.f90
-src/advWave3dOrder4c.f90 : src/advWave.f90
+src/advWave2dOrder4r.f90 obj/advWave2dOrder4r.o : src/advWave.f90
+src/advWave3dOrder4r.f90 obj/advWave3dOrder4r.o : src/advWave.f90
+src/advWave2dOrder4c.f90 obj/advWave2dOrder4c.o : src/advWave.f90
+src/advWave3dOrder4c.f90 obj/advWave3dOrder4c.o : src/advWave.f90
 
-src/advWave2dOrder6r.f90 : src/advWave.f90
-src/advWave3dOrder6r.f90 : src/advWave.f90
-src/advWave2dOrder6c.f90 : src/advWave.f90
-src/advWave3dOrder6c.f90 : src/advWave.f90
+src/advWave2dOrder6r.f90 obj/advWave2dOrder6r.o : src/advWave.f90
+src/advWave3dOrder6r.f90 obj/advWave3dOrder6r.o : src/advWave.f90
+src/advWave2dOrder6c.f90 obj/advWave2dOrder6c.o : src/advWave.f90
+src/advWave3dOrder6c.f90 obj/advWave3dOrder6c.o : src/advWave.f90
 
-src/advWave2dOrder8r.f90 : src/advWave.f90
-src/advWave3dOrder8r.f90 : src/advWave.f90
-src/advWave2dOrder8c.f90 : src/advWave.f90
-src/advWave3dOrder8c.f90 : src/advWave.f90
+src/advWave2dOrder8r.f90 obj/advWave2dOrder8r.o : src/advWave.f90
+src/advWave3dOrder8r.f90 obj/advWave3dOrder8r.o : src/advWave.f90
+src/advWave2dOrder8c.f90 obj/advWave2dOrder8c.o : src/advWave.f90
+src/advWave3dOrder8c.f90 obj/advWave3dOrder8c.o : src/advWave.f90
 
 src/advWaveME.f90: src/advWaveME.bf90 include/update2dOrder6Curvilinear.h include/update3dOrder6Curvilinear.h include/update2dOrder8Curvilinear.h include/update3dOrder8Curvilinear.h; @cd src; $(BPP) -clean -quiet -I$(Overture)/include advWaveME.bf90
 
-src/advWaveME2dOrder2r.f90 : src/advWaveME.f90
-src/advWaveME3dOrder2r.f90 : src/advWaveME.f90
-src/advWaveME2dOrder2c.f90 : src/advWaveME.f90
-src/advWaveME3dOrder2c.f90 : src/advWaveME.f90
+src/advWaveME2dOrder2r.f90 obj/advWaveME2dOrder2r.o : src/advWaveME.f90
+src/advWaveME3dOrder2r.f90 obj/advWaveME3dOrder2r.o : src/advWaveME.f90
+src/advWaveME2dOrder2c.f90 obj/advWaveME2dOrder2c.o : src/advWaveME.f90
+src/advWaveME3dOrder2c.f90 obj/advWaveME3dOrder2c.o : src/advWaveME.f90
 
-src/advWaveME2dOrder4r.f90 : src/advWaveME.f90
-src/advWaveME3dOrder4r.f90 : src/advWaveME.f90
-src/advWaveME2dOrder4c.f90 : src/advWaveME.f90
-src/advWaveME3dOrder4c.f90 : src/advWaveME.f90
+src/advWaveME2dOrder4r.f90 obj/advWaveME2dOrder4r.o : src/advWaveME.f90
+src/advWaveME3dOrder4r.f90 obj/advWaveME3dOrder4r.o : src/advWaveME.f90
+src/advWaveME2dOrder4c.f90 obj/advWaveME2dOrder4c.o : src/advWaveME.f90
+src/advWaveME3dOrder4c.f90 obj/advWaveME3dOrder4c.o : src/advWaveME.f90
 
-src/advWaveME2dOrder6r.f90 : src/advWaveME.f90
-src/advWaveME3dOrder6r.f90 : src/advWaveME.f90
-src/advWaveME2dOrder6c.f90 : src/advWaveME.f90
-src/advWaveME3dOrder6c.f90 : src/advWaveME.f90
+src/advWaveME2dOrder6r.f90 obj/advWaveME2dOrder6r.o : src/advWaveME.f90
+src/advWaveME3dOrder6r.f90 obj/advWaveME3dOrder6r.o : src/advWaveME.f90
+src/advWaveME2dOrder6c.f90 obj/advWaveME2dOrder6c.o : src/advWaveME.f90
+src/advWaveME3dOrder6c.f90 obj/advWaveME3dOrder6c.o : src/advWaveME.f90
 
-src/advWaveME2dOrder8r.f90 : src/advWaveME.f90
-src/advWaveME3dOrder8r.f90 : src/advWaveME.f90
-src/advWaveME2dOrder8c.f90 : src/advWaveME.f90
-src/advWaveME3dOrder8c.f90 : src/advWaveME.f90
+src/advWaveME2dOrder8r.f90 obj/advWaveME2dOrder8r.o : src/advWaveME.f90
+src/advWaveME3dOrder8r.f90 obj/advWaveME3dOrder8r.o : src/advWaveME.f90
+src/advWaveME2dOrder8c.f90 obj/advWaveME2dOrder8c.o : src/advWaveME.f90
+src/advWaveME3dOrder8c.f90 obj/advWaveME3dOrder8c.o : src/advWaveME.f90
 
 
 src/advWaveStencil.f90: src/advWaveStencil.bf90; @cd src; $(BPP) -clean -quiet -I$(Overture)/include advWaveStencil.bf90
 
-src/advWaveStencil2dOrder2r.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder2r.f90 : src/advWaveStencil.f90
-src/advWaveStencil2dOrder2c.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder2c.f90 : src/advWaveStencil.f90
+src/advWaveStencil2dOrder2r.f90 obj/advWaveStencil2dOrder2r.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder2r.f90 obj/advWaveStencil3dOrder2r.o : src/advWaveStencil.f90
+src/advWaveStencil2dOrder2c.f90 obj/advWaveStencil2dOrder2c.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder2c.f90 obj/advWaveStencil3dOrder2c.o : src/advWaveStencil.f90
 
-src/advWaveStencil2dOrder4r.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder4r.f90 : src/advWaveStencil.f90
-src/advWaveStencil2dOrder4c.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder4c.f90 : src/advWaveStencil.f90
+src/advWaveStencil2dOrder4r.f90 obj/advWaveStencil2dOrder4r.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder4r.f90 obj/advWaveStencil3dOrder4r.o : src/advWaveStencil.f90
+src/advWaveStencil2dOrder4c.f90 obj/advWaveStencil2dOrder4c.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder4c.f90 obj/advWaveStencil3dOrder4c.o : src/advWaveStencil.f90
 
-src/advWaveStencil2dOrder6r.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder6r.f90 : src/advWaveStencil.f90
-src/advWaveStencil2dOrder6c.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder6c.f90 : src/advWaveStencil.f90
+src/advWaveStencil2dOrder6r.f90 obj/advWaveStencil2dOrder6r.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder6r.f90 obj/advWaveStencil3dOrder6r.o : src/advWaveStencil.f90
+src/advWaveStencil2dOrder6c.f90 obj/advWaveStencil2dOrder6c.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder6c.f90 obj/advWaveStencil3dOrder6c.o : src/advWaveStencil.f90
 
-src/advWaveStencil2dOrder8r.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder8r.f90 : src/advWaveStencil.f90
-src/advWaveStencil2dOrder8c.f90 : src/advWaveStencil.f90
-src/advWaveStencil3dOrder8c.f90 : src/advWaveStencil.f90
+src/advWaveStencil2dOrder8r.f90 obj/advWaveStencil2dOrder8r.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder8r.f90 obj/advWaveStencil3dOrder8r.o : src/advWaveStencil.f90
+src/advWaveStencil2dOrder8c.f90 obj/advWaveStencil2dOrder8c.o : src/advWaveStencil.f90
+src/advWaveStencil3dOrder8c.f90 obj/advWaveStencil3dOrder8c.o : src/advWaveStencil.f90
 
 
 # -- optimized BC routine
@@ -639,26 +644,26 @@ src/bcOptWave.f90: src/bcOptWave.bf90 src/knownSolutionMacros.h maple/defineGetD
 
 src/abcWave.f90: src/abcWave.bf90 include/planeWave.h include/bcDefineFortranInclude.h; @cd src; $(BPP) -clean -quiet -I$(Overture)/include abcWave.bf90
 
-src/bcOptWave2dOrder2.f90 : src/bcOptWave.f90
-src/bcOptWave2dOrder4.f90 : src/bcOptWave.f90
-src/bcOptWave2dOrder6.f90 : src/bcOptWave.f90
-src/bcOptWave2dOrder8.f90 : src/bcOptWave.f90
-src/bcOptWave3dOrder2.f90 : src/bcOptWave.f90
-src/bcOptWave3dOrder4.f90 : src/bcOptWave.f90
-src/bcOptWave3dOrder6.f90 : src/bcOptWave.f90
-src/bcOptWave3dOrder8.f90 : src/bcOptWave.f90  
+src/bcOptWave2dOrder2.f90 obj/bcOptWave2dOrder2.o : src/bcOptWave.f90
+src/bcOptWave2dOrder4.f90 obj/bcOptWave2dOrder4.o : src/bcOptWave.f90
+src/bcOptWave2dOrder6.f90 obj/bcOptWave2dOrder6.o : src/bcOptWave.f90
+src/bcOptWave2dOrder8.f90 obj/bcOptWave2dOrder8.o : src/bcOptWave.f90
+src/bcOptWave3dOrder2.f90 obj/bcOptWave3dOrder2.o : src/bcOptWave.f90
+src/bcOptWave3dOrder4.f90 obj/bcOptWave3dOrder4.o : src/bcOptWave.f90
+src/bcOptWave3dOrder6.f90 obj/bcOptWave3dOrder6.o : src/bcOptWave.f90
+src/bcOptWave3dOrder8.f90 obj/bcOptWave3dOrder8.o : src/bcOptWave.f90
 
 # corners
 src/cornersWave.f90: src/cornersWave.bf90 src/knownSolutionMacros.h; @cd src; $(BPP) -clean -quiet -I$(Overture)/include cornersWave.bf90    
 
-src/cornersWave2dOrder2.f90 : src/cornersWave.f90
-src/cornersWave2dOrder4.f90 : src/cornersWave.f90
-src/cornersWave2dOrder6.f90 : src/cornersWave.f90
-src/cornersWave2dOrder8.f90 : src/cornersWave.f90
-src/cornersWave3dOrder2.f90 : src/cornersWave.f90
-src/cornersWave3dOrder4.f90 : src/cornersWave.f90
-src/cornersWave3dOrder6.f90 : src/cornersWave.f90
-src/cornersWave3dOrder8.f90 : src/cornersWave.f90 
+src/cornersWave2dOrder2.f90 obj/cornersWave2dOrder2.o : src/cornersWave.f90
+src/cornersWave2dOrder4.f90 obj/cornersWave2dOrder4.o : src/cornersWave.f90
+src/cornersWave2dOrder6.f90 obj/cornersWave2dOrder6.o : src/cornersWave.f90
+src/cornersWave2dOrder8.f90 obj/cornersWave2dOrder8.o : src/cornersWave.f90
+src/cornersWave3dOrder2.f90 obj/cornersWave3dOrder2.o : src/cornersWave.f90
+src/cornersWave3dOrder4.f90 obj/cornersWave3dOrder4.o : src/cornersWave.f90
+src/cornersWave3dOrder6.f90 obj/cornersWave3dOrder6.o : src/cornersWave.f90
+src/cornersWave3dOrder8.f90 obj/cornersWave3dOrder8.o : src/cornersWave.f90
 
 
 # -- optimized interface routines
@@ -667,33 +672,33 @@ src/interfaceWave.f90: src/interfaceWave.bf90 src/interfaceMacros.h src/interfac
 
 #	@cd src; $(BPP) -clean -quiet -I$(Overture)/include interfaceWave.bf90  
 
-src/interfaceWave2dOrder2r.f90 : src/interfaceWave.f90
-src/interfaceWave2dOrder4r.f90 : src/interfaceWave.f90
+src/interfaceWave2dOrder2r.f90 obj/interfaceWave2dOrder2r.o : src/interfaceWave.f90
+src/interfaceWave2dOrder4r.f90 obj/interfaceWave2dOrder4r.o : src/interfaceWave.f90
 
-src/interfaceWaveGDM2dOrder2r.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM2dOrder4r.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder2r.f90 obj/interfaceWaveGDM2dOrder2r.o : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder4r.f90 obj/interfaceWaveGDM2dOrder4r.o : src/interfaceWave.f90
 
-src/interfaceWave2dOrder2c.f90 : src/interfaceWave.f90
-src/interfaceWave2dOrder4c.f90 : src/interfaceWave.f90
+src/interfaceWave2dOrder2c.f90 obj/interfaceWave2dOrder2c.o : src/interfaceWave.f90
+src/interfaceWave2dOrder4c.f90 obj/interfaceWave2dOrder4c.o : src/interfaceWave.f90
 
-src/interfaceWave3dOrder2c.f90 : src/interfaceWave.f90
+src/interfaceWave3dOrder2c.f90 obj/interfaceWave3dOrder2c.o : src/interfaceWave.f90
 
-src/interfaceWave3dOrder2r.f90 : src/interfaceWave.f90
+src/interfaceWave3dOrder2r.f90 obj/interfaceWave3dOrder2r.o : src/interfaceWave.f90
 
-src/interfaceWave3dOrder4r.f90 : src/interfaceWave.f90
+src/interfaceWave3dOrder4r.f90 obj/interfaceWave3dOrder4r.o : src/interfaceWave.f90
 
-src/interfaceWave3dOrder4c.f90 : src/interfaceWave.f90
+src/interfaceWave3dOrder4c.f90 obj/interfaceWave3dOrder4c.o : src/interfaceWave.f90
 
 # GDM versions: 
-src/interfaceWaveGDM2dOrder2r.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM2dOrder2c.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM2dOrder4r.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM2dOrder4c.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder2r.f90 obj/interfaceWaveGDM2dOrder2r.o : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder2c.f90 obj/interfaceWaveGDM2dOrder2c.o : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder4r.f90 obj/interfaceWaveGDM2dOrder4r.o : src/interfaceWave.f90
+src/interfaceWaveGDM2dOrder4c.f90 obj/interfaceWaveGDM2dOrder4c.o : src/interfaceWave.f90
 
-src/interfaceWaveGDM3dOrder2r.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM3dOrder2c.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM3dOrder4r.f90 : src/interfaceWave.f90
-src/interfaceWaveGDM3dOrder4c.f90 : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder2r.f90 obj/interfaceWaveGDM3dOrder2r.o : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder2c.f90 obj/interfaceWaveGDM3dOrder2c.o : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder4r.f90 obj/interfaceWaveGDM3dOrder4r.o : src/interfaceWave.f90
+src/interfaceWaveGDM3dOrder4c.f90 obj/interfaceWaveGDM3dOrder4c.o : src/interfaceWave.f90
 
 
 

@@ -66,5 +66,18 @@ square32O4EM2.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/square32.ord
 #
 # order=4, TS=implicit, EM2 BCs, upwind=0
 square32O4ImpEM2.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/square32.order4.ng3 -ts=implicit -cfl=1000 -x0=0.5 -y0=0.5 -nf=1 -freq=7 -amp=-50 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-13 -maxIterations=500 -numPeriods=1 -filterTimeDerivative=1 -filterD0t=1 -damp=0 -adjustHelmholtzForUpwinding=1 -takePeriodicFirstStep=0 -bc=a -upwind=0 -show=junk.show -go=dfk
-
-
+#
+# Two domains with a material interface, implicit time-stepping (interface equations as in the direct Helmholtz solver),
+#  WaveHoltz and direct Helmholtz solutions should agree to the WaveHoltz tolerance (also at order 4)
+twoSquaresInterfaceImp.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoSquaresInterfacee2.order2 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -go=dk
+#
+twoNonSquaresInterfaceO4Imp.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoNonSquaresInterfacee2.order4 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -go=dk
+#
+# Dispersive (GDM) materials: full-state WaveHoltz iterate (u and P), GMRES. WaveHoltz should agree with the direct (dispersive)
+#  Helmholtz solution, and P with chiHat*uHat/alphaP (relDiffPolarization)
+square32GDMExpGMRES.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/square32.order2 -ts=explicit -cfl=.95 -numDomains=1 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numPeriods=1 -filterTimeDerivative=1 -filterD0t=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -takeImplicitFirstStep=1 -go=dk
+#
+twoSquaresInterfaceGDMImp.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoSquaresInterfacee2.order2 -ts=implicit -cfl=1000 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -numDomains=2 -rho=1 2 -kappa=2 3 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numPeriods=1 -filterTimeDerivative=1 -filterD0t=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -go=dk
+#
+# GDM in domain 1 only (npv=2), order 4 
+twoNonSquaresInterfaceGDMO4Imp.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoNonSquaresInterfacee2.order4 -ts=implicit -cfl=1000 -dm=gdm -npv=2 -a0=1 .5 -a1=.1 .05 -b0=1 2 -b1=.1 .2 -numDomains=2 -rho=1 2 -kappa=2 3 -npvd2=0 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numPeriods=1 -filterTimeDerivative=1 -filterD0t=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -go=dk

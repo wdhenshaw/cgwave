@@ -1318,6 +1318,197 @@ end if
 !   ORDERINTIME : 2 or 4 
 !   GRIDTYPE : rectangular or curvilinear
 ! ========================================================================================
+! =========================================================================================================
+! Macro: add the GDM (dispersive) terms to the RHS of the implicit time-stepping equations   *new* Dec 5, 2026
+!   (see the section "Implicit time-stepping (second order in time)" for the GDM equations in cgWave.pdf)
+!
+!   General step:  P_m^{n+1} = gam_m U^{n+1} + R_m  (local solve),
+!      d_m = 1 + .5*dt*b1 + alpha2*b0*dt^2,   gam_m = ( alpha2*a0*dt^2 + .5*a1*dt )/d_m
+!      R_m = [ 2P^n - (1-.5*b1*dt)P^{n-1} - b0*dt^2*(beta2*P^n + alpha2*P^{n-1}) + a0*dt^2*(beta2*U^n + alpha2*U^{n-1})
+!              - .5*a1*dt*U^{n-1} + dt^2*fP ]/d_m
+!      RHS(U) += alphaP*sum_m ( 2P_m^n - P_m^{n-1} - R_m )
+!   First step (um=u_t(0), pm=P_t(0)):
+!      d_mf = 1 + alpha2*b0*dt^2,   gam_mf = alpha2*a0*dt^2/d_mf
+!      R_mf = [ P^0 + dt*Pt - .5*b1*dt^2*Pt - b0*dt^2*(.5*beta2*P^0 - alpha2*dt*Pt) + a0*dt^2*(.5*beta2*U^0 - alpha2*dt*Ut)
+!               + .5*a1*dt^2*Ut + .5*dt^2*fP ]/d_mf
+!      RHS(U) += alphaP*sum_m ( P^0 + dt*Pt - R_mf ) + alphaP*sum_m( gam_m - gam_mf )*U*  (predictor for the matrix difference)
+!      U* = U^0 + dt*Ut + .5*dt^2*Utt,  Utt = c^2*Lap_h(U^0) - alphaP*sum_m Ptt_m - damp*Ut + fU0,
+!      Ptt_m = -b1*Pt - b0*P^0 + a0*U^0 + a1*Ut + fP0_m   (exact for quadratics in time, so the first step is exact for TZ of degree 2 in time)
+!   The values R_m (or R_mf) are saved in pn; after the implicit solve P_m^{n+1} = gam_m*U^{n+1} + R_m is evaluated (CgWave::updateImplicitPolarization).
+!   The a0,a1 coefficients have been scaled by 1/alphaP (gdmParOption=1).
+!   TZ forcing (exact for quadratics in time, as for the implicit forcing of u):
+!      fU += alphaP*sum_m Pe_tt(t)
+!      fP  = Pe_tt(t) + b1*Pe_t(t) + b0*{Pe}_w - a0*{Ue}_w - a1*Ue_t(t),   {W}_w = sum_k cImp(k,0)*W(t+k*dt)
+! =========================================================================================================
+#beginMacro addImplicitDispersive(DIM,ORDER,GRIDTYPE)
+
+  alpha2Imp = cImp(-1,0)
+  beta2Imp  = cImp( 0,0)
+
+  beginLoopsMask(i1,i2,i3,n1a,n1b,n2a,n2b,n3a,n3b)
+
+    uv  = u(i1,i2,i3,ex)
+    uvm = um(i1,i2,i3,ex)   ! holds u_t(0) for the first step
+    pSum = 0.
+    feImp = 0.
+
+    if( addForcing.ne.0 .and. forcingOption.eq.twilightZoneForcing )then
+      #If #DIM eq "2"
+        OGDERIV2D( 1,0,0,0,i1,i2,i3,t, ex, e0t )
+      #Else
+        OGDERIV3D( 1,0,0,0,i1,i2,i3,t, ex, e0t )
+      #End
+      ewImp=0.
+      do mt=-1,1
+        tm = t + dt*mt
+        #If #DIM eq "2"
+          OGDERIV2D( 0,0,0,0,i1,i2,i3,tm, ex, e0 )
+        #Else
+          OGDERIV3D( 0,0,0,0,i1,i2,i3,tm, ex, e0 )
+        #End
+        ewImp = ewImp + cImp(mt,0)*e0
+      end do
+      if( takeImplicitFirstStep.eq.1 )then
+        ! unweighted forcing at t for the first-step predictor: fU0 = ue_tt - c^2 Lap(ue) (+ alphaP*sum Pe_tt below)
+        #If #DIM eq "2"
+          OGDERIV2D( 0,0,0,0,i1,i2,i3,t, ex, e0   )
+          OGDERIV2D( 2,0,0,0,i1,i2,i3,t, ex, e0tt )
+          OGDERIV2D( 0,2,0,0,i1,i2,i3,t, ex, e0xx )
+          OGDERIV2D( 0,0,2,0,i1,i2,i3,t, ex, e0yy )
+          fu0Imp = e0tt - csq*( e0xx + e0yy )
+        #Else
+          OGDERIV3D( 0,0,0,0,i1,i2,i3,t, ex, e0   )
+          OGDERIV3D( 2,0,0,0,i1,i2,i3,t, ex, e0tt )
+          OGDERIV3D( 0,2,0,0,i1,i2,i3,t, ex, e0xx )
+          OGDERIV3D( 0,0,2,0,i1,i2,i3,t, ex, e0yy )
+          OGDERIV3D( 0,0,0,2,i1,i2,i3,t, ex, e0zz )
+          fu0Imp = e0tt - csq*( e0xx + e0yy + e0zz )
+        #End
+      end if
+    end if
+
+    if( takeImplicitFirstStep.eq.1 )then
+      ! Laplacian of U^0 for the first-step predictor
+      #If #ORDER eq "2"
+        #If #GRIDTYPE eq "rectangular"
+          #If #DIM eq "2"
+            lapUImp = lap2d2(i1,i2,i3,ex)
+          #Else
+            lapUImp = lap3d2(i1,i2,i3,ex)
+          #End
+        #Else
+          #If #DIM eq "2"
+            lapUImp = ulaplacian22(i1,i2,i3,ex)
+          #Else
+            lapUImp = ulaplacian23(i1,i2,i3,ex)
+          #End
+        #End
+      #Elif #ORDER eq "4"
+        #If #GRIDTYPE eq "rectangular"
+          #If #DIM eq "2"
+            lapUImp = lap2d4(i1,i2,i3,ex)
+          #Else
+            lapUImp = lap3d4(i1,i2,i3,ex)
+          #End
+        #Else
+          #If #DIM eq "2"
+            lapUImp = ulaplacian42(i1,i2,i3,ex)
+          #Else
+            lapUImp = ulaplacian43(i1,i2,i3,ex)
+          #End
+        #End
+      #Else
+        write(*,'("addImplicitDispersive: first step: finish me for order=ORDER")')
+        stop 5153
+      #End
+      if( addForcing.eq.0 .or. forcingOption.ne.twilightZoneForcing )then
+        fu0Imp=0.
+      end if
+      uttImp   = csq*lapUImp - damp*uvm + fu0Imp   ! the -alphaP*sum Ptt terms are added below
+      deltaImp = 0.
+    end if
+
+    do iv=0,numberOfPolarizationVectors-1
+
+      pv0  = p(i1,i2,i3,iv)
+      pvm0 = pm(i1,i2,i3,iv)  ! holds P_t(0) for the first step
+
+      fp = 0.
+      if( addForcing.ne.0 .and. forcingOption.eq.twilightZoneForcing )then
+        pce = pxc+iv + 1 ! tz component starts at "1" since P follows u
+        #If #DIM eq "2"
+          OGDERIV2D( 1,0,0,0,i1,i2,i3,t, pce, p0t  )
+          OGDERIV2D( 2,0,0,0,i1,i2,i3,t, pce, p0tt )
+        #Else
+          OGDERIV3D( 1,0,0,0,i1,i2,i3,t, pce, p0t  )
+          OGDERIV3D( 2,0,0,0,i1,i2,i3,t, pce, p0tt )
+        #End
+        pwImp=0.
+        do mt=-1,1
+          tm = t + dt*mt
+          #If #DIM eq "2"
+            OGDERIV2D( 0,0,0,0,i1,i2,i3,tm, pce, p0 )
+          #Else
+            OGDERIV3D( 0,0,0,0,i1,i2,i3,tm, pce, p0 )
+          #End
+          pwImp = pwImp + cImp(mt,0)*p0
+        end do
+        fp = p0tt + b1v(iv)*p0t + b0v(iv)*pwImp - a0v(iv)*ewImp - a1v(iv)*e0t
+        feImp = feImp + alphaP*p0tt
+        if( takeImplicitFirstStep.eq.1 )then
+          #If #DIM eq "2"
+            OGDERIV2D( 0,0,0,0,i1,i2,i3,t, pce, p0 )
+          #Else
+            OGDERIV3D( 0,0,0,0,i1,i2,i3,t, pce, p0 )
+          #End
+          fp0Imp = p0tt + b1v(iv)*p0t + b0v(iv)*p0 - a0v(iv)*e0 - a1v(iv)*e0t  ! unweighted, at t
+          uttImp = uttImp + alphaP*p0tt   ! TZ forcing for u includes alphaP*sum Pe_tt
+        end if
+      else
+        fp0Imp = 0.
+      end if
+
+      dImp = 1. + .5*dt*b1v(iv) + alpha2Imp*b0v(iv)*dtSq
+      gImp = ( alpha2Imp*a0v(iv)*dtSq + .5*a1v(iv)*dt )/dImp
+
+      if( takeImplicitFirstStep.eq.0 )then
+        ! --- general step ---
+        rImp = ( 2.*pv0 - (1.-.5*b1v(iv)*dt)*pvm0 - b0v(iv)*dtSq*( beta2Imp*pv0 + alpha2Imp*pvm0 ) \
+                 + a0v(iv)*dtSq*( beta2Imp*uv + alpha2Imp*uvm ) - .5*a1v(iv)*dt*uvm + dtSq*fp )/dImp
+        pSum = pSum + 2.*pv0 - pvm0 - rImp
+      else
+        ! --- first step (pvm0=P_t(0), uvm=u_t(0)) ---
+        dfImp = 1. + alpha2Imp*b0v(iv)*dtSq
+        gfImp = alpha2Imp*a0v(iv)*dtSq/dfImp
+        rImp = ( pv0 + dt*pvm0 - .5*b1v(iv)*dtSq*pvm0 - b0v(iv)*dtSq*( .5*beta2Imp*pv0 - alpha2Imp*dt*pvm0 ) \
+                 + a0v(iv)*dtSq*( .5*beta2Imp*uv - alpha2Imp*dt*uvm ) + .5*a1v(iv)*dtSq*uvm + .5*dtSq*fp )/dfImp
+        pSum = pSum + pv0 + dt*pvm0 - rImp
+        ! predictor term for the difference between the first-step and general-step matrices (U* is added after the loop)
+        deltaImp = deltaImp + ( gImp - gfImp )
+        uttImp = uttImp - alphaP*( -b1v(iv)*pvm0 - b0v(iv)*pv0 + a0v(iv)*uv + a1v(iv)*uvm + fp0Imp )   ! -alphaP*Ptt_m
+      end if
+
+      pn(i1,i2,i3,iv) = rImp  ! save R_m : P_m^{n+1} = gam_m*U^{n+1} + R_m is evaluated after the implicit solve
+
+    end do
+
+    if( takeImplicitFirstStep.eq.1 )then
+      if( solveHelmholtz.eq.0 )then
+        ! second-order predictor U* = U^0 + dt*Ut + .5*dt^2*Utt (exact for quadratics in time)
+        pSum = pSum + deltaImp*( uv + dt*uvm + .5*dtSq*uttImp )
+      else
+        ! WaveHoltz: predictor that is exact for the discrete time-periodic solution U^n = Re( Uhat exp(sigma*i*omegaTilde*t^n) ),
+        !   U^1 = cos(omegaTilde*dt)*U^0 + dt*D0t U^0   (uvm holds D0t U^0), so that it is an exact fixed point *new* Dec 5, 2026
+        pSum = pSum + deltaImp*( cos(frequencyArray(0)*dt)*uv + dt*uvm )
+      end if
+    end if
+
+    un(i1,i2,i3,ex) = un(i1,i2,i3,ex) + alphaP*pSum + tsf*feImp
+
+  endLoopsMask()
+
+#endMacro
+
 #beginMacro updateWaveImplicitOpt(DIM,ORDER,ORDERINTIME,GRIDTYPE,FORCING)
 
   if( (debug.gt.1) .and. t.lt.2*dt )then
@@ -3101,6 +3292,7 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
  real pv(0:maxNumberOfPolarizationVectors-1)
  real pvm(0:maxNumberOfPolarizationVectors-1)
  real rhspv(0:maxNumberOfPolarizationVectors-1)
+ real alpha2Imp,beta2Imp,dImp,gImp,dfImp,gfImp,rImp,feImp,ewImp,pwImp,fu0Imp,fp0Imp,lapUImp,uttImp,deltaImp
  real betav(0:maxNumberOfPolarizationVectors-1)
  real fpv(0:maxNumberOfPolarizationVectors-1)
  real fptv(0:maxNumberOfPolarizationVectors-1)
@@ -3850,10 +4042,23 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
    
         #End
 
+        ! --- dispersive GDM: add the polarization terms to the RHS (second-order in time only) *new* Dec 5, 2026 ---
+        if( dispersionModel.ne.noDispersion )then
+          if( orderInTime.ne.2 )then
+            write(*,'("advWave: implicit time-stepping with dispersion: only orderInTime=2 is implemented, orderInTime=",i2)') orderInTime
+            stop 5151
+          end if
+          addImplicitDispersive(DIM,ORDER,GRIDTYPE)
+        end if
+
       else
 
         ! write(*,'(" advWave: Use SUPER-GRID + IMPLICIT + RECTANGULAR")') 
         !  stop 1111
+        if( dispersionModel.ne.noDispersion )then
+          write(*,'("advWave: implicit time-stepping with dispersion and superGrid is not implemented")')
+          stop 5152
+        end if
 
         #If #ORDER eq "4"
           if( orderOfAccuracy.eq.4 .and. orderInTime.eq.2 )then

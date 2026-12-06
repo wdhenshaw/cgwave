@@ -189,6 +189,29 @@
 !   ORDERINTIME : 2 or 4 
 !   GRIDTYPE : rectangular or curvilinear
 ! ========================================================================================
+! =========================================================================================================
+! Macro: add the GDM (dispersive) terms to the RHS of the implicit time-stepping equations   *new* Dec 5, 2026
+!   (see the section "Implicit time-stepping (second order in time)" for the GDM equations in cgWave.pdf)
+!
+!   General step:  P_m^{n+1} = gam_m U^{n+1} + R_m  (local solve),
+!      d_m = 1 + .5*dt*b1 + alpha2*b0*dt^2,   gam_m = ( alpha2*a0*dt^2 + .5*a1*dt )/d_m
+!      R_m = [ 2P^n - (1-.5*b1*dt)P^{n-1} - b0*dt^2*(beta2*P^n + alpha2*P^{n-1}) + a0*dt^2*(beta2*U^n + alpha2*U^{n-1})
+!              - .5*a1*dt*U^{n-1} + dt^2*fP ]/d_m
+!      RHS(U) += alphaP*sum_m ( 2P_m^n - P_m^{n-1} - R_m )
+!   First step (um=u_t(0), pm=P_t(0)):
+!      d_mf = 1 + alpha2*b0*dt^2,   gam_mf = alpha2*a0*dt^2/d_mf
+!      R_mf = [ P^0 + dt*Pt - .5*b1*dt^2*Pt - b0*dt^2*(.5*beta2*P^0 - alpha2*dt*Pt) + a0*dt^2*(.5*beta2*U^0 - alpha2*dt*Ut)
+!               + .5*a1*dt^2*Ut + .5*dt^2*fP ]/d_mf
+!      RHS(U) += alphaP*sum_m ( P^0 + dt*Pt - R_mf ) + alphaP*sum_m( gam_m - gam_mf )*U*  (predictor for the matrix difference)
+!      U* = U^0 + dt*Ut + .5*dt^2*Utt,  Utt = c^2*Lap_h(U^0) - alphaP*sum_m Ptt_m - damp*Ut + fU0,
+!      Ptt_m = -b1*Pt - b0*P^0 + a0*U^0 + a1*Ut + fP0_m   (exact for quadratics in time, so the first step is exact for TZ of degree 2 in time)
+!   The values R_m (or R_mf) are saved in pn; after the implicit solve P_m^{n+1} = gam_m*U^{n+1} + R_m is evaluated (CgWave::updateImplicitPolarization).
+!   The a0,a1 coefficients have been scaled by 1/alphaP (gdmParOption=1).
+!   TZ forcing (exact for quadratics in time, as for the implicit forcing of u):
+!      fU += alphaP*sum_m Pe_tt(t)
+!      fP  = Pe_tt(t) + b1*Pe_t(t) + b0*{Pe}_w - a0*{Ue}_w - a1*Ue_t(t),   {W}_w = sum_k cImp(k,0)*W(t+k*dt)
+! =========================================================================================================
+
 
 
 ! =========================================================================================

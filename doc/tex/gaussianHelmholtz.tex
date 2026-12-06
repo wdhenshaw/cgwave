@@ -1,9 +1,11 @@
 \subsection{Gaussian forcing} \label{sec:gaussianPulse}
 
-We consider solving the Helmholtz problem with a source term consisting of a sum of generalized Gaussians,
+We consider solving the Helmholtz problem~\eqref{eq:Helmholtz} with a source term consisting of a sum of generalized Gaussians,
 \ba
-   f(x,y,z,t) = \sum_m a_m \, \cos( \omega_m (t-t_{0,m}) ) \, e^{ -\beta_m [ (x-x_{0,m})^2 + (y-y_{0,m})^2 + (z-z_{0,m})^2 ]^{p_m} } .
+   f(\xv) = \sum_m a_m \, e^{ -\beta_m [ (x-x_{0,m})^2 + (y-y_{0,m})^2 + (z-z_{0,m})^2 ]^{p_m} } ,
 \ea 
+so that the wave equation~\eqref{eq:WaveIBVP} is forced with $-f(\xv)\cos(\omega t)$.
+(With several frequencies, each frequency $\omega_k$ has its own set of sources.)
 
 % ---------- SQUARE --------
 \subsubsection{Gaussian source in a square}

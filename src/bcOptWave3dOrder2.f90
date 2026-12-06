@@ -1234,6 +1234,9 @@ real uzzzz
           call getGDMPolarizationParameters( grid, alphaP, sr,si, chir,chii, numberOfPolarizationVectors, maxNumberOfPolarizationVectors )
           getDispersiveBoundaryForcing=1
      ! initializeDispersivePlaneWave()
+      else if( dispersionModel .ne. noDispersion )then
+     ! get the number of polarization vectors (so that P is assigned on Dirichlet boundaries) *new* Dec 5, 2026
+          numberOfPolarizationVectors = ipar(22)
       end if  
       if( t.le.3*dt .and. debug.gt.1 )then
    ! if( t.le.3*dt  )then
@@ -2438,6 +2441,29 @@ real uzzzz
                             end do
                             end do
                       end if
+                  else if( bc(side,axis) == interfaceBoundaryCondition )then
+           ! ============== MATERIAL INTERFACE *new* Dec 2, 2026 =============
+                      if( assignBCForImplicit.eq.1 .or. assignBCForImplicit.eq.2 )then
+             ! Implicit time-stepping (=1, *new* Dec 4, 2026) or direct Helmholtz solve (=2): the boundary (interface)
+             ! points keep the RHS of the interior equation. Set the RHS on the ghost lines to zero: the RHS for the
+             ! interface equations is assigned in CgWave::fillInterfaceRHS (which knows the matching points on the
+             ! other side of the interface).
+                            do i3=n3a,n3b
+                            do i2=n2a,n2b
+                            do i1=n1a,n1b
+                              do ghost=1,numGhost
+                                  j1=i1-is1*ghost
+                                  j2=i2-is2*ghost
+                                  j3=i3-is3*ghost
+                                  u(j1,j2,j3,uc) = 0.
+                              end do  
+                            end do
+                            end do
+                            end do
+                      else
+                          write(*,'("bcOptWave:ERROR: implicit time-stepping with material interfaces is not implemented yet -- finish me")') 
+                          stop 6667
+                      end if
                   else if( bc(side,axis) > 0 )then
                       write(*,'("bcOptWave:fill RHS for direct Helmholtz solver, unexpected boundaryCondition=",i4)') bc(side,axis)
                       stop 6666
@@ -3025,12 +3051,8 @@ real uzzzz
                                             do i1=n1a,n1b
                                               if( mask(i1,i2,i3).ne.0 )then
                          ! --- get the RHS to the Dirichlet BC ---
-                                                  x=xy(i1,i2,i3,0)
-                                                  y=xy(i1,i2,i3,1)
-                                                  if( nd.eq.3 )then
-                                                      z=xy(i1,i2,i3,2)
-                                                  end if
-                         ! *** FIX THIS ***
+                         ! Note: xy is only valid for grids with vertices (TZ or known solutions), 
+                         !       do not access it otherwise (e.g. Cartesian grids with zero BC data) *fixed* Dec 5, 2026
                                                   if( assignTwilightZone.eq.1 )then
                                                       if( nd.eq.2 )then
                                                           call ogDeriv(ep,0,0,0,0,xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t,uc,ubv )
@@ -3048,6 +3070,11 @@ real uzzzz
                                                   else if( assignKnownSolutionAtBoundaries.eq.1 )then
                            ! -- we set inhomogeneous Dirichlet values for some known solutions 
                                                       if( knownSolutionOption.eq.planeWave )then
+                                                          x=xy(i1,i2,i3,0)
+                                                          y=xy(i1,i2,i3,1)
+                                                          if( nd.eq.3 )then
+                                                              z=xy(i1,i2,i3,2)
+                                                          end if
                                                               xi = twoPi*(kxPlaneWave*(x)+kyPlaneWave*(y)+kzPlaneWave*(z))
                                                               sinxi = sin(xi)
                                                               cosxi = cos(xi)
@@ -3089,7 +3116,28 @@ real uzzzz
                                       end if
                                   else
                    ! --- no forcing ----
-                                      if( numGhost.eq.1 )then
+                                      if( dispersionModel.ne.noDispersion .and. numberOfPolarizationVectors.gt.0 )then
+                     ! dispersive: u=0 and P_m=0 on the boundary (the time-harmonic relation P_m = chi_m*u/alphaP), extrapolate ghost *new* Dec 5, 2026
+                                            do i3=n3a,n3b
+                                            do i2=n2a,n2b
+                                            do i1=n1a,n1b
+                                              u(i1,i2,i3,uc)=0.
+                                              do iv=0,numberOfPolarizationVectors-1
+                                                  p(i1,i2,i3,iv)=0.
+                                              end do
+                                              do ghost=1,numGhost
+                                                  j1=i1-is1*ghost
+                                                  j2=i2-is2*ghost
+                                                  j3=i3-is3*ghost
+                                                  u(j1,j2,j3,uc) = (3.*u(j1+is1,j2+is2,j3+is3,uc)-3.*u(j1+is1+is1,j2+is2+is2,j3+is3+is3,uc)+u(j1+is1+2*is1,j2+is2+2*is2,j3+is3+2*is3,uc)) 
+                                                  do iv=0,numberOfPolarizationVectors-1
+                                                      p(j1,j2,j3,iv) = (3.*p(j1+is1,j2+is2,j3+is3,iv)-3.*p(j1+is1+is1,j2+is2+is2,j3+is3+is3,iv)+p(j1+is1+2*is1,j2+is2+2*is2,j3+is3+2*is3,iv)) 
+                                                  end do
+                                              end do
+                                            end do
+                                            end do
+                                            end do
+                                      else if( numGhost.eq.1 )then
                                           ghost=1
                                             do i3=n3a,n3b
                                             do i2=n2a,n2b
@@ -6009,12 +6057,8 @@ real uzzzz
                                                 do i1=n1a,n1b
                                                   if( mask(i1,i2,i3).ne.0 )then
                            ! --- get the RHS to the Dirichlet BC ---
-                                                      x=xy(i1,i2,i3,0)
-                                                      y=xy(i1,i2,i3,1)
-                                                      if( nd.eq.3 )then
-                                                          z=xy(i1,i2,i3,2)
-                                                      end if
-                           ! *** FIX THIS ***
+                           ! Note: xy is only valid for grids with vertices (TZ or known solutions), 
+                           !       do not access it otherwise (e.g. Cartesian grids with zero BC data) *fixed* Dec 5, 2026
                                                       if( assignTwilightZone.eq.1 )then
                                                           if( nd.eq.2 )then
                                                               call ogDeriv(ep,0,0,0,0,xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t,uc,ubv )
@@ -6032,6 +6076,11 @@ real uzzzz
                                                       else if( assignKnownSolutionAtBoundaries.eq.1 )then
                              ! -- we set inhomogeneous Dirichlet values for some known solutions 
                                                           if( knownSolutionOption.eq.planeWave )then
+                                                              x=xy(i1,i2,i3,0)
+                                                              y=xy(i1,i2,i3,1)
+                                                              if( nd.eq.3 )then
+                                                                  z=xy(i1,i2,i3,2)
+                                                              end if
                                                                   xi = twoPi*(kxPlaneWave*(x)+kyPlaneWave*(y)+kzPlaneWave*(z))
                                                                   sinxi = sin(xi)
                                                                   cosxi = cos(xi)
@@ -6073,7 +6122,28 @@ real uzzzz
                                           end if
                                       else
                      ! --- no forcing ----
-                                          if( numGhost.eq.1 )then
+                                          if( dispersionModel.ne.noDispersion .and. numberOfPolarizationVectors.gt.0 )then
+                       ! dispersive: u=0 and P_m=0 on the boundary (the time-harmonic relation P_m = chi_m*u/alphaP), extrapolate ghost *new* Dec 5, 2026
+                                                do i3=n3a,n3b
+                                                do i2=n2a,n2b
+                                                do i1=n1a,n1b
+                                                  u(i1,i2,i3,uc)=0.
+                                                  do iv=0,numberOfPolarizationVectors-1
+                                                      p(i1,i2,i3,iv)=0.
+                                                  end do
+                                                  do ghost=1,numGhost
+                                                      j1=i1-is1*ghost
+                                                      j2=i2-is2*ghost
+                                                      j3=i3-is3*ghost
+                                                      u(j1,j2,j3,uc) = (3.*u(j1+is1,j2+is2,j3+is3,uc)-3.*u(j1+is1+is1,j2+is2+is2,j3+is3+is3,uc)+u(j1+is1+2*is1,j2+is2+2*is2,j3+is3+2*is3,uc)) 
+                                                      do iv=0,numberOfPolarizationVectors-1
+                                                          p(j1,j2,j3,iv) = (3.*p(j1+is1,j2+is2,j3+is3,iv)-3.*p(j1+is1+is1,j2+is2+is2,j3+is3+is3,iv)+p(j1+is1+2*is1,j2+is2+2*is2,j3+is3+2*is3,iv)) 
+                                                      end do
+                                                  end do
+                                                end do
+                                                end do
+                                                end do
+                                          else if( numGhost.eq.1 )then
                                               ghost=1
                                                 do i3=n3a,n3b
                                                 do i2=n2a,n2b

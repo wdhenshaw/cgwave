@@ -1,0 +1,353 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+%  Exact solutions: eigenmodes of a disk (and cylinder) for the wave equation
+%  *new* Nov 29, 2026
+% -------------------------------------------------------------------------------------------------------
+\section{Disk eigenmode exact solutions} \label{sec:diskEigenmodeExactSolution}
+
+Eigenmodes of the wave equation on a disk (and on a three-dimensional cylinder) give time-periodic exact solutions that
+are useful for verifying the schemes on overset grids with curved boundaries, see for example~\cite{carson2024highorderaccurateimplicitexplicittimestepping}.
+This section describes the non-dispersive eigenmodes that are implemented in CgWave, and the corresponding eigenmodes
+of the GDM equations (Section~\ref{sec:diskEigenmodesGDM}).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Eigenmodes of a disk}
+
+Consider the wave equation on a disk of radius $a$,
+\ba
+   & \p_t^2 u = c^2 \Lap u , \qquad r<a,  \label{eq:diskWaveEquation}
+\ea
+with either a Dirichlet or a Neumann boundary condition at $r=a$,
+\ba
+   u(a,\theta,t) = 0 \quad\text{(Dirichlet)}, \qquad\text{or}\qquad
+   \p_r u(a,\theta,t) = 0 \quad\text{(Neumann)} . \label{eq:diskBCs}
+\ea
+In polar coordinates $(r,\theta)$, $\Lap u = u_{rr} + \f{1}{r} u_r + \f{1}{r^2} u_{\theta\theta}$. We look for time-periodic
+solutions of the form $u = R(r)\,\Theta(\theta)\,T(t)$. Separation of variables gives
+\ba
+   T'' + \omega^2 T = 0 , \qquad \Theta'' + n^2\Theta = 0, \qquad
+   r^2 R'' + r R' + \big( \lambda^2 r^2 - n^2 \big) R = 0 , \qquad \omega = c\,\lambda .
+\ea
+The angular equation has $2\pi$-periodic solutions only for integer $n$, and the radial equation is Bessel's equation of order $n$.
+The solution that is bounded at $r=0$ is $R = J_n(\lambda r)$, where $J_n$ is the Bessel function of the first kind of order $n$.
+The boundary condition~\eqref{eq:diskBCs} determines the allowed values of $\lambda$:
+\ba
+   \lambda_{n,m} = \f{j_{n,m}}{a} \quad\text{(Dirichlet)}, \qquad
+   \lambda_{n,m} = \f{j'_{n,m}}{a} \quad\text{(Neumann)},  \label{eq:diskLambda}
+\ea
+where $j_{n,m}$ and $j'_{n,m}$ denote the positive zeros of $J_n(z)$ and $J_n'(z)$, respectively, ordered by increasing size.
+The eigenmodes are thus
+\ba
+   u_{n,m}(r,\theta,t) = J_n(\lambda_{n,m}\, r)\, e^{i n\theta}\, e^{i\omega_{n,m} t}, \qquad \omega_{n,m} = c\,\lambda_{n,m} ,
+\ea
+which is the form used in~\cite{carson2024highorderaccurateimplicitexplicittimestepping}. Any real or imaginary part of $u_{n,m}$ is also a solution.
+CgWave uses
+\ba
+   u(r,\theta,t) = \amp\, J_n(\lambda_{n,m}\, r)\, \cos(n\theta)\, \cos(\omega_{n,m} t),
+   \qquad \omega_{n,m} = c\,\lambda_{n,m}.  \label{eq:diskEigenmode}
+\ea
+The initial conditions are taken from~\eqref{eq:diskEigenmode} and its time derivative at $t=0$,
+$u(r,\theta,0)=\amp J_n(\lambda_{n,m} r)\cos(n\theta)$ and $\p_t u(r,\theta,0)=0$, where $\amp$ is an amplitude.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Eigenmodes of a cylinder}
+
+In three dimensions CgWave provides the eigenmodes of the cylinder $r<a$, $z_a<z<z_b$, with the same type of boundary
+condition on all boundaries,
+\ba
+   u(r,\theta,z,t) = J_n(\lambda_{n,m}\, r)\, \cos(n\theta)\, Z(z)\, \cos(\omega t), \qquad
+   \omega = c\,\sqrt{\lambda_{n,m}^2 + k_z^2},  \qquad k_z = \f{\pi\, m_z}{z_b-z_a},   \label{eq:cylinderEigenmode}
+\ea
+where $Z(z) = \sin\big(k_z(z-z_a)\big)$ for Dirichlet conditions and $Z(z)=\cos\big(k_z(z-z_a)\big)$ for Neumann conditions,
+and $m_z$ is a positive integer (the axial mode number).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Implementation}
+
+The eigenmodes are implemented in \texttt{userDefinedKnownSolution.bC} (option \texttt{diskEigenfunction}). They are chosen
+with the \texttt{known.cmd} script using \texttt{-known=diskEig} and the options
+\begin{center}\footnotesize
+\begin{tabular}{|l|l|} \hline
+  option & meaning \\ \hline
+  \texttt{-nTheta=$n$}  & angular number $n=0,1,2,\ldots$ \\
+  \texttt{-mr=$m$}      & radial number $m=0,1,2,\ldots$ (index of the zero, starting from $0$, see below) \\
+  \texttt{-rad=$a$}     & radius of the disk (default $a=1$) \\
+  \texttt{-mz=$m_z$}    & axial number (3D cylinder) \\
+  \texttt{-amp=$\amp$}  & amplitude (default $\amp=1$) \\
+  \texttt{-bc=[d|n]}    & Dirichlet or Neumann boundary conditions (sets the zeros used in~\eqref{eq:diskLambda}) \\ \hline
+\end{tabular}
+\end{center}
+The script passes these to the solver with the command \texttt{disk eigenfunction} followed by the line
+\texttt{n m a amp bcOpt mz za zb} (with \texttt{bcOpt=0} for Dirichlet and \texttt{1} for Neumann).
+By default the exact solution is \textsl{not} imposed on the boundary (\texttt{-setKnownOnBoundaries=0}), so the
+boundary conditions~\eqref{eq:diskBCs} are applied by the scheme.
+
+\mni\textbf{Numbering of the zeros.}
+The zeros of $J_n$ and $J'_n$ are read from tables: \texttt{besselZeros.h} holds the first 10 zeros of $J_n$ for
+$n=0,\ldots,9$, and \texttt{besselPrimeZeros99.h} holds the first 9 zeros of $J'_n$ for $n=0,\ldots,99$.
+The radial index $m$ in CgWave starts at $0$: \texttt{-mr=0} is the first (smallest) positive zero.
+Thus the mode $(m_\theta,m_r)$ of~\cite{carson2024highorderaccurateimplicitexplicittimestepping}, where $m_r=1,2,\ldots$, corresponds to
+\texttt{-nTheta=$m_\theta$ -mr=$m_r-1$}. For example, the mode $(m_\theta,m_r)=(2,2)$ used there has
+$\lambda=8.41724414$ (Dirichlet) and $\lambda=6.70613319$ (Neumann) on the unit disk, which is \texttt{-nTheta=2 -mr=1}.
+For the Neumann case with $n=0$, the zero $z=0$ of $J_0'$ (which gives the constant solution) is not included.
+Table~\ref{tab:diskZeros} lists some of the values.
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|c|c|c|c|c|} \hline
+   $n$ & $j_{n,0}$ & $j_{n,1}$ & $j'_{n,0}$ & $j'_{n,1}$ \\ \hline
+   0 & 2.40482556 & 5.52007811 & 3.83170597 & 7.01558667 \\
+   1 & 3.83170597 & 7.01558667 & 1.84118378 & 5.33144277 \\
+   2 & 5.13562230 & 8.41724414 & 3.05423693 & 6.70613319 \\ \hline
+\end{tabular}
+\caption{The first two positive zeros of $J_n$ (Dirichlet) and $J'_n$ (Neumann), using the CgWave numbering $m=0,1$.
+On a disk of radius $a$, $\lambda_{n,m}=j_{n,m}/a$ or $j'_{n,m}/a$, and $\omega=c\,\lambda_{n,m}$.}
+\label{tab:diskZeros}
+\end{center}
+\end{table}
+
+\mni\textbf{Note.} Before Nov 29, 2026 the amplitude \texttt{amp} was read by the solver but not used (the solution always
+had unit amplitude). The regression tests \texttt{diskEig*}, which use \texttt{-amp=4}, were regenerated when this was fixed.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Grids}
+
+The computations use the ``square in a circle'' overset grids for the unit disk created with the \texttt{ogen} script
+\texttt{sicArg.cmd} (in \texttt{Overture/sampleGrids}). The grid consists of a background Cartesian grid covering the interior
+of the disk and a boundary-fitted annular grid next to the circle $r=1$. The target grid spacing is
+$\Delta s = 0.1/j$, where $j$ is the resolution factor (\texttt{-factor=$j$}); the annular grid has a fixed number of radial grid lines
+so that its width decreases as the grid is refined. Grids with explicit interpolation are named \texttt{sice$j$.order$p$}, for example
+\begin{verbatim}
+   ogen -noplot sicArg -order=2 -interp=e -factor=4                (sice4.order2.hdf)
+   ogen -noplot sicArg -order=4 -interp=e -factor=4 -numGhost=3    (sice4.order4.ng3.hdf)
+\end{verbatim}
+On overset grids the schemes may require upwind dissipation for stability (\texttt{-upwind=1}). At fourth order the upwind
+dissipation requires three ghost points, and these grids are built with \texttt{-numGhost=3} and carry the suffix
+\texttt{.ng3} (similarly \texttt{.ng4} and \texttt{.ng5} for orders 6 and 8).
+
+\mni\textbf{Example.} The fourth-order scheme for the Dirichlet mode $(n,m)=(1,1)$, $\lambda=7.01558667$, without upwinding:
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=sice4.order4.ng3 -known=diskEig -nTheta=1 -mr=1
+       -tp=.1 -tf=1 -upwind=0 -go=go
+\end{verbatim}
+gives max errors at $t=1$ of $1.01\times10^{-5}$ on \texttt{sice4.order4.ng3} and $3.95\times10^{-7}$ on \texttt{sice8.order4.ng3},
+a ratio of about $25.6$, consistent with fourth-order accuracy.
+Results for disk eigenmodes are also given in Section~\ref{sec:diskEigenModes}.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Eigenmodes for the GDM equations} \label{sec:diskEigenmodesGDM}
+% *new* Nov 29, 2026
+
+The eigenmodes of the disk carry over to the GDM equations~\eqref{eq:DispersiveWave} of Section~\ref{sec:dispersiveGDM}.
+Consider~\eqref{eq:DispersiveWave} with constant $\rho$ and $\kappa$, $c^2=\kappa/\rho$, and no forcing,
+\bse
+\label{eq:diskGDMEquations}
+\ba
+& \p_t^2 u = c^2\Lap u - \alphaP\, \p_t^2 P, \qquad P=\sum_{m=1}^{\Npv} P_m, \\
+& \p_t^2 P_m + b_{1,m}\, \p_t P_m + b_{0,m}\, P_m = \f{1}{\alphaP}\big( a_{0,m}\, u + a_{1,m}\, \p_t u \big), \qquad m=1,\ldots,\Npv,
+\ea
+\ese
+on the disk $r<a$ with the Dirichlet or Neumann condition~\eqref{eq:diskBCs} on $u$.
+To avoid a clash with the GDM index $m$, the mode numbers are written as $(n,\ell)$ in this section, so that
+$\lambda_{n,\ell}=j_{n,\ell}/a$ or $j'_{n,\ell}/a$ as in~\eqref{eq:diskLambda} (\texttt{-nTheta=$n$ -mr=$\ell$}).
+
+\mni\textbf{Dispersion relation.}
+Let $\phi_{n,\ell}(r,\theta) = J_n(\lambda_{n,\ell} r)\cos(n\theta)$ denote the (real) spatial part of the non-dispersive
+eigenmode~\eqref{eq:diskEigenmode}, which satisfies
+\ba
+    \Lap \phi_{n,\ell} = -\lambda_{n,\ell}^2\, \phi_{n,\ell}
+\ea
+together with the boundary condition. We look for solutions of the form
+\ba
+   u = \amp\, \phi_{n,\ell}(r,\theta)\, e^{s t}, \qquad P_m = \Phat_m\, \phi_{n,\ell}(r,\theta)\, e^{s t} ,  \label{eq:diskGDMAnsatz}
+\ea
+with $s\in\Complex$. The polarization equations give $\Phat_m = \f{\amp}{\alphaP}\chiHat_m(s)$, where
+$\chiHat_m(s) = (a_{0,m}+a_{1,m}s)/(b_{0,m}+b_{1,m}s+s^2)$ is the susceptibility defined in Section~\ref{sec:dispersiveGDM}.
+Substituting into the equation for $u$ shows that $s$ must satisfy
+\ba
+   s^2 + c^2\lambda_{n,\ell}^2 + s^2 \sum_{m=1}^{\Npv} \chiHat_m(s) = 0 .  \label{eq:diskGDMDispersion}
+\ea
+This is the GDM dispersion relation~\eqref{eq:gdmDispersionI} for plane waves with the wave number $k=\vert\kv\vert$ replaced by
+$\lambda_{n,\ell}$. As for plane waves,~\eqref{eq:diskGDMDispersion} is equivalent to a polynomial of degree $2\Npv+2$ in $s$ and every
+root gives an exact solution.
+
+\mni\textbf{Boundary conditions.}
+Since $P_m$ is proportional to $u$, $P_m=\f{1}{\alphaP}\chiHat_m(s)\, u$, the polarization vectors satisfy the same homogeneous
+boundary condition as $u$: $P_m=0$ at $r=a$ for Dirichlet conditions and $\p_r P_m=0$ for Neumann conditions.
+No boundary conditions are imposed on $P_m$ by the scheme (the polarization equations are ODEs at each grid point),
+and the allowed values of $\lambda_{n,\ell}$ are those of the non-dispersive problem. Only the time dependence changes.
+
+\mni\textbf{Choice of the root.}
+For small damping the roots of~\eqref{eq:diskGDMDispersion} come in complex-conjugate pairs: one pair close to
+$\pm i c\lambda_{n,\ell}$ (the wave-like modes), and $\Npv$ pairs associated with the polarization equations (``material'' modes).
+CgWave evaluates the roots with \texttt{DispersiveMaterialParameters::evaluateDispersionRelation(c,k,\ldots)}, which calls
+\texttt{evalEigGDM} (\texttt{evalDispersionRelation.f}); the roots are computed as the eigenvalues of a companion matrix that
+depends on the product $c\,k$. By default (\texttt{mode}$\,<0$) the root with the most negative imaginary part is chosen.
+This is the wave-like root as long as $c\lambda_{n,\ell}$ is larger than the frequencies of the material modes
+(roughly $\sqrt{b_{0,m}}$); otherwise a material mode is selected, which is still an exact solution, but with a different character.
+A particular root can be selected by setting \texttt{mode}$\,\ge0$.
+For the disk, \texttt{evaluateDispersionRelation} is called with $k=\lambda_{n,\ell}$ (note that the plane-wave solutions
+pass $k=2\pi\vert\kv\vert$ since their wave numbers are given in units of $2\pi$).
+
+\mni\textbf{Real-valued solution.}
+Let $s=s_r+i s_i$ and $\chiHat_m(s)=\chiHat_{m,r}+i\chiHat_{m,i}$. Since the spatial part $\phi_{n,\ell}$ is real, the real
+part of~\eqref{eq:diskGDMAnsatz} is
+\bse
+\label{eq:diskGDMSolution}
+\ba
+   & u(r,\theta,t)   = \amp\, J_n(\lambda_{n,\ell} r)\cos(n\theta)\; e^{s_r t}\cos(s_i t) , \\
+   & P_m(r,\theta,t) = \f{\amp}{\alphaP}\, J_n(\lambda_{n,\ell} r)\cos(n\theta)\; e^{s_r t}\big( \chiHat_{m,r}\cos(s_i t) - \chiHat_{m,i}\sin(s_i t) \big) .
+\ea
+\ese
+The time derivatives, needed for the initial conditions and the first time step (Section~\ref{sec:gdmFirstStep}), are
+\bse
+\label{eq:diskGDMSolutionT}
+\ba
+   & \p_t u   = \amp\, J_n(\lambda_{n,\ell} r)\cos(n\theta)\; e^{s_r t}\big( s_r\cos(s_i t) - s_i\sin(s_i t) \big) , \\
+   & \p_t P_m = \f{\amp}{\alphaP}\, J_n(\lambda_{n,\ell} r)\cos(n\theta)\; e^{s_r t}\big( \mu_{m,r}\cos(s_i t) - \mu_{m,i}\sin(s_i t) \big) ,
+\ea
+\ese
+where $\mu_m = s\,\chiHat_m(s) = \mu_{m,r} + i\mu_{m,i}$, that is
+$\mu_{m,r}=s_r\chiHat_{m,r}-s_i\chiHat_{m,i}$ and $\mu_{m,i}=s_r\chiHat_{m,i}+s_i\chiHat_{m,r}$.
+The solution for the complex-conjugate root $\bar s$ (with $\chiHat_m(\bar s)=\overline{\chiHat_m(s)}$) has the same real part,
+so the sign of $s_i$ does not matter.
+With no dispersion ($\chiHat_m=0$) the wave-like roots are $s=\pm i c\lambda_{n,\ell}$, $P_m=0$, and~\eqref{eq:diskGDMSolution} reduces
+to the non-dispersive eigenmode~\eqref{eq:diskEigenmode} (with amplitude $\amp$).
+With damping, $s_r<0$ and the solution decays like $e^{s_r t}$; since the errors are reported relative to the size of the solution,
+this should be kept in mind when choosing the final time.
+
+\mni\textbf{Cylinder.} The eigenmodes~\eqref{eq:cylinderEigenmode} of the cylinder are extended in the same way: replace
+$\phi_{n,\ell}$ by $J_n(\lambda_{n,\ell}r)\cos(n\theta)Z(z)$ and $\lambda_{n,\ell}^2$ by $\lambda_{n,\ell}^2+k_z^2$ in~\eqref{eq:diskGDMDispersion}, i.e.,
+call \texttt{evaluateDispersionRelation} with $k=\sqrt{\lambda_{n,\ell}^2+k_z^2}$.
+
+\mni\textbf{Examples.}
+Table~\ref{tab:diskGDMRoots} gives the chosen root $s$ and the susceptibilities $\chiHat_m(s)$ for some modes of the unit disk with
+$c=1$, for three sets of GDM parameters:
+``$\Npv=1$'' with $(a_0,a_1,b_0,b_1)=(1,.1,1,.1)$; ``$\Npv=2$'' with the additional vector $(1.1,.15,1.5,.2)$; and a case with stronger
+dispersion, $\Npv=1$ with $(a_0,a_1,b_0,b_1)=(20,1,40,1)$.
+For the first two sets the dispersion is weak ($\vert\chiHat_m\vert\approx 0.02$--$0.04$) and the solution decays slowly
+($e^{s_r}\approx 0.95$ and $0.88$ at $t=1$), while for the third set $\vert\chiHat\vert\approx0.3$--$0.6$, the frequency
+$\vert s_i\vert$ differs substantially from $c\lambda_{n,\ell}$, and the solution decays by a factor of about $e^{-1}$ by $t=1$.
+All roots for the mode $(n,\ell)=(1,1)$ with Dirichlet conditions are
+$s=-0.0520\pm7.0870i$, $-0.0480\pm0.9887i$ ($\Npv=1$);
+$s=-0.1313\pm7.1634i$, $-0.0958\pm1.2083i$, $-0.0479\pm0.9883i$ ($\Npv=2$);
+and $s=-0.9717\pm9.2385i$, $-0.0283\pm4.7763i$ (stronger dispersion).
+These values were computed independently of CgWave by finding all roots of the polynomial form of~\eqref{eq:diskGDMDispersion}
+(the same procedure reproduces the root reported by CgWave for the dispersive plane-wave interface problem of
+Section~\ref{sec:dispersivePlaneInterface}).
+\begin{table}[H]
+\begin{center}\scriptsize
+\begin{tabular}{|l|c|c|c|c|c|} \hline
+ GDM      & BC & $(n,\ell)$ & $\lambda_{n,\ell}$ & $s$ & $\chiHat_m(s)$ \\ \hline
+ $\Npv=1$ & D & $(1,1)$ & 7.01558667 & $-0.0520204 - 7.0870217i$ & $-0.0202162 + 0.0143845i$ \\
+          & D & $(2,1)$ & 8.41724414 & $-0.0514040 - 8.4765168i$ & $-0.0140450 + 0.0119587i$ \\
+          & N & $(1,1)$ & 5.33144277 & $-0.0534933 - 5.4264417i$ & $-0.0349882 + 0.0190278i$ \\
+          & N & $(2,1)$ & 6.70613319 & $-0.0522108 - 6.7809678i$ & $-0.0221241 + 0.0150594i$ \\ \hline
+ $\Npv=2$ & D & $(1,1)$ & 7.01558667 & $-0.1313314 - 7.1633999i$ & $-0.0199347 + 0.0137768i$, $-0.0218752 + 0.0213693i$ \\
+          & D & $(2,1)$ & 8.41724414 & $-0.1294315 - 8.5399227i$ & $-0.0139421 + 0.0116102i$, $-0.0152513 + 0.0178238i$ \\
+          & N & $(1,1)$ & 5.33144277 & $-0.1357541 - 5.5278218i$ & $-0.0339445 + 0.0176165i$, $-0.0375260 + 0.0280174i$ \\
+          & N & $(2,1)$ & 6.70613319 & $-0.1319127 - 6.8609655i$ & $-0.0217708 + 0.0143618i$, $-0.0239130 + 0.0223482i$ \\ \hline
+ stronger & D & $(1,1)$ & 7.01558667 & $-0.9717234 - 9.2385104i$ & $-0.442126 + 0.118669i$ \\
+          & D & $(2,1)$ & 8.41724414 & $-0.8953019 - 10.106657i$ & $-0.322493 + 0.120984i$ \\
+          & N & $(1,1)$ & 5.33144277 & $-1.0240130 - 8.4784955i$ & $-0.621478 + 0.0927876i$ \\
+          & N & $(2,1)$ & 6.70613319 & $-0.9854601 - 9.0749837i$ & $-0.472869 + 0.115849i$ \\ \hline
+\end{tabular}
+\caption{GDM disk eigenmodes on the unit disk with $c=1$: the root $s$ of~\eqref{eq:diskGDMDispersion} with the most negative
+imaginary part and the susceptibilities $\chiHat_m(s)$. ``stronger'' denotes $\Npv=1$ with $(a_0,a_1,b_0,b_1)=(20,1,40,1)$.}
+\label{tab:diskGDMRoots}
+\end{center}
+\end{table}
+
+\mni\textbf{Implementation.}
+The GDM eigenmodes are implemented in the \texttt{diskEigenfunction} option of \texttt{userDefinedKnownSolution.bC} (Nov 29, 2026).
+When the GDM model is active the routine
+\begin{itemize}
+  \item calls \texttt{evaluateDispersionRelation} with $k=\lambda_{n,\ell}$ (or $\sqrt{\lambda_{n,\ell}^2+k_z^2}$ in 3D) to obtain
+        $s$ and $\chiHat_m(s)$ (these are printed at the start of the run);
+  \item evaluates $u$ and $P_m$ from~\eqref{eq:diskGDMSolution}, or their time derivatives~\eqref{eq:diskGDMSolutionT} when the time
+        derivative of the known solution is requested (initial conditions and the Taylor-series first step);
+  \item multiplies the solution by the amplitude $\amp$ (\texttt{-amp}).
+\end{itemize}
+The GDM parameters are given with the usual options of \texttt{known.cmd}, for example
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=sice4.order4.ng3 -known=diskEig -nTheta=1 -mr=1
+       -bc=d -tf=1 -tp=.1 -useKnownFirstStep=0 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+\end{verbatim}
+These are the first tests of the GDM equations on overset grids. They revealed that the polarization vectors were
+not interpolated at the interpolation points (they kept their initial values there), which is now fixed
+(see Section~\ref{sec:implementationNotes}).
+
+\mni\textbf{Results: disk.}
+Table~\ref{tab:diskGDMConvergence} shows the max-norm errors at $t=1$ for the mode $(n,\ell)=(1,1)$ on the \texttt{sic} grids
+(resolution factors $2,4,8,16$), with the Taylor-series first step (\texttt{-useKnownFirstStep=0}) and no upwinding. Both $u$ and the
+polarization vectors converge at the expected rates, for Dirichlet and Neumann conditions, one and two polarization vectors and the
+case with stronger dispersion. (At second order the errors in $P$ on the coarser grids converge more slowly, but the ratios approach 4
+on the finer grids. With Dirichlet conditions the errors in $u$ at fourth order converge faster than fourth order on these grids,
+as for the non-dispersive case.) With Neumann conditions the fourth-order GDM scheme is stable on \texttt{sice8.order4} to at least $t=5$.
+\begin{table}[H]
+\begin{center}\footnotesize
+\begin{tabular}{|l|c|c|c|c|} \hline
+  case & order 2, D & order 2, N & order 4, D & order 4, N \\ \hline
+  no dispersion & \num{7.8}{-5} (4.00) & \num{2.9}{-5} (4.07) & \num{1.6}{-8} (24.8) & \num{9.9}{-9} (15.4) \\ \hline
+  $\Npv=1$, $u$ & \num{7.5}{-5} (3.99) & \num{2.3}{-5} (3.95) & \num{1.5}{-8} (24.5) & \num{8.6}{-9} (15.3) \\
+  \phantom{$\Npv=1$,} $P$ & \num{5.8}{-6} (3.97) & \num{6.6}{-6} (3.97) & \num{6.0}{-10} (16.7) & \num{7.5}{-10} (14.5) \\ \hline
+  $\Npv=2$, $u$ & \num{6.7}{-5} (4.01) & \num{1.7}{-5} (3.92) & \num{1.5}{-8} (23.6) & \num{7.3}{-9} (15.3) \\
+  \phantom{$\Npv=2$,} $P$ & \num{8.4}{-6} (3.99) & \num{8.0}{-6} (3.98) & \num{1.4}{-9} (16.5) & \num{6.4}{-10} (14.5) \\ \hline
+  stronger, $u$ & \num{3.4}{-5} (3.99) & \num{9.1}{-5} (4.01) & \num{7.9}{-9} (21.2) & \num{2.2}{-9} (15.2) \\
+  \phantom{stronger,} $P$ & \num{3.2}{-5} (4.01) & \num{2.3}{-5} (3.99) & \num{4.2}{-8} (16.5) & \num{1.5}{-9} (15.2) \\ \hline
+\end{tabular}
+\caption{GDM disk eigenmodes, $(n,\ell)=(1,1)$: max-norm errors at $t=1$ on grid \texttt{sice16} and (in parentheses) the ratio of the
+errors on \texttt{sice8} and \texttt{sice16}. D=Dirichlet, N=Neumann. GDM parameters as in Table~\ref{tab:diskGDMRoots}.}
+\label{tab:diskGDMConvergence}
+\end{center}
+\end{table}
+
+\mni\textbf{Results: cylinder.}
+The cylinder eigenmodes were tested on the grids \texttt{pipeze$j$.order$p$} (built with \texttt{pipe.cmd}, radius $a=0.5$,
+$0\le z\le 1$) for the mode $(n,\ell,m_z)=(2,1,1)$, for which $k=17.1251161$ (Dirichlet) and $k=13.7752856$ (Neumann), e.g.,
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=pipeze4.order4.ng3 -known=diskEig -nTheta=2 -mr=1 -mz=1
+       -rad=.5 -bc=d -tf=.5 -tp=.1 -assignInterpNeighbours=interp -useKnownFirstStep=0
+       -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+\end{verbatim}
+With Dirichlet conditions the GDM results converge and are close to the non-dispersive ones, and the scheme is stable
+(with or without upwinding) to at least $t=1.5$; for example at $t=0.5$ the max errors in $u$ for the fourth-order scheme are
+$\num{3.9}{-3}$ and $\num{2.2}{-4}$ on \texttt{pipeze2} and \texttt{pipeze4} ($\Npv=1$), and the second-order scheme is also
+stable.
+
+\mni\textbf{Trouble with Neumann boundary conditions in 3D.}
+For the cylinder with Neumann conditions, the fourth-order GDM scheme is \textsl{unstable}: on \texttt{pipeze4.order4.ng3} the errors
+grow rapidly after about $t=0.5$ without upwinding, and after about $t=1$ with upwinding (\texttt{-upwind=1}).
+The non-dispersive scheme is also unstable without upwinding (from about $t=0.9$), but is stable with upwinding to at least $t=2$.
+The instability is not caused by the dispersive terms: it also occurs with the GDM option and all coefficients
+$a_{0,m}=a_{1,m}=0$ (so that $P_m\equiv0$). It is associated with the treatment of the ghost points at the edges and corners of the
+grid: when the GDM model is active, the edge and corner ghost points are assigned by \texttt{cornersWave}
+(\texttt{assignCornerGhostPoints} is set in \texttt{applyBoundaryConditions.bC}, which is needed for 3D order 4), while for the
+non-dispersive scheme with the default one-sided boundary conditions they are not. In an experiment with this assignment turned off,
+the Neumann GDM cylinder results were stable (with upwinding) to $t=2$, and with zero GDM coefficients agreed exactly with the
+non-dispersive results. The edge and corner treatment for Neumann boundaries in 3D (fourth order) with the one-sided boundary
+conditions thus needs to be improved (it may currently be just an extrapolation). The two-dimensional Neumann results above are
+not affected. See also Section~\ref{sec:implementationNotes}.
+
+\mni\textbf{Compatibility boundary conditions.}
+With the compatibility boundary conditions (\texttt{-bcApproach=cbc}) the fourth-order GDM cylinder computations are stable for
+both Dirichlet and Neumann conditions (to at least $t=2$, with or without upwinding) and converge at the expected rate.
+For example, for Neumann conditions, $\Npv=1$, with upwinding, the max errors in $u$ at $t=0.5$ are
+$\num{1.4}{-3}$, $\num{3.9}{-5}$ and $\num{2.2}{-6}$ on \texttt{pipeze2}, \texttt{pipeze4} and \texttt{pipeze8} (ratios 36 and 17.5), and
+$\num{8.4}{-3}$, $\num{3.8}{-4}$, $\num{2.9}{-5}$ for Dirichlet conditions (ratios 22 and 13.3). For the cylinder eigenmodes with Neumann
+conditions \texttt{-bcApproach=cbc} is therefore recommended, e.g.
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=pipeze4.order4.ng3 -known=diskEig -nTheta=2 -mr=1 -mz=1
+       -rad=.5 -bc=n -bcApproach=cbc -upwind=1 -tf=.5 -tp=.1 -assignInterpNeighbours=interp
+       -useKnownFirstStep=0 -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -go=go
+\end{verbatim}
+\textsl{Caution:} the compatibility conditions are derived from the non-dispersive equation $\p_t^2 u = c^2\Lap u + f$ and do not
+include the polarization term $-\alphaP\,\p_t^2 P$ of~\eqref{eq:diskGDMEquations}. They are correct for non-dispersive problems and
+for the GDM eigenmodes, because for the eigenmodes $P_m$ satisfies the same homogeneous boundary condition as $u$, so that the
+missing terms ($\p_t^2 P$ on a Dirichlet boundary and $\p_\nv\p_t^2 P$ on a Neumann boundary) vanish. For general dispersive problems
+the compatibility conditions will need to be fixed to include these terms. (A trigonometric twilight-zone test with
+\texttt{-bcApproach=cbc} on \texttt{nonSquare16,32,64} converges at fourth order, but the twilight-zone forcing may hide the
+missing terms.)
+
+\mni\textbf{Regression tests.}
+The tests \texttt{diskGDMOrder2}, \texttt{diskGDMOrder4} (Dirichlet, $\Npv=2$) and \texttt{diskGDMOrder4Neumann} (Neumann, the
+stronger GDM parameters) in \texttt{checkWave} use the GDM disk eigenmodes with the Taylor-series first step on \texttt{sice2}.

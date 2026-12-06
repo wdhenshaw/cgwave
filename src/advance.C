@@ -111,6 +111,10 @@ void getGDMParameters( int & grid, real & alphaP, real *gdmPar,
             gdmVar(m,iv) = dmp.modelParameters(m,iv);
         
         }
+    // WaveHoltz: adjust a1 and b1 for time-discretization errors (factor=1 otherwise) *new* Dec 5, 2026
+        const Real & gdmD0tFactor = cgWavePointer->dbase.get<Real>("gdmD0tFactor");
+        gdmVar(1,iv) *= gdmD0tFactor;
+        gdmVar(3,iv) *= gdmD0tFactor;
         if( gdmParOption==1 && alphaP>0 )
         {
       // scale a0 and a1 by eps here (new way, June 14, 2018)
@@ -575,6 +579,27 @@ advance( int it )
                         u1Local(I1,I2,I3) += vLocal(I1,I2,I3,freq);
                 }
             }  
+      // ---- WaveHoltz with dispersive (GDM) materials: P_m(0) = Re(Phat_m) from the full-state iterate *new* Dec 5, 2026 ----
+      //   v = [ ur, ui, p_{1,r}, p_{1,i}, ... ];  D0t P_m(0) (from p_{m,i}) is assigned in takeFirstStepHelmholtz
+            if( dbase.get<int>("numWaveHoltzPolarizationVectors")>0 )
+            {
+                for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+                {
+                    const int numberOfPolarizationVectors = getNumberOfPolarizationVectors( grid );
+                    if( numberOfPolarizationVectors==0 ) continue;
+                    realMappedGridFunction & pCur = getDispersionModelMappedGridFunction( grid,cur );
+                    OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
+                    OV_GET_SERIAL_ARRAY(real,pCur,pLocal);
+                    getIndex(cg[grid].dimension(),I1,I2,I3);
+                    const int includeParallelGhost=1;
+                    bool ok=ParallelUtility::getLocalArrayBounds(v[grid],vLocal,I1,I2,I3,includeParallelGhost);
+                    if( ok )
+                    {
+                        for( int m=0; m<numberOfPolarizationVectors; m++ )
+                            pLocal(I1,I2,I3,m) = vLocal(I1,I2,I3,2+2*m);
+                    }
+                }
+            }
       // if( TRUE )
       //   u1.display("u1 : initial conditions","%5.2f ");
             if( !filterTimeDerivative ) // Oct 2, 2024
@@ -714,7 +739,7 @@ advance( int it )
     {
     // When solving the Helmholtz problem with CgWaveHoltz we need to evaluate an integral 
     //      v  = (1/(2*T)* Int_0^T [  ( cos(omega*t)-.25)*u(x,t) dt ] 
-        updateTimeIntegral( 0, firstStep, t, dt, u[cur] );
+        updateTimeIntegral( 0, firstStep, t, dt, u[cur], cur );
     }
 
 
@@ -1157,6 +1182,9 @@ advance( int it )
         // boundary conditions for implicit time-stepping are added here:
                 takeImplicitStep( t+dt );
 
+        // dispersive (GDM) materials: P_m^{n+1} = gam_m U^{n+1} + R_m  *new* Dec 5, 2026
+                updateImplicitPolarization( next, step==0 && takeImplicitFirstStep );
+
                 if( debug & 4 )
                 {
                     real maxErr = getErrors( u[next], t+dt, next );
@@ -1182,9 +1210,13 @@ advance( int it )
                     printF("Call applyBoundaryConditions (and assignInterfaceBCs) : explicit BC's for step=%d, t(new)=%10.3e, dt=%10.3e\n",step,t,dt);
 
         // --- assign values on the material interfaces ---
+        // With implicit time-stepping the interface conditions are part of the implicit system (fillInterfaceEquations)
+        // so the explicit interface conditions are NOT applied (all grids next to an interface must be implicit).  *new* Dec 4, 2026
+                const bool assignExplicitInterfaceConditions = timeSteppingMethod != implicitTimeStepping;
                 bool assignInterfaceValues=1;
                 bool assignInterfaceGhostValues=0;
-                assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );        
+                if( assignExplicitInterfaceConditions )
+                    assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );        
 
                 bool applyExplicitBoundaryConditions=true;
         // printF(">>>>>>>>>>>>> CALL applyBoundaryConditions after implicit solve\n");
@@ -1204,7 +1236,19 @@ advance( int it )
         // --- assign material interface ghost values ---
                 assignInterfaceValues=0;
                 assignInterfaceGhostValues=1;
-                assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );
+                if( assignExplicitInterfaceConditions )
+                    assignInterfaceBoundaryConditions( cur, t, dt, assignInterfaceValues,  assignInterfaceGhostValues );
+                else if( upwind && dbase.get<int>("gridHasMaterialInterfaces") )
+                {
+          // Implicit time-stepping with (explicit) upwind dissipation: the implicit system only assigns orderOfAccuracy/2
+          // interface ghost lines; extrapolate the extra ghost line needed by the upwind stencil
+          // (this is done in assignInterfaceBoundaryConditions for explicit time-stepping)  *new* Dec 4, 2026
+                    BoundaryConditionParameters extrapParams;
+                    extrapParams.ghostLineToAssign=orderOfAccuracy/2 + 1;
+                    extrapParams.orderOfExtrapolation=orderOfAccuracy+1;
+                    for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+                        u[next][grid].applyBoundaryCondition(0,BCTypes::extrapolate,interfaceBoundaryCondition,0.,t,extrapParams);
+                }
 
             }
 
@@ -1539,7 +1583,7 @@ advance( int it )
       // StepOptionEnum stepOption = i== (numberOfTimeSteps-1) ? lastStep : middleStep;
             StepOptionEnum stepOption = (t >tFinal-.5*dt) ? lastStep : middleStep;
       // printF(" computeTimeIntegral : t=%9.3e, stepOption=%d\n",t,stepOption);
-            updateTimeIntegral( step+1, stepOption, t, dt, u[next] );
+            updateTimeIntegral( step+1, stepOption, t, dt, u[next], next );
         }
         
     } // end for i .. number of steps
