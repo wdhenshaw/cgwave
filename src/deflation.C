@@ -512,6 +512,57 @@ int CgWave::initializeDeflation()
     HDF_DataBase & db = *(showFileReader.getFrame(solutionNumber));
     db.get(eig,"eig"); 
 
+  // --- Check that the eigenvectors were computed with the same material parameters (rho, kappa) *new* Dec 7, 2026 ---
+  //  genEigs saves rho and kappa (one value per domain) in frame 1.
+    {
+        const RealArray & rho   = dbase.get<RealArray>("rho");
+        const RealArray & kappa = dbase.get<RealArray>("kappa");
+        RealArray rhoEv, kappaEv;
+        const int rtRho   = db.get(rhoEv,"rho");
+        const int rtKappa = db.get(kappaEv,"kappa");
+        if( rtRho!=0 || rtKappa!=0 )
+        {
+            printF("initDeflation:WARNING: the eigenvector file does not hold rho and kappa (old file?): unable to check that the eigenvectors\n"
+                          "  were computed with the same material parameters. Current: numberOfDomains=%d\n",cg.numberOfDomains());
+        }
+        else
+        {
+            bool match = rhoEv.getLength(0)==cg.numberOfDomains() && kappaEv.getLength(0)==cg.numberOfDomains();
+            const Real matTol = 1.e-10;
+            for( int d=0; d<cg.numberOfDomains() && match; d++ )
+            {
+                if( fabs(rhoEv(d)-rho(d))     > matTol*max(1.,fabs(rho(d))) ||
+                        fabs(kappaEv(d)-kappa(d)) > matTol*max(1.,fabs(kappa(d))) )
+                    match=false;
+            }
+            printF("initDeflation: material parameters: eigenvector file: numberOfDomains=%d, current: numberOfDomains=%d : %s\n",
+                          rhoEv.getLength(0),cg.numberOfDomains(),(match ? "match" : "DO NOT MATCH"));
+            for( int d=0; d<max(rhoEv.getLength(0),cg.numberOfDomains()); d++ )
+            {
+                printF("   domain %d: eigenvector file: ",d);
+                if( d<rhoEv.getLength(0) ) printF("rho=%g, kappa=%g",rhoEv(d),kappaEv(d)); else printF("(none)");
+                printF(", current: ");
+                if( d<cg.numberOfDomains() ) printF("rho=%g, kappa=%g\n",rho(d),kappa(d)); else printF("(none)\n");
+            }
+            if( !match )
+            {
+                const int & useAugmentedGmres = dbase.get<int>("useAugmentedGmres");
+                if( useAugmentedGmres )
+                {
+                    printF("initDeflation:WARNING: the material parameters (rho,kappa) of the eigenvectors do not match the current ones.\n"
+                                  "  The augmented Krylov method will still converge but the augmented vectors are only approximate eigenvectors.\n");
+                }
+                else
+                {
+                    printF("initDeflation:ERROR: the material parameters (rho,kappa) of the eigenvectors do not match the current ones.\n"
+                                  "  Direct deflation requires the eigenvectors of the same problem: regenerate the eigenvectors with genEigs using\n"
+                                  "  the same -rho=... -kappa=... values (one per domain).\n");
+                    OV_ABORT("error");
+                }
+            }
+        }
+    }
+
 
   // -- genEigs now can orthogonalize the eigenvectors -- 
   //  *new* Sept 5, 2024 :
@@ -1070,17 +1121,19 @@ checkDeflation()
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3);
                 if( ok )
-                    uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
+                    uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
             }
             Real eNorm = sqrt( integrate.volumeIntegral(u) );
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1109,12 +1162,13 @@ checkDeflation()
                     for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                     {
                         MappedGrid & mg = cgev[grid];
+                        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                         getIndex(mg.gridIndexRange(),I1,I2,I3);
                         OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                         OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
                         bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3);
                         if( ok )
-                            uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,j);
+                            uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,j);
                     }
                     dotProduct = integrate.volumeIntegral(u);
 
@@ -1126,6 +1180,7 @@ checkDeflation()
                 for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                 {
                     MappedGrid & mg = cgev[grid];
+        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                     getIndex(mg.dimension(),I1,I2,I3);
                     OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                     bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1138,17 +1193,19 @@ checkDeflation()
                     for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                     {
                         MappedGrid & mg = cgev[grid];
+                        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                         getIndex(mg.dimension(),I1,I2,I3);
                         OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                         OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
                         bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3);
                         if( ok )
-                            uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
+                            uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
                     }
                     Real eNorm = sqrt( integrate.volumeIntegral(u) );
                     for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                     {
                         MappedGrid & mg = cgev[grid];
+                        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                         getIndex(mg.dimension(),I1,I2,I3);
                         OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                         bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1231,17 +1288,19 @@ normalizeEigenvector( int eigNumber )
         for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cgev[grid];
+            const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
             getIndex(mg.dimension(),I1,I2,I3);
             OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
             OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
             bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3);
             if( ok )
-                uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
+                uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
         }
         Real eNorm = sqrt( integrate.volumeIntegral(u) );
         for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cgev[grid];
+            const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
             getIndex(mg.dimension(),I1,I2,I3);
             OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
             bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1285,12 +1344,13 @@ normalizeEigenvector( int eigNumber )
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.gridIndexRange(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3);
                 if( ok )
-                    uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,j);
+                    uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,j);
             }
             dotProduct = integrate.volumeIntegral(u);
 
@@ -1302,6 +1362,7 @@ normalizeEigenvector( int eigNumber )
         for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cgev[grid];
+        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
             getIndex(mg.dimension(),I1,I2,I3);
             OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
             bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1315,17 +1376,19 @@ normalizeEigenvector( int eigNumber )
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(u[grid],uLocal,I1,I2,I3);
                 if( ok )
-                    uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
+                    uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,i)*uevLocal(I1,I2,I3,i);
             }
             Real eNorm = sqrt( integrate.volumeIntegral(u) );
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1504,6 +1567,7 @@ deflateSolution( int deflateOption /* = 0 */  )
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal); // temp space
@@ -1523,12 +1587,12 @@ deflateSolution( int deflateOption /* = 0 */  )
                         #define ueva(i1,i2,i3,n) puev[((i1)-i1Base)+nd1*((i2)-i2Base + nd2*((i3)-i3Base + nd3*(n)))]
                         FOR_3D(i1,i2,i3,I1,I2,I3)
                         {
-                            ua(i1,i2,i3) = ueva(i1,i2,i3,eigNumber)*va(i1,i2,i3,freq);
+                            ua(i1,i2,i3) = rhoGrid*ueva(i1,i2,i3,eigNumber)*va(i1,i2,i3,freq);
                         }
                     }
                     else
                     {
-                        uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,eigNumber)*vLocal(I1,I2,I3,freq);
+                        uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,eigNumber)*vLocal(I1,I2,I3,freq);
                     }
                 }
             }
@@ -1538,6 +1602,7 @@ deflateSolution( int deflateOption /* = 0 */  )
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
@@ -1692,13 +1757,14 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
                 OV_GET_SERIAL_ARRAY(real,f[grid],fLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
                 if( ok )
-                    uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,eigNumber)*fLocal(I1,I2,I3,0);
+                    uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,eigNumber)*fLocal(I1,I2,I3,0);
             }
             const Real phiDotF = integrate.volumeIntegral(u);
             const Real lambda = eig(0,eigenValueNumber);
@@ -1713,6 +1779,7 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
@@ -1746,6 +1813,7 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1765,13 +1833,13 @@ inflateSolution()
                         #define ueva(i1,i2,i3,n) puev[((i1)-i1Base)+nd1*((i2)-i2Base + nd2*((i3)-i3Base + nd3*(n)))]
                         FOR_3D(i1,i2,i3,I1,I2,I3)
                         {
-                            ua(i1,i2,i3) = ueva(i1,i2,i3,eigNumber)*fa(i1,i2,i3,freq);
+                            ua(i1,i2,i3) = rhoGrid*ueva(i1,i2,i3,eigNumber)*fa(i1,i2,i3,freq);
                         }            
                           
                     }
                     else
                     {
-                        uLocal(I1,I2,I3) = uevLocal(I1,I2,I3,eigNumber)*fLocal(I1,I2,I3,freq);
+                        uLocal(I1,I2,I3) = rhoGrid*uevLocal(I1,I2,I3,eigNumber)*fLocal(I1,I2,I3,freq);
                     }
                 }
             }
@@ -1789,6 +1857,7 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
+                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);

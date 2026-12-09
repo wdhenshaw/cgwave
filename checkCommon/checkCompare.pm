@@ -18,6 +18,7 @@ package checkCompare;
 #   - iteration counts (%iterationKeys) that change only give a WARNING
 #   - errors/residuals (key matches /err|res/i):
 #        if both values are >= $errAbsThreshold : relative tol max(1.5 ulp, $errRelTol)
+#        ($errRelTolKey{key} is used instead of $errRelTol for some keys, e.g. maxEvectErr)
 #        otherwise (roundoff level)             : pass if new <= $errFactor*old + $errFloor
 #                                                 (getting smaller always passes)
 #   - other reals: agree to within 1.5 units in the last printed digit (or $relFloor relative)
@@ -42,6 +43,11 @@ our $errRelTol       = 1.e-3;   # relative tolerance for errors/residuals above 
 our $errFactor       = 20.;     # roundoff-level errors may grow by at most this factor ...
 our $errFloor        = 1.e-14;  # ... plus this absolute amount
 our $relFloor        = 1.e-10;  # minimum relative tolerance for other reals
+
+# Larger relative tolerances for some errors (used instead of $errRelTol):
+#   maxEvectErr : the max-norm error in an eigenvector of a multiple eigenvalue depends on the basis
+#                 chosen by the eigensolver for the eigenspace, which may differ between platforms.  *new* Dec 7, 2026
+our %errRelTolKey = ( maxEvectErr => 0.1 );
 
 my $numRegex = qr/[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?/;
 
@@ -182,7 +188,8 @@ sub compareFiles
     {
       if( abs($a) >= $errAbsThreshold && abs($b) >= $errAbsThreshold )
       {
-        my $tol = 1.5*$u > $errRelTol*$vmax ? 1.5*$u : $errRelTol*$vmax;
+        my $relTol = exists $errRelTolKey{$keyN} ? $errRelTolKey{$keyN} : $errRelTol;
+        my $tol = 1.5*$u > $relTol*$vmax ? 1.5*$u : $relTol*$vmax;
         $ok = $diff <= $tol;
         $rule = sprintf("tol=%.2e", $tol);
       }

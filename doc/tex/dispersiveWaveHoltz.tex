@@ -370,7 +370,7 @@ The full-state fixed-point iteration (option B) was implemented on Dec 5, 2026 (
   \item \textbf{Regression tests} (checkWaveHoltz, GMRES): \texttt{square32GDMExpGMRES} (explicit), \texttt{twoSquaresInterfaceGDMImp}
         (implicit, GDM in both domains) and \texttt{twoNonSquaresInterfaceGDMO4Imp} (implicit, order four, $\Npv=2$ in domain 1 and no GDM in domain 2).
         The check file includes \texttt{relDiffPolarization}, the relative difference between $P$ in the iterate and $\chiHat_m\uHat/\alphaP$.
-  \item \textbf{To do:} damping with GDM in the first steps; augmented GMRES with GDM; deflation with several materials (Section~\ref{sec:gdmDeflation});
+  \item \textbf{To do:} damping with GDM in the first steps; augmented GMRES with GDM; deflation with several materials for GDM (Section~\ref{sec:gdmDeflation}; for the non-dispersive equations see Section~\ref{sec:multiDomainDeflation});
         damping with the complex iteration and the default (Taylor) first step: for the non-dispersive problem on \texttt{square64.order2} with
         \texttt{damp=1}, $\omega=5$, \texttt{filterTimeDerivative=1}, the WaveHoltz solution differs from the direct solution by about $8\times10^{-3}$
         (explicit and implicit, with or without deflation), while with \texttt{-takePeriodicFirstStep=1} (explicit) the two agree to $4\times10^{-10}$

@@ -98,3 +98,13 @@ square32O2GDMDeflateFPI.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/sq
 #
 # Direct deflation with the complex iteration (non-dispersive, filterTimeDerivative=1: ur and ui are deflated)
 square32O2ComplexDeflateGMRES.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/square32.order2 -ts=implicit -cfl=1 -numDomains=1 -x0=0.5 -y0=0.45 -nf=1 -freq=5 -amp=20 -beta=10 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-12 -upwind=0 -imode=1 -maxIterations=300 -numPeriods=1 -filterTimeDerivative=1 -damp=0 -adjustHelmholtzForUpwinding=0 -useSuperGrid=0 -bc=d -implicitUpwind=0 -takeImplicitFirstStep=1 -filterD0t=1 -eigenVectorFile=../checkEigen/grids/squareG32O2Ev64.show -deflateWaveHoltz=1 -numToDeflate=8 -go=dk
+#
+# ---- Deflation with two domains (Dec 9, 2026) ----
+# Material interface, rho=[1,2], kappa=[1,4]: deflation uses the rho-weighted inner product. Eigenvectors from
+#  genEigs -eigCase=twoSquares -discreteEigenvalues=1 -g=twoSquaresInterfacee2.order2 -numEigenValues=64 -rho=1,2 -kappa=1,4 -orthogonalize=1
+#  (exact discrete eigenpairs) so WaveHoltz matches the direct solution to round-off (FPI without deflation does not converge in 300 its)
+twoSquaresO2DeflateFPI.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoSquaresInterfacee2.order2 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=7 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=1 4 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -eigenVectorFile=../checkEigen/grids/twoSquaresG2O2Ev64.show -deflateWaveHoltz=1 -numToDeflate=32 -go=df
+#
+twoSquaresO2DeflateGMRES.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoSquaresInterfacee2.order2 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=7 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=1 4 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -eigenVectorFile=../checkEigen/grids/twoSquaresG2O2Ev64.show -deflateWaveHoltz=1 -numToDeflate=32 -go=dk
+#
+twoSquaresO2AugGMRES.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/twoSquaresInterfacee2.order2 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=7 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=1 4 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -eigenVectorFile=../checkEigen/grids/twoSquaresG2O2Ev64.show -deflateWaveHoltz=1 -numToDeflate=32 -go=da

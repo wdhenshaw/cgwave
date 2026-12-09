@@ -404,6 +404,86 @@ cgWave -noplot tz.cmd -g=innerOuterFixede4.order4 -numDomains=2 -rho=1 2 -kappa=
 }
 
 % ---------------------------------------------------------------------------------------------------
+\subsection{Deflation with several domains} \label{sec:multiDomainDeflation}
+
+With several domains (materials) the eigenvalue problem for the WaveHoltz operator is
+\ba
+   -c_d^2\Delta\phi = \lambda^2\phi \quad \text{in } \Omega_d, \qquad [\phi]=0, \quad [\kappa\,\partial_n\phi]=0 \quad\text{on interfaces},
+   \qquad c_d^2=\kappa_d/\rho_d .
+\ea
+This operator is self-adjoint in the $\rho$-weighted inner product
+\ba
+   (u,v)_\rho = \sum_d \rho_d \int_{\Omega_d} u\, v\, d\xv ,
+\ea
+and the eigenfunctions are orthogonal in this inner product (not in the unweighted one when the $\rho_d$ differ).
+The eigenvectors are computed with \texttt{genEigs}, which now supports material interfaces (options \texttt{-rho=r0,r1,...} and \texttt{-kappa=k0,k1,...},
+one value per domain) with the same discrete interface equations as the CgWave implicit time-stepping and direct Helmholtz solvers, and which
+orthogonalizes and normalizes the eigenvectors in $(\cdot,\cdot)_\rho$ (see the \texttt{eigSolvers} documentation).
+
+\mni
+{\bf Implementation (Dec 7, 2026).}
+\begin{itemize}
+  \item \texttt{deflation.bC}: all inner products with the eigenvectors use $(\cdot,\cdot)_\rho$: the projections $(\phi_j,v)_\rho$ in \texttt{deflateSolution},
+        the projections $(\phi_j,f)_\rho$ in \texttt{inflateSolution} (real and complex inflation), and the normalization and orthogonalization macros.
+        With a single domain, or equal densities, the results are unchanged.
+  \item The material parameters are checked: \texttt{genEigs} saves $\rho$ and $\kappa$ for each domain in the eigenvector show file, and
+        \texttt{initializeDeflation} compares them with the current values. If they differ the run stops for direct deflation (with augmented Krylov only a warning
+        is printed since the augmented vectors need not be exact eigenvectors). Older eigenvector files without $\rho$ and $\kappa$ give a warning.
+  \item For an exact match the discrete operator used by \texttt{genEigs} must be the one used by the time-stepping: use implicit time-stepping
+        (the explicit interface conditions, \texttt{interfaceWave.bf90}, are different), the same $\rho$ and $\kappa$, and at fourth order the
+        same treatment of the ghost points: CgWave \texttt{-bcApproach=oneSided} with \texttt{genEigs -bcApproach=extrap}, and the CgWave implicit
+        \texttt{-bcApproach=cbc} (CBC for the first ghost line, extrapolation of the second) with \texttt{genEigs -bcApproach=cbc1}.
+\end{itemize}
+
+\mni
+{\bf Results: second order.} Gaussian source, \texttt{twoSquaresInterfacee4.order2}, implicit time-stepping (\texttt{cfl=1000}), $\omega=7$, tolerance $10^{-10}$,
+64 requested eigenvectors (70 with multiplicities) computed by \texttt{genEigs} with the same $\rho$ and $\kappa$
+(they agree with the exact discrete two-material eigenpairs, \texttt{-eigCase=twoSquares}, to $2\times10^{-14}$ in the eigenvalues).
+\begin{table}[H]\footnotesize
+\begin{center}
+\begin{tabular}{|l|c|c|c|} \hline
+  $\rho=[1,2]$, $\kappa=[1,4]$ ($c^2=[1,2]$) & its   & max-rel-res & WH--DHS diff \\ \hline
+  FPI, no deflation                         & 1000  & 3.6e-3      & 9.2e-2 (not converged) \\
+  FPI, deflation                            & 10    & 1.9e-10     & 6.8e-12 \\
+  GMRES, no deflation                       & 25    & 1.9e-9      & 1.0e-9 \\
+  GMRES, deflation                          & 7     & 1.2e-9      & 7.7e-11 \\
+  augmented GMRES (70 / 16 vectors)         & 8 / 10 & 9.8e-11 / 1.0e-11 & 3.1e-11 / 8.9e-12 \\ \hline
+  FPI, deflation, {\em unweighted} inner product & 16 & 1.8e-1     & 9.9e-1 \\
+  GMRES, deflation, {\em unweighted} inner product & 9 & 1.8e-1    & 9.9e-1 \\ \hline
+\end{tabular}
+\caption{Deflation with two domains at second order. The last two rows were computed with a temporary build without the $\rho$ weighting:
+the iterations converge to the wrong solution.}
+\label{tab:multiDomainDeflationOrder2}
+\end{center}
+\end{table}
+With $\rho=[1,1]$ and $\kappa=[1,4]$ (a jump in $c$ only) deflation also matches the direct solution: GMRES 27 $\rightarrow$ 7 iterations on
+\texttt{twoSquaresInterfacee4.order2} ($\omega=7$, difference $1.9\times10^{-10}$) and 158 $\rightarrow$ 8 iterations on \texttt{twoSquaresInterfacee16.order2}
+($\omega=21$, 128 eigenvectors, difference $7.4\times10^{-10}$).
+
+\mni
+{\bf Results: fourth order.} Same problem on \texttt{twoSquaresInterfacee4.order4}:
+\begin{table}[H]\footnotesize
+\begin{center}
+\begin{tabular}{|l|c|c|c|} \hline
+  $\rho=[1,2]$, $\kappa=[1,4]$                          & its  & max-rel-res & WH--DHS diff \\ \hline
+  \texttt{oneSided}, GMRES, no deflation                 & 25   & 4.1e-9      & 2.5e-9 \\
+  \texttt{oneSided}, FPI / GMRES, deflation (\texttt{extrap} eigenvectors)  & 10 / 7 & 1.5e-3 & 2.1e-4 \\
+  \texttt{cbc}, FPI / GMRES, deflation (\texttt{cbc1} eigenvectors)        & 10 / 7 & 1.2e-3 & 2.5e-4 \\
+  \texttt{cbc}, augmented GMRES (\texttt{cbc1} eigenvectors)               & 8      & 5.7e-5 & 6.3e-5 \\ \hline
+\end{tabular}
+\caption{Deflation with two domains at fourth order: the match with the direct solution is only approximate.}
+\label{tab:multiDomainDeflationOrder4}
+\end{center}
+\end{table}
+At fourth order direct deflation agrees with the direct solution only to about $2\times10^{-4}$. The same size of mismatch occurs for a single domain
+(\texttt{square40.order4}: $2.9\times10^{-4}$) and for two domains with equal materials ($3.0\times10^{-4}$), so it is not caused by the interfaces or the
+$\rho$ weighting. The likely explanation is that at fourth order (with extrapolated or compatibility ghost values) the discrete operator is not self-adjoint
+in the inner product defined by the Overture integration weights, so the eigenvectors are only nearly orthogonal and the orthogonal projections used in direct
+deflation are not exact (at second order the agreement is to round-off). Possible remedies: an oblique projection using the Gram matrix of the deflated vectors,
+left eigenvectors and a biorthogonal projection, or augmented GMRES without the real-case shortcut $(1-\beta)W$ (forming $AW$ with wave solves), which only
+needs the span of the vectors.
+
+% ---------------------------------------------------------------------------------------------------
 \subsection{Things to do} \label{sec:multiDomainToDo}
 
 \begin{enumerate}
@@ -430,4 +510,7 @@ cgWave -noplot tz.cmd -g=innerOuterFixede4.order4 -numDomains=2 -rho=1 2 -kappa=
         second order a non-zero source at an interface is fine).
   \item WaveHoltz for the dispersive (GDM) equations, where the solution has both $\cos(\omega t)$ and $\sin(\omega t)$ components
         (Section~\ref{sec:dispersiveWaveHoltz}).
+  \item Deflation with several domains (Section~\ref{sec:multiDomainDeflation}): an exact match at fourth order (oblique or biorthogonal projection,
+        or augmented GMRES without the shortcut); curved interfaces (\texttt{innerOuterFixed}); deflation with several domains for the GDM equations
+        (currently stops with an error); regression tests at fourth order and for curved interfaces (second-order tests were added Dec 9, 2026: checkWaveHoltz \texttt{twoSquaresO2DeflateFPI}, \texttt{twoSquaresO2DeflateGMRES}, \texttt{twoSquaresO2AugGMRES}, on \texttt{twoSquaresInterfacee2.order2} with $\rho=[1,2]$, $\kappa=[1,4]$).
 \end{enumerate}
