@@ -1,3 +1,39 @@
+
+********************************************************
+***** Wed Dec 9, 2026
+
+----------------- Multi domain deflation --------
+
+I added two innerOuter deflation tests, and the full WaveHoltz suite passes (32 of 32). On your question: AGMRES doesn't need orthogonal eigenvectors. The abort came from a side path in advance, which I fixed.
+
+Why AGMRES aborted: at the start of every WaveHoltz solve (it==0), advance.bC calls deflateSolution to deflate the initial condition. That function aborts if the eigenvectors aren't orthogonalized. AGMRES only calls advance(0) when it computes the right-hand side from a zero initial condition, so that deflation did nothing anyway. The call is now skipped when useAugmentedGmres is set. The useAugmentedGmres key is created in the CgWave constructor, so cgWave runs are unaffected.
+
+Orthogonalizing hurts AGMRES on overset grids: eigenvalues that are double in the continuous problem split by about 1e-5 (relative) on the overset grid. genEigs treats eigenvalues within max(1e-5, ds^p) as multiple, so it orthogonalizes the two vectors of each split pair together and mixes them. Results for innerOuterFixede2.order2 with ρ=[1,2], κ=[2,3], ω=5 and 32 eigenvectors:
+
+┌─────────────────────────────────────────────────┬─────────────────────┬──────────────────────────────┐
+│                       run                       │     iterations      │ difference from direct solve │
+├─────────────────────────────────────────────────┼─────────────────────┼──────────────────────────────┤
+│ FPI, no deflation                               │ 300 (not converged) │ 2.5                          │
+├─────────────────────────────────────────────────┼─────────────────────┼──────────────────────────────┤
+│ GMRES, no deflation                             │ 21                  │ 3.9e-10                      │
+├─────────────────────────────────────────────────┼─────────────────────┼──────────────────────────────┤
+│ FPI or GMRES, direct deflation (orthogonalized) │ 10 / 6              │ 1.9e-4                       │
+├─────────────────────────────────────────────────┼─────────────────────┼──────────────────────────────┤
+│ AGMRES (orthogonalized)                         │ 8                   │ 3.8e-5                       │
+├─────────────────────────────────────────────────┼─────────────────────┼──────────────────────────────┤
+│ AGMRES (not orthogonalized)                     │ 8                   │ 1.6e-11                      │
+└─────────────────────────────────────────────────┴─────────────────────┴──────────────────────────────┘
+
+New tests:
+- innerOuterO2DeflateGMRES: direct deflation with the orthogonalized vectors. Its reference values include the expected 2e-4 mismatch.
+- innerOuterO2AugGMRES: AGMRES with the raw vectors, matching to round-off.
+
+They add the grid checkWaveHoltz/grids/innerOuterFixede2.order2.hdf (0.7 MB) and two eigenvector files in checkEigen/grids/: innerOuterG2O2Ev32Orth.show and innerOuterG2O2Ev32.show (3.5 MB each).
+
+Reverted: I briefly added a -multipleEigTol option to genEigs. It didn't help, so I removed it; eigSolvers is back to its committed state and genEigs is rebuilt.
+
+
+
 ********************************************************
 ***** Sun Dec 6, 2026
 
