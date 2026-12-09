@@ -16,12 +16,21 @@ package checkCompare;
 #  Rules:
 #   - text tokens and integers must agree exactly (except for iteration counts below)
 #   - iteration counts (%iterationKeys) that change only give a WARNING
-#   - errors/residuals (key matches /err|res/i):
+#   - errors/residuals (key matches /err|res|diff/i, e.g. relDiffPolarization):
 #        if both values are >= $errAbsThreshold : relative tol max(1.5 ulp, $errRelTol)
 #        ($errRelTolKey{key} is used instead of $errRelTol for some keys, e.g. maxEvectErr)
 #        otherwise (roundoff level)             : pass if new <= $errFactor*old + $errFloor
 #                                                 (getting smaller always passes)
 #   - other reals: agree to within 1.5 units in the last printed digit (or $relFloor relative)
+#   - keys in %unorderedKeys (e.g. eigsToDeflate) hold lists whose order may change (ties broken by round-off):
+#     the numbers of such a key are sorted before comparing
+#
+#  Per-test tolerances: a test line in the tests file may contain
+#        -checkErrRelTol=0.7                        (relative tol for all err/res keys of this test)
+#        -checkErrRelTol=maxResReal:0.2,maxResImag:0.2   (relative tol for some keys)
+#  (both forms may be combined, separated by commas). extractCheckOptions removes these from the command line
+#  and returns the options to pass to compareFiles. The relative tol used for a key is: the test value for the key
+#  if given, otherwise max( test value for all keys (or $errRelTol), $errRelTolKey{key} ).
 #
 #  Column format (checkWave, written by CgWave::outputResults):
 #        t  numComponents  [ i  maxError  solutionNorm ] x numComponents
@@ -32,6 +41,8 @@ package checkCompare;
 #     use checkCompare;
 #     my ($numErrors,$numWarnings,@messages) = checkCompare::compareFiles($newFile,$oldFile);
 #     my ($numErrors,$numWarnings,@messages) = checkCompare::compareFiles($newFile,$oldFile,format=>"columns");
+#     my ($cmd,%checkOptions) = checkCompare::extractCheckOptions($testLine);
+#     my ($numErrors,$numWarnings,@messages) = checkCompare::compareFiles($newFile,$oldFile,%checkOptions);
 # =====================================================================================
 use strict;
 use warnings;
@@ -48,6 +59,45 @@ our $relFloor        = 1.e-10;  # minimum relative tolerance for other reals
 #   maxEvectErr : the max-norm error in an eigenvector of a multiple eigenvalue depends on the basis
 #                 chosen by the eigensolver for the eigenspace, which may differ between platforms.  *new* Dec 7, 2026
 our %errRelTolKey = ( maxEvectErr => 0.1 );
+
+# Lists whose order may change between platforms (sorted before comparing):
+#   eigsToDeflate : eigenvectors of a multiple eigenvalue have the same filter value, the order is decided by round-off  *new* Dec 9, 2026
+our %unorderedKeys = map { $_ => 1 } qw( eigsToDeflate );
+
+# Remove per-test check options (-checkErrRelTol=...) from a test command line.
+# Returns ( command line without the options, options for compareFiles )
+sub extractCheckOptions
+{
+  my ($cmd) = @_;
+  my %options;
+  while( $cmd =~ s/\s*-checkErrRelTol=(\S+)// )
+  {
+    foreach my $item ( split(/,/, $1) )
+    {
+      if( $item =~ /^(\w+):(\S+)$/ ){ $options{errRelTolKey}{$1} = $2 + 0.; }
+      else                          { $options{errRelTol} = $item + 0.; }
+    }
+  }
+  return ($cmd, %options);
+}
+
+# Sort the numeric tokens of keys in %unorderedKeys (in place)
+sub sortUnorderedKeys
+{
+  my ($tokens) = @_;
+  my %indices;
+  for( my $i=0; $i<@$tokens; $i++ )
+  {
+    my ($key, $s, $isNum) = @{$tokens->[$i]};
+    push(@{$indices{$key}}, $i) if $isNum && $unorderedKeys{$key};
+  }
+  foreach my $key ( keys %indices )
+  {
+    my @idx = @{$indices{$key}};
+    my @values = sort { $a <=> $b } map { $tokens->[$_][1] } @idx;
+    for( my $j=0; $j<@idx; $j++ ){ $tokens->[$idx[$j]][1] = $values[$j]; }
+  }
+}
 
 my $numRegex = qr/[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?/;
 
@@ -133,6 +183,10 @@ sub compareFiles
   my $old = tokenize($oldFile,$format);
   return (1, 0, "unable to open $newFile") if !defined($new);
   return (1, 0, "unable to open $oldFile") if !defined($old);
+  sortUnorderedKeys($new);
+  sortUnorderedKeys($old);
+  my $testErrRelTol = $options{errRelTol};               # per-test tolerances (may be undefined)
+  my %testErrRelTolKey = %{ $options{errRelTolKey} // {} };
 
   my ($numErrors, $numWarnings) = (0, 0);
   my @messages;
@@ -184,11 +238,17 @@ sub compareFiles
     my $u = ulp($sN) > ulp($sO) ? ulp($sN) : ulp($sO);
     my $ok;
     my $rule;
-    if( $keyN =~ /err|res/i )
+    if( $keyN =~ /err|res|diff/i )
     {
       if( abs($a) >= $errAbsThreshold && abs($b) >= $errAbsThreshold )
       {
-        my $relTol = exists $errRelTolKey{$keyN} ? $errRelTolKey{$keyN} : $errRelTol;
+        my $relTol;
+        if( exists $testErrRelTolKey{$keyN} ){ $relTol = $testErrRelTolKey{$keyN}; }
+        else
+        {
+          $relTol = $testErrRelTol // $errRelTol;
+          $relTol = $errRelTolKey{$keyN} if exists $errRelTolKey{$keyN} && $errRelTolKey{$keyN} > $relTol;
+        }
         my $tol = 1.5*$u > $relTol*$vmax ? 1.5*$u : $relTol*$vmax;
         $ok = $diff <= $tol;
         $rule = sprintf("tol=%.2e", $tol);

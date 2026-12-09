@@ -243,7 +243,9 @@ foreach $cmdCommand ( @cmdFiles )
 
   # printf(" cmdName=[$cmdName], checkFileName=[$checkFileName], command=[$cmdCommand], \n");
 
-  $cmd = $cmdCommand;              # full command line with arguments
+  # per-test check options (e.g. -checkErrRelTol=0.7) are removed from the command line (see ../checkCommon/checkCompare.pm)
+  my ($cmd0,%checkOptions) = checkCompare::extractCheckOptions($cmdCommand);
+  $cmd = $cmd0;                    # full command line with arguments
 
   if( $checkFileDirectory ne "" )
   {
@@ -296,7 +298,7 @@ foreach $cmdCommand ( @cmdFiles )
         # $diff = system "$checkCheckFiles $checkFile $checkFileName -tol=$tol $pipeOutput";
 
         # Compare check files allowing for roundoff differences (see ../checkCommon/checkCompare.pm)
-        my ($numDiff,$numWarn,@messages) = checkCompare::compareFiles($checkFile,$checkFileName);
+        my ($numDiff,$numWarn,@messages) = checkCompare::compareFiles($checkFile,$checkFileName,%checkOptions);
         $diff = $numDiff;
         $numberOfWarnings += $numWarn;
         foreach my $msg ( @messages )

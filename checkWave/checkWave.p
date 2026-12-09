@@ -216,7 +216,9 @@ foreach $cmdCommand ( @cmdFiles )
   $checkFileName="$resultsDir/$checkFileName";   # put file in resultsDir
   $runTimeOutput="$resultsDir/$runTimeOutput";   # put file in resultsDir
 
-  $cmd = $cmdCommand;              # full command line with arguments
+  # per-test check options (e.g. -checkErrRelTol=0.7) are removed from the command line (see ../checkCommon/checkCompare.pm)
+  my ($cmd0,%checkOptions) = checkCompare::extractCheckOptions($cmdCommand);
+  $cmd = $cmd0;                    # full command line with arguments
 
   if( $checkFileDirectory ne "" )
   {
@@ -263,7 +265,7 @@ foreach $cmdCommand ( @cmdFiles )
       if( (-e $checkFileName ) && ($replace eq "")  )
       {
         # Compare check files allowing for roundoff differences (see ../checkCommon/checkCompare.pm)
-        my ($numDiff,$numWarn,@messages) = checkCompare::compareFiles($checkFile,$checkFileName,format=>"columns");
+        my ($numDiff,$numWarn,@messages) = checkCompare::compareFiles($checkFile,$checkFileName,format=>"columns",%checkOptions);
         $diff = $numDiff;
         foreach my $msg ( @messages )
         {
