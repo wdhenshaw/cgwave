@@ -483,6 +483,46 @@ deflation are not exact (at second order the agreement is to round-off). Possibl
 left eigenvectors and a biorthogonal projection, or augmented GMRES without the real-case shortcut $(1-\beta)W$ (forming $AW$ with wave solves), which only
 needs the span of the vectors.
 
+\paragraph{Curved interface (overset grid).} For \texttt{innerOuterFixede2.order2} ($\rho=[1,2]$, $\kappa=[2,3]$, $\omega=5$, 32 eigenvectors from
+genEigs) the results are given in Table~\ref{tab:multiDomainDeflationInnerOuter}.
+\begin{table}[H]\footnotesize
+\begin{center}
+\begin{tabular}{|l|c|c|c|} \hline
+  $\rho=[1,2]$, $\kappa=[2,3]$                                        & its     & max-rel-res & WH--DHS diff \\ \hline
+  FPI, no deflation (not converged)                                   & 300     & 3.2e-2      & 2.5e+0 \\
+  GMRES, no deflation                                                 & 21      & 8.4e-10     & 3.9e-10 \\
+  FPI / GMRES, deflation (orthogonalized eigenvectors)                & 10 / 6  & 3.4e-4      & 1.9e-4 \\
+  augmented GMRES, shortcut (orthogonalized eigenvectors)             & 7       & 1.7e-6      & 3.8e-5 \\
+  augmented GMRES, no shortcut (orthogonalized eigenvectors)          & 39$^*$  & 1.2e-10     & 2.8e-12 \\
+  augmented GMRES, shortcut (eigenvectors not orthogonalized)         & 8       & 6.1e-11     & 1.6e-11 \\
+  augmented GMRES, no shortcut (eigenvectors not orthogonalized)      & 32$^*$  & 6.1e-11     & 1.6e-11 \\ \hline
+\end{tabular}
+\caption{Deflation with two domains and a curved interface, \texttt{innerOuterFixede2.order2}, $\omega=5$, 24 eigenvalues deflated
+(32 vectors with orthogonalized multiplicities, 24 without). ``Shortcut'' means $A w_j=(1-\beta_j)w_j$ is used in augmented GMRES;
+``no shortcut'' is \texttt{-augmentedVectorsAreEigenvectors=0}. $^*$Includes the wave solves to form $AW$ (32 or 24).}
+\label{tab:multiDomainDeflationInnerOuter}
+\end{center}
+\end{table}
+\noindent On the overset grid the discrete operator is not
+self-adjoint, and eigenvalues that are double for the continuous problem are split by a relative amount of about $10^{-5}$.
+genEigs treats eigenvalues within $\max(10^{-5},\Delta s^p)$ as multiple and orthogonalizes them together, so the orthogonalized vectors are
+combinations of eigenvectors with slightly different eigenvalues. Direct deflation (which requires orthogonalized eigenvectors) converges in 10 (FPI)
+or 6 (GMRES) iterations, with agreement with the direct solution of $1.9\times10^{-4}$. Augmented GMRES does not need orthogonal eigenvectors: with the
+eigenvectors \emph{not} orthogonalized (true discrete eigenvectors, genEigs \texttt{-orthogonalize=0}) it converges in 8 iterations and agrees with
+the direct solution to $1.6\times10^{-11}$ (with the orthogonalized eigenvectors the agreement is $3.8\times10^{-5}$). The loss of accuracy with the orthogonalized vectors comes from the
+real-case shortcut in augmented GMRES: $A w_j$ is not formed with a wave solve but set to $(1-\beta_j)w_j$, which is wrong when $w_j$ is a combination of
+eigenvectors with different eigenvalues, so augmented GMRES solves a slightly perturbed problem. With the shortcut turned off
+(\texttt{-augmentedVectorsAreEigenvectors=0}, $AW$ formed with one wave solve per vector) the agreement is $2.8\times10^{-12}$ with the orthogonalized vectors
+($1.6\times10^{-11}$ with the vectors not orthogonalized), at the cost of 32 extra wave solves (39 versus 7 matrix-vector products).
+(Before Dec 9, 2026 augmented GMRES stopped with an error when the eigenvectors were not orthogonalized: \texttt{advance} called
+\texttt{deflateSolution} to deflate the initial condition, which is not needed for augmented GMRES, since it only calls \texttt{advance} with
+\texttt{it=0} to compute the right-hand side from a zero initial condition.)
+
+Regression tests (checkWaveHoltz): \texttt{twoSquaresO2DeflateFPI}, \texttt{twoSquaresO2DeflateGMRES}, \texttt{twoSquaresO2AugGMRES}
+(\texttt{twoSquaresInterfacee2.order2}, $\rho=[1,2]$, $\kappa=[1,4]$, exact discrete eigenvectors, agreement to round-off),
+\texttt{innerOuterO2DeflateGMRES}, \texttt{innerOuterO2AugGMRES} and \texttt{innerOuterO2AugGMRESNoShortcut} (curved interface, see above; the last
+uses the orthogonalized eigenvectors with \texttt{-augmentedVectorsAreEigenvectors=0}).
+
 % ---------------------------------------------------------------------------------------------------
 \subsection{Things to do} \label{sec:multiDomainToDo}
 
@@ -511,6 +551,6 @@ needs the span of the vectors.
   \item WaveHoltz for the dispersive (GDM) equations, where the solution has both $\cos(\omega t)$ and $\sin(\omega t)$ components
         (Section~\ref{sec:dispersiveWaveHoltz}).
   \item Deflation with several domains (Section~\ref{sec:multiDomainDeflation}): an exact match at fourth order (oblique or biorthogonal projection,
-        or augmented GMRES without the shortcut); curved interfaces (\texttt{innerOuterFixed}); deflation with several domains for the GDM equations
-        (currently stops with an error); regression tests at fourth order and for curved interfaces (second-order tests were added Dec 9, 2026: checkWaveHoltz \texttt{twoSquaresO2DeflateFPI}, \texttt{twoSquaresO2DeflateGMRES}, \texttt{twoSquaresO2AugGMRES}, on \texttt{twoSquaresInterfacee2.order2} with $\rho=[1,2]$, $\kappa=[1,4]$).
+        or augmented GMRES without the shortcut); deflation with several domains for the GDM equations
+        (currently stops with an error); regression tests at fourth order (second-order tests were added Dec 9, 2026).
 \end{enumerate}

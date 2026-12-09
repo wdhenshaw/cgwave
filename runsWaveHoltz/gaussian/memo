@@ -8,6 +8,28 @@ set cgwh = /home/henshw/codes/cgwaveSerial/bin/cgwh  : serial cgwh
 
 
 **************************************************
+****** Wed Dec 9, 2026
+
+DEFLATION WITH TWO DOMAINS, CURVED INTERFACE (Claude): innerOuterFixede2.order2, rho=[1,2], kappa=[2,3], implicit cfl=1000, freq=5, tol=1e-10, numToDeflate=24 (32 with mult.)
+  eigenvectors: genEigs eigs.cmd -eigCase=none -g=innerOuterFixede2.order2 -numEigenValues=32 -tol=1e-12 -rho=1,2 -kappa=2,3 -orthogonalize=[1|0]
+     -> checkEigen/grids/innerOuterG2O2Ev32Orth.show (orthogonalized), innerOuterG2O2Ev32.show (not orthogonalized)
+  run                                   its   max-rel-res   WH-DHS diff
+  FPI   no deflation                    300   3.2e-02       2.5e+00  (not converged)
+  GMRES no deflation                     21   8.4e-10       3.9e-10
+  FPI   deflate (orth EV)                10   3.4e-04       1.9e-04
+  GMRES deflate (orth EV)                 6   3.4e-04       1.9e-04
+  AGMRES (orth EV)                        8   1.7e-06       3.8e-05
+  AGMRES (EV NOT orth)                    8   6.1e-11       1.6e-11
+  AGMRES (orth EV) -augmentedVectorsAreEigenvectors=0     39*  1.2e-10       2.8e-12   (* includes 32 wave solves to form A*W)
+  AGMRES (EV NOT orth) -augmentedVectorsAreEigenvectors=0 32*  6.1e-11       1.6e-11
+  ==> the AGMRES mismatch with orthogonalized EVs is caused by the shortcut A*w_j=(1-beta_j)*w_j, not valid for the mixed vectors.
+  Double eigenvalues are split on the overset grid by ~1e-5 (relative); genEigs groups eigenvalues within max(1e-5,ds^2)=6e-4 as
+  multiple and orthogonalizes them together -> mixed vectors (residual up to 7e-4 with 64 EVs). AGMRES only needs true eigenvectors.
+  FIX: advance.bC no longer deflates the initial condition with AGMRES (it==0 is only the RHS computation with zero initial condition);
+       before this AGMRES aborted with "eigenvectors for deflation have not been orthogonalized".
+  New regression tests: innerOuterO2DeflateGMRES, innerOuterO2AugGMRES, innerOuterO2AugGMRESNoShortcut (plus twoSquaresO2DeflateFPI/GMRES, twoSquaresO2AugGMRES)
+
+**************************************************
 ****** Mon Dec 7, 2026
 
 TEST deflation with two domains

@@ -1083,7 +1083,10 @@ advance( int it )
         initializeDeflation();
       }
     }
-    if( it==0 && deflateWaveHoltz && (deflateForcing || true) )
+    // Augmented Krylov (AGMRES) does not deflate: it only calls advance with it==0 to compute the RHS (zero initial condition)
+    //  and the eigenvectors need not be orthogonal. *wdh* Dec 9, 2026
+    const int & useAugmentedGmres = dbase.get<int>("useAugmentedGmres"); 
+    if( it==0 && deflateWaveHoltz && (deflateForcing || true) && useAugmentedGmres==0 )
     {
       // deflate initial condition 
       int deflateOption=2;     // deflate solution even if deflateForcing=1
