@@ -67,7 +67,9 @@ takeFirstStep( int cur, real t )
     const real & dt                     = dbase.get<real>("dt");
     const real & omega                  = dbase.get<real>("omega");
     const int & orderOfAccuracy         = dbase.get<int>("orderOfAccuracy");
-    const Real & damp                   = dbase.get<Real>("damp");
+    const Real & dampScalar             = dbase.get<Real>("damp");  // max over domains (see damp below for each grid)
+    const RealArray & dampd             = dbase.get<RealArray>("dampd");
+    const RealArray & betaw             = dbase.get<RealArray>("betaw");
     const IntegerArray & gridIsImplicit = dbase.get<IntegerArray>("gridIsImplicit");
 
     FILE *& debugFile  = dbase.get<FILE*>("debugFile");
@@ -144,6 +146,10 @@ takeFirstStep( int cur, real t )
         MappedGrid & mg = cg[grid];
         const int domain = cg.domainNumber(grid);
         const Real & c = cd(domain); 
+    // damping and linear term for this grid:  u_tt = c^2 Delta u - damp*u_t - betawGrid*u + f   *new* Dec 9, 2026
+        const Real dampMax = max(dampd);
+        const Real damp = dampMax>0. ? dampScalar*dampd(domain)/dampMax : dampScalar;
+        const Real betawGrid = betaw(domain);
 
         const Real c2=c*c, c3=c2*c, c4=c2*c2, c6=c4*c2;
         const Real dt2=dt*dt, dt3=dt2*dt, dt4=dt3*dt, dt5=dt4*dt, dt6=dt5*dt; 
@@ -196,6 +202,11 @@ takeFirstStep( int cur, real t )
         // u.tt = c^2 Delta(u) - damp* u.t 
         // u.t = up 
                 unLocal(I1,I2,I3) += (-.5*dt*dt*damp)*upLocal(I1,I2,I3);
+            }
+            if( betawGrid!=0. )
+            {
+        // u.tt = c^2 Delta(u) - betaw*u   *new* Dec 9, 2026
+                unLocal(I1,I2,I3) += (-.5*dt*dt*betawGrid)*ucLocal(I1,I2,I3);
             }
 
       // ---------------------------------------------------------------------------------------------
@@ -453,9 +464,18 @@ takeFirstStep( int cur, real t )
             if( orderOfAccuracy>=4 )
             { 
 
-                if( damp!=0. )
+                if( damp!=0. || betawGrid!=0. )
                 {
-                    OV_ABORT("takeFirstStep: ORDER>=4: FINISH ME FOR damping");
+          // --- damping and linear term (see addFirstStepForcing for the formulas)  *new* Dec 9, 2026
+          //   extra terms:  dt^3/6*( -b u1 - d A2 ) 
+          //               + dt^4/24*( -2 d c^2 Delta u1 - 2 b c^2 Delta u0 + 2 b d u1 + b^2 u0 + d^2 A2 ),
+          //   A2 = c^2 Delta u0 - d u1 - b u0     (lap holds Delta(u0) here)
+                    RealArray lapU1(I1,I2,I3), a2(I1,I2,I3);
+                    operators[grid].derivative(MappedGridOperators::laplacianOperator,upLocal,lapU1,I1,I2,I3); // Delta( ut )
+                    a2 = c2*lap(I1,I2,I3) - damp*upLocal(I1,I2,I3) - betawGrid*ucLocal(I1,I2,I3);
+                    unLocal(I1,I2,I3) += (dt3/6.)*( -betawGrid*upLocal(I1,I2,I3) - damp*a2 )
+                                                          + (dt4/24.)*( -2.*damp*c2*lapU1 - 2.*betawGrid*c2*lap(I1,I2,I3) + 2.*betawGrid*damp*upLocal(I1,I2,I3)
+                                                                                      + betawGrid*betawGrid*ucLocal(I1,I2,I3) + damp*damp*a2 );
                 }
 
                 operators[grid].derivative(MappedGridOperators::laplacianOperator,upLocal,lap,I1,I2,I3); // Delta( ut )
@@ -476,9 +496,9 @@ takeFirstStep( int cur, real t )
             
             if( orderOfAccuracy>=6 )
             { 
-                if( damp!=0. )
+                if( damp!=0. || betawGrid!=0. )
                 {
-                    OV_ABORT("takeFirstStep: ORDER>=6: FINISH ME FOR damping");
+                    OV_ABORT("takeFirstStep: ORDER>=6: FINISH ME FOR damping and the linear term betaw*u");
                 }
 
         // --  compute Delta^2 ( ut ) to fourth order ---
@@ -547,6 +567,13 @@ takeFirstStep( int cur, real t )
                         e.gd( ut,xLocal,numberOfDimensions,isRectangular,1,0,0,0,I1,I2,I3,C,t ); 
                         f += (.5*dt2*damp)*ut; 
                     }    
+                    if( betawGrid!=0. )
+                    {
+            // linear term: f includes + betaw*ue
+                        RealArray ue(I1,I2,I3);
+                        e.gd( ue,xLocal,numberOfDimensions,isRectangular,0,0,0,0,I1,I2,I3,C,t ); 
+                        f += (.5*dt2*betawGrid)*ue; 
+                    }
                     if( orderOfAccuracy>=4 )
                     {
             // ----------- CORRECT u_ttt with ft = ue_tttt - c^2*Lap( uet )
@@ -585,6 +612,24 @@ takeFirstStep( int cur, real t )
                             w += 2.*( uxx + uyy );
                         } 
                         f += (dt4/24.)*( utt - c4*w );  // f += uetttt - c^4* Delta^2 ( ue )
+                        if( damp!=0. || betawGrid!=0. )
+                        {
+              // --- damping and linear term: u_tt = c^2 Delta u - d u_t - b u + f  (d=damp, b=betaw)  *new* Dec 9, 2026
+              // The update uses (without forcing)
+              //    A2 = c^2 Delta u - d u_t - b u
+              //    A3 = c^2 Delta u_t - b u_t - d A2
+              //    A4 = c^4 Delta^2 u - 2 d c^2 Delta u_t - 2 b c^2 Delta u + 2 b d u_t + b^2 u + d^2 A2
+              // and the forcing is Fk = d^k ue/dt^k - Ak(ue). Above we added the terms with d=b=0 (and F2 in full), here
+              // we add the remaining parts of F3 and F4.
+                            RealArray ue0(I1,I2,I3), uet(I1,I2,I3), lapE(I1,I2,I3), lapEt(I1,I2,I3), a2e(I1,I2,I3);
+                            e.gd( ue0,xLocal,numberOfDimensions,isRectangular,0,0,0,0,I1,I2,I3,C,t ); 
+                            e.gd( uet,xLocal,numberOfDimensions,isRectangular,1,0,0,0,I1,I2,I3,C,t ); 
+                            evalLapTZ( e, lapE,  xLocal, numberOfDimensions, 0, I1,I2,I3, C, t );
+                            evalLapTZ( e, lapEt, xLocal, numberOfDimensions, 1, I1,I2,I3, C, t );
+                            a2e = c2*lapE - damp*uet - betawGrid*ue0;
+                            f += (dt3/6.)*( betawGrid*uet + damp*a2e )
+                                  + (dt4/24.)*( 2.*damp*c2*lapEt + 2.*betawGrid*c2*lapE - 2.*betawGrid*damp*uet - betawGrid*betawGrid*ue0 - damp*damp*a2e );
+                        }
             // else
             // {
             //   // **OLD WAY** DID not account for terms cancelling

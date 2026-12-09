@@ -137,7 +137,8 @@ outputHeader()
 
     for( int domain=0; domain<cg.numberOfDomains(); domain++ )
     {
-      fPrintF(file," domain %d: rho=%9.3e, kappa=%9.3e, c= %9.3e, name=[%s]\n",domain,rho(domain),kappa(domain),cd(domain),(const char*)cg.getDomainName(domain));
+      fPrintF(file," domain %d: rho=%9.3e, kappa=%9.3e, c= %9.3e, damp=%9.3e, betaw=%9.3e, name=[%s]\n",domain,rho(domain),kappa(domain),cd(domain),
+              dbase.get<RealArray>("dampd")(domain),dbase.get<RealArray>("betaw")(domain),(const char*)cg.getDomainName(domain));
     }
     fPrintF(file," orderOfAccuracy=%i, orderOfAccuracyInTime=%d \n",
         orderOfAccuracy, (orderOfAccuracyInTime==-1 ? orderOfAccuracy : orderOfAccuracyInTime) );

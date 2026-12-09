@@ -1,0 +1,189 @@
+%!TEX root = ../cgWave.tex
+% -------------------------------------------------------------------------------------------------------
+%  Linear term -betaw u and domain dependent damping   *new* Dec 9, 2026 (PLAN)
+% -------------------------------------------------------------------------------------------------------
+\section{A linear term and domain dependent damping (plan)} \label{sec:linearTerm}
+
+This section describes the plan for adding a linear (zeroth-order) term to the wave equation, and for making the
+damping coefficient depend on the domain. The equation in domain $\Omega_d$ is
+\begin{align}
+   \rho_d\, \p_t^2 u = \kappa_d \Delta u - \rho_d\, d_d\, \p_t u - \rho_d\, \beta_{w,d}\, u + \rho_d f, \label{eq:waveLinearTerm}
+\end{align}
+where $\beta_{w,d}\ge 0$ is the coefficient of the linear term (command line \texttt{-betaw}, dbase \texttt{"betaw"}; the name \texttt{beta} is not used since \texttt{-beta} is the width of the Gaussian source in the command files and $\beta$ denotes the WaveHoltz filter function) and
+$d_d\ge0$ is the damping coefficient (\texttt{-damp}). Both are given per domain and both default to zero. Both are scaled
+by $\rho_d$, so they appear unscaled after dividing by $\rho$; the damping coefficient thus keeps its current meaning and
+existing runs with a single value of \texttt{damp} are unchanged. Dividing by $\rho_d$ gives
+\begin{align}
+   \p_t^2 u = c_d^2 \Delta u - d_d\, \p_t u - \beta_{w,d}\, u + f, \qquad c_d^2 = \f{\kappa_d}{\rho_d}.
+   \label{eq:waveLinearTermScaled}
+\end{align}
+Thus the time-stepping kernels need one extra number per grid, $\beta_{w,d}$, together with the damping $d_d$.
+With $d_d=0$ and $\beta_{w,d}>0$ equation~\eqref{eq:waveLinearTermScaled} is the Klein-Gordon equation with dispersion relation
+$\omega^2 = c_d^2|\kv|^2 + \beta_{w,d}$; an eigenmode of $-c^2\Delta$ with eigenvalue $k_j$ has frequency $\omega_j^2 = k_j+\beta_w$
+(single domain). Since $\beta_w\ge0$ the term does not lead to growth. The interface conditions $[u]=0$, $[\kappa\,\p_n u]=0$ are
+not changed.
+
+\medskip\noindent
+{\bf Current state.} The damping \texttt{damp} is a single (global) scalar. The second-order scheme includes it through the
+coefficients of the update (centred approximation of $\p_t u$, see below); at fourth order the same coefficients are used
+(only second-order accurate in time for the damping term), the modified-equation schemes for orders six and eight
+(\texttt{advWaveME}) and the fourth and sixth-order first step stop with ``FINISH ME'' when \texttt{damp} is not zero.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Phase 1: explicit time-stepping}
+
+\noindent{\bf 1. Parameters.} Add \texttt{dbase.put<RealArray>("betaw")} next to \texttt{rho} and \texttt{kappa} (one value per
+domain, default 0), and change \texttt{damp} from a \texttt{Real} to a \texttt{RealArray} with one value per domain. Both are set
+where $\rho$ and $\kappa$ are set (dialog entries \texttt{betaw} and \texttt{damp}; command files \texttt{-betaw=f\{1,\}} and
+\texttt{-damp=f\{1,\}}; a single value is used for all domains). Print the values in the output header; stop with an error if
+$\beta_w<0$ or $d<0$. The places that use the scalar \texttt{damp} (\texttt{dampSave}, the WaveHoltz and Helmholtz solvers,
+\texttt{residual}, the check files) are changed to use the value for the domain of each grid.
+
+\noindent{\bf 2. Second-order update.} The scheme with a centred approximation of $\p_t u$ is
+\begin{align*}
+  \f{U^{n+1}-2U^n+U^{n-1}}{\dt^2} = c^2\Delta_{h} U^n - d\, \f{U^{n+1}-U^{n-1}}{2\dt} - \beta_w\, U^n + f^n,
+\end{align*}
+or
+\begin{align*}
+  U^{n+1} = c_n U^n + c_m U^{n-1} + c_{L} \Delta_h U^n - c_{\beta_w} U^n + c_f f^n, \qquad
+  c_{\beta_w} = \f{\beta_w\dt^2}{1+d\dt/2},
+\end{align*}
+with the existing coefficients $c_n = 2/(1+d\dt/2)$, $c_m=(-1+d\dt/2)/(1+d\dt/2)$, $c_L=c^2\dt^2/(1+d\dt/2)$,
+$c_f=\dt^2/(1+d\dt/2)$. The values $\beta_{w,d}$ and $d_d$ for the grid are passed to \texttt{advWave} in \texttt{rpar}
+(slot 19 is free; the damping is now passed per grid instead of through the data-base). The term $-c_{\beta_w} U^n$ is added to all
+the update loops (2D/3D, rectangular/curvilinear) instead of duplicating the loops (one extra multiply-add per point).
+
+\noindent{\bf 3. Fourth-order (modified equation).} With $L = c^2\Delta - \beta_w$ (no damping) the scheme is
+\begin{align*}
+ \Dpt\Dmt U^n = L_{4h} U^n + \f{\dt^2}{12}\big( L_{2h}^2 U^n + L_{2h} f^n + \p_t^2 f^n \big) + f^n,
+\end{align*}
+where $L^2 = c^4\Delta^2 - 2\beta_w c^2\Delta + \beta_w^2$. Compared to the present scheme the extra terms are
+$-\beta_w U^n - \f{\beta_w c^2\dt^2}{6}\Delta_{2h} U^n + \f{\beta_w^2\dt^2}{12} U^n$ (and $-\f{\dt^2}{12}\beta_w f^n$ in the forcing).
+The damping is treated as at present. For orders six and eight (\texttt{advWaveME}) stop with an error if $\beta_w\ne0$ in this phase.
+
+\noindent{\bf 4. Twilight-zone forcing.} For an exact solution $u_e$ the forcing is $f = \p_t^2u_e - c^2\Delta u_e + d\,\p_t u_e + \beta_w u_e$.
+In the fourth-order scheme the correction $\f{\dt^2}{12}(L f + \p_t^2 f)$ (no damping) is evaluated as
+$\f{\dt^2}{12}(\p_t^4 u_e - L^2 u_e)$, i.e.\ the present $\f{\dt^2}{12}(\p_t^4u_e - c^4\Delta^2u_e)$ plus
+$\f{\dt^2}{12}(2\beta_w c^2\Delta u_e - \beta_w^2 u_e)$.
+
+\noindent{\bf 5. First step (\texttt{takeFirstStep}).} The Taylor series uses $\p_t^2 u = c^2\Delta u - d\,\p_t u - \beta_w u + f$:
+add $-\half\dt^2\beta_w u_0$ at second order; at fourth order add the $\beta_w$ terms in $\p_t^3 u = L\p_t u + \p_t f$ and
+$\p_t^4 u = L^2 u + L f + \p_t^2 f$. The same for the periodic first step used by WaveHoltz.
+
+\noindent{\bf 6. Time-step.} For $\beta_w\ge0$ (and $d=0$) the second-order scheme is stable if $\dt^2 (c^2\lambda_{\max} + \beta_w) < 4$,
+where $\lambda_{\max}$ is the largest eigenvalue of $-\Delta_h$. It is enough to reduce the time-step from the CFL condition
+by the factor $1/\sqrt{1+\beta_w\dt^2/4}$ (taking the largest $\beta_{w,d}$ over the grids of each domain). This is a small
+change unless $\beta_w$ is large compared to $(c/\dx)^2$.
+
+\noindent{\bf 7. Boundary conditions.} At second order there is no change. The fourth-order compatibility conditions use the
+equation on the boundary: on a Dirichlet boundary $u=g$ gives $c^2\Delta u = \p_t^2 g + d\,\p_t g + \beta_w g - f$,
+and on a Neumann boundary the normal derivative of the equation. The $\beta_w$ (and $d$) terms vanish for homogeneous boundary
+conditions but are needed for twilight-zone tests (\texttt{bcOptWave}, \texttt{cornersWave}, LCBC).
+
+\noindent{\bf 8. Interfaces.} At second order there is no change. The fourth-order interface compatibility condition $[\p_t^2 u]=0$
+becomes $[c^2\Delta u - d\,\p_t u - \beta_w u] = 0$, i.e.\ $[c^2\Delta u] = [\beta_w]\,u + [d]\,\p_t u$ (using $[u]=[\p_t u]=0$).
+This changes the fourth-order interface kernels (\texttt{interfaceWave*Order4}) when $\beta_w$ or $d$ jump across the
+interface. Second order with interfaces is done first, then fourth order.
+
+\noindent{\bf 9. Tests.} Twilight-zone convergence on a square, box and an overset grid (orders two and four), and on
+\texttt{twoSquaresInterface} with different $\beta_w$ and $d$ in each domain. A known solution for the Klein-Gordon equation
+(e.g.\ an eigenmode of the square, $u=\sin(k_x x)\sin(k_y y)\cos(\omega t)$ with $\omega^2=c^2(k_x^2+k_y^2)+\beta_w$).
+New checkWave regression tests.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Phase 1 status (Dec 9, 2026)}
+
+\noindent{\bf Implemented.}
+\begin{itemize}
+ \item Parameters: \texttt{RealArray}s \texttt{betaw} and \texttt{dampd} (one value per domain, default 0). The domain command
+       \texttt{damp, betaw: d damp betaw} sets the values for one domain; the existing command \texttt{damp} sets the same value in all
+       domains. The scalar \texttt{damp} is kept and holds the maximum over the domains, so that the WaveHoltz adjustment of the damping
+       (\texttt{dampSave}) still works; the damping for a grid is \texttt{damp*dampd(domain)/max(dampd)}. \texttt{tz.cmd} has the options
+       \texttt{-betaw=f\{1,\}} and \texttt{-damp=f\{1,\}}. The values are printed in the output header.
+ \item \texttt{advWave}: $\beta_w$ and the damping of the grid are passed in \texttt{rpar(19)} and \texttt{rpar(20)}. The linear term is added
+       to the forcing \texttt{fv} (the update adds $c_f\,$\texttt{fv}) by the macro \texttt{addBetawTerm}:
+       $-\beta_w U$ for second-order in time and $-\beta_w\big( (1-\beta_w\dt^2/12)U + (c^2\dt^2/6)\Delta_{2h}U\big)$ for the fourth-order
+       modified equation. When $\beta_w\ne0$ the loops with forcing are used (the loops without forcing are unchanged).
+       Twilight-zone forcing includes $+\beta_w u_e$ and, at fourth order, $\f{\dt^2}{12}\beta_w(2c^2\Delta u_e - \beta_w u_e)$.
+ \item First step (Taylor series, orders two and four) with $\beta_w$ and the damping $d$ of the grid. With
+       $A_2 = c^2\Delta u_0 - d u_1 - \beta_w u_0$, $A_3 = c^2\Delta u_1 - \beta_w u_1 - d A_2$ and
+       $A_4 = c^4\Delta^2 u_0 - 2dc^2\Delta u_1 - 2\beta_w c^2\Delta u_0 + 2\beta_w d u_1 + \beta_w^2 u_0 + d^2 A_2$,
+       $u(\dt) = u_0 + \dt u_1 + \f{\dt^2}{2}A_2 + \f{\dt^3}{6}A_3 + \f{\dt^4}{24}A_4$ plus the forcing terms
+       $F_k = \p_t^k u_e - A_k(u_e)$ for twilight zone. (This also removes the error stop for damping at fourth order;
+       sixth and eighth order still stop with an error.)
+ \item Time-step reduced by $1/\sqrt{1+\beta_w\dt^2/4}$.
+ \item \texttt{advance} stops with an error if $\beta_w\ne0$ is used with WaveHoltz/Helmholtz, implicit time-stepping, GDM, superGrid, orders in
+       time above four or the hierarchical/stencil modified equation, and if the damping varies between domains for WaveHoltz, implicit
+       time-stepping or GDM.
+\end{itemize}
+
+\noindent{\bf Results.} Polynomial twilight zone (degree two) is exact to round-off at second order with $\beta_w=2$, $d=0.5$ on a square and with
+$\beta_w=[1,5]$, $d=[0,0.5]$, $\rho=[1,2]$, $\kappa=[1,3]$ on \texttt{twoSquaresInterfacee1} and \texttt{twoNonSquaresInterfacee1}. Trigonometric
+twilight zone, maximum errors at $t=0.5$:
+\begin{center}\footnotesize
+\begin{tabular}{|l|c|c|c|c|} \hline
+  case                                                         & grid 1  & grid 2  & grid 3  & grid 4 \\ \hline
+  square, order 2, $\beta_w=10$ (square16,32,64)               & 1.6e-2  & 4.1e-3  & 1.0e-3  &        \\
+  square, order 4, $\beta_w=100$ (square16,...,128)            & 2.9e-4  & 1.9e-5  & 1.4e-6  & 8.8e-8 \\
+  square, order 4, CBC, $\beta_w=100$                          & 3.4e-4  & 2.1e-5  & 1.4e-6  &        \\
+  two squares, order 2, $\beta_w=[10,50]$, $d=[1,0.5]$ (e2,4,8) & 1.3e-2  & 3.2e-3  & 8.1e-4  &        \\
+  two squares, order 4, $\beta_w=[10,50]$ (e2,4,8)             & 3.9e-4  & 1.1e-5  & 2.8e-7  &        \\ \hline
+\end{tabular}
+\end{center}
+(order four uses the known solution for the first step). With the Taylor-series first step the errors are the same
+(square, order 4, $\beta_w=100$: 2.7e-4, 1.7e-5, 1.3e-6, 8.7e-8), and the error after the first steps is the same as with $\beta_w=d=0$
+(square32/64, $\dt=0.005$: 7.2e-7, 3.9e-8). With damping ($d=2$) the scheme is second-order accurate at fourth order in space (as before:
+the time-stepping treats the damping term to second order); the error is the same with the known first step.
+Regression tests (checkWave): \texttt{squareOrder2Betaw}, \texttt{twoSquaresOrder2Betaw},
+\texttt{twoNonSquaresOrder2Betaw}, \texttt{squareOrder4Betaw}, \texttt{squareOrder4BetawFirstStep} (Taylor first step).
+
+\noindent{\bf Boundary conditions.} The compatibility boundary conditions only support twilight-zone forcing or zero forcing and data. With
+twilight zone the forcing in the compatibility conditions is computed from the exact solution without the $\beta_w$ term
+($f=\p_t^2u_e - c^2\Delta u_e$, $g_{tt}=\p_t^2u_e$), so the imposed conditions reduce to $c^2\Delta u = c^2\Delta u_e$ and
+$c^4\Delta^2 u = c^4\Delta^2 u_e$, which are consistent for any $\beta_w$; for zero data the $\beta_w g$ terms vanish. No change is needed.
+For the same reason twilight zone cannot detect a missing $[\beta_w]u$ term in the fourth-order interface conditions: an exact solution
+for two domains with different $\beta_w$ is needed.
+
+\noindent{\bf Damping at fourth order (known issue, not fixed).} With $L=c^2\Delta$ the fourth-order modified-equation update is
+(after dividing by $1+d\dt/2$)
+\begin{align*}
+  \Dpt\Dmt U^n = c^2\Delta_{4h}U^n + \f{\dt^2}{12}c^4\Delta_{2h}^2 U^n - d\, D_{0t}U^n + f^n + \ldots, \qquad D_{0t}U^n = \f{U^{n+1}-U^{n-1}}{2\dt}.
+\end{align*}
+This is only second-order accurate in time when $d\ne0$, for two reasons:
+\begin{enumerate}
+  \item The modified-equation correction uses $\p_t^4 u \approx c^4\Delta^2 u$, which is exact only for $d=0$. With damping (and $\beta_w=0$)
+        $\p_t^4 u = c^4\Delta^2 u - 2d\,c^2\Delta \p_t u + d^2 \p_t^2 u$, so the terms $\f{\dt^2}{12}\big(-2d\,c^2\Delta\p_t u + d^2\p_t^2 u\big)$ are missing.
+  \item $D_{0t}u = \p_t u + \f{\dt^2}{6}\p_t^3 u + O(\dt^4)$, so $-d\,D_{0t}U$ has the uncorrected error $-\f{d\dt^2}{6}\p_t^3 u$.
+\end{enumerate}
+Both are $O(d\dt^2)$ truncation errors: with $d=2$ the errors in a twilight-zone test decrease by a factor four per refinement (the same with the
+known solution for the first step). A related inconsistency: the two-dimensional curvilinear fourth-order update uses \texttt{cdtsq12} for the
+$\Delta^2$ term instead of \texttt{cLapSq}, i.e.\ without the factor $1/(1+d\dt/2)$ (the same for $d=0$).
+The missing terms involve $\p_t u$, which is needed to second-order accuracy. Using $D_{0t}U$ makes the update implicit (through $\Delta D_{0t}U$,
+which couples $U^{n+1}$ at neighbouring points), and a one-sided second-order approximation needs $U^{n-2}$, which is not stored. Possible fixes:
+\begin{itemize}
+  \item Store one more time level and use $\p_t u \approx (3U^n-4U^{n-1}+U^{n-2})/(2\dt)$ (and $\p_t^3u$ from the equation) in the correction terms.
+  \item A predictor-corrector: predict $U^{n+1}$ with the present scheme, then add the correction terms using $D_{0t}$ of the predicted solution.
+  \item Leave as is when damping is only used with WaveHoltz, where the time-discretization is accounted for by adjusting the frequency and damping.
+\end{itemize}
+The linear term $\beta_w u$ does not have this problem since it does not involve $\p_t u$.
+Until this is fixed, \texttt{advance} stops with an error if damping is used with fourth order in space and time
+(\texttt{damp}$\ne0$, \texttt{orderOfAccuracy}$\ge4$ and \texttt{orderInTime}$\ge4$); use \texttt{orderInTime=2} with damping.
+
+\noindent{\bf Remaining in phase 1.} The fourth-order interface condition $[c^2\Delta u] = [\beta_w]u + [d]\p_t u$ and an exact two-domain
+solution to test it; a known Klein-Gordon solution (e.g.\ a square eigenmode) to test without twilight zone.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Later phases}
+
+\begin{itemize}
+ \item Implicit time-stepping (\texttt{implicit}): add the $\beta_w$ term to the diagonal of the matrix and the right-hand side;
+       domain dependent damping.
+ \item Direct Helmholtz solver: in each domain $c_d^2\Delta \hat u + (\omega^2 - \beta_{w,d})\hat u + i\,\omega d_d \hat u = \hat f$
+       (the damping term couples the real and imaginary parts, as at present but with $d_d$).
+ \item WaveHoltz: the discrete dispersion relation used by \texttt{adjustOmega} includes $\beta_w$; the time-periodic first step.
+ \item EigenWave and genEigs: add $\beta_{w,d}$ to the diagonal of $A$ in genEigs. With several domains this is not a shift of the
+       eigenvalues and the eigenvectors change. Store $\beta_w$ in the eigenvector show file and check it in cgwave (as is done
+       for $\rho$ and $\kappa$).
+ \item Deflation: the WaveHoltz filter function is evaluated at the frequencies $\omega_j=\sqrt{k_j}$ of the eigenvalues
+       from genEigs, which then already include $\beta_w$.
+\end{itemize}

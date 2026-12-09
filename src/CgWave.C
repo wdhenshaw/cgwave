@@ -83,6 +83,13 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   RealArray & cd    = dbase.put<RealArray>("cd");   // speed of sound in each domain
   cd.redim(cg.numberOfDomains());
   cd=1.0;  
+  // Linear term and damping in each domain:  rho u_tt = kappa Delta u - rho*damp*u_t - rho*betaw*u   *new* Dec 9, 2026
+  RealArray & betaw = dbase.put<RealArray>("betaw");  // coefficient of the linear term (>=0)
+  betaw.redim(cg.numberOfDomains());
+  betaw=0.;
+  RealArray & dampd = dbase.put<RealArray>("dampd");  // damping coefficient in each domain (>=0)
+  dampd.redim(cg.numberOfDomains());
+  dampd=0.;
   dbase.put<int>("gridHasMaterialInterfaces")=0;   // set to 1 if the grid has materila interfaces
 
   // Dispersive material parameters (may vary from grid to grid)
@@ -2756,6 +2763,11 @@ buildDomainOptionsDialog(DialogData & dialog )
   textCommands[nt] = "rho, kappa:";  
   textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i %g %g (domain, rho,kappa)",domain,rho(domain),kappa(domain)); nt++; 
 
+  const RealArray & dampd = dbase.get<RealArray>("dampd");
+  const RealArray & betaw = dbase.get<RealArray>("betaw");
+  textCommands[nt] = "damp, betaw:";  
+  textLabels[nt]=textCommands[nt]; sPrintF(textStrings[nt], "%i %g %g (domain, damp,betaw)",domain,dampd(domain),betaw(domain)); nt++; 
+
  // null strings terminal list
   textCommands[nt]="";   textLabels[nt]="";   textStrings[nt]="";  assert( nt<numberOfTextStrings );
   dialog.setTextBoxes(textCommands, textLabels, textStrings);
@@ -2779,13 +2791,39 @@ getDomainOption(const aString & answer,
   RealArray & rho   = dbase.get<RealArray>("rho");   // density
   RealArray & kappa = dbase.get<RealArray>("kappa"); // bulk modulus
   RealArray & cd    = dbase.get<RealArray>("cd");   // speed of sound in each domain
+  RealArray & betaw = dbase.get<RealArray>("betaw"); // coefficient of the linear term
+  RealArray & dampd = dbase.get<RealArray>("dampd"); // damping coefficient in each domain
+  Real & damp       = dbase.get<Real>("damp");       // max damping coefficient over all domains
 
   int found=true; 
   char buff[180];
   aString answer2,line;
   int len=0;
 
-  if( len=answer.matches("rho, kappa:") )
+  if( len=answer.matches("damp, betaw:") )
+  {
+    // *new* Dec 9, 2026 : domain dependent damping and linear term
+    int domain=0;
+    Real dampValue=0., betawValue=0.;
+    sScanF(answer(len,answer.length()),"%i %e %e",&domain,&dampValue,&betawValue);
+    if( domain>=0 && domain<cg.numberOfDomains() )
+    {
+      if( dampValue<0. || betawValue<0. )
+      {
+        printF("getDomainOption:ERROR: damp=%g and betaw=%g should be non-negative\n",dampValue,betawValue);
+        OV_ABORT("ERROR");
+      }
+      dampd(domain) = dampValue;
+      betaw(domain) = betawValue;
+      damp = max(dampd);  // the scalar damp holds the max value over all domains
+      printF("Domain = %i, damp=%e, betaw=%e domain=[%s]\n",domain,dampValue,betawValue,(const char*)cg.getDomainName(domain));
+    }
+    else
+    {
+      printF("getDomainOption:ERROR setting damp and betaw: domain=%d is invalid, should be between 0 and %d (numberOfDomains=%d) \n", domain,cg.numberOfDomains()-1,cg.numberOfDomains());
+    }
+  }
+  else if( len=answer.matches("rho, kappa:") )
   {
     int domain=0;
     Real rhod=1., kappad=1.;
@@ -3418,7 +3456,13 @@ int CgWave::interactiveUpdate()
     }
     else if( dialog.getTextValue(answer,"damp","%e",damp) )
     {
-      printF("Setting damp=%g (coefficient of linear damping)\n",damp);
+      printF("Setting damp=%g (coefficient of linear damping, all domains)\n",damp);
+      if( damp<0. )
+      {
+        printF("CgWave:ERROR: damp=%g should be non-negative\n",damp);
+        OV_ABORT("ERROR");
+      }
+      dbase.get<RealArray>("dampd") = damp;  // same value in all domains (use "damp, betaw:" for domain values)
     }       
 
     else if( dialog.getTextValue(answer,"flush frequency","%i",flushFrequency) )

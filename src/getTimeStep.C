@@ -269,6 +269,12 @@ getTimeStep()
       // gridCFL(grid) *= stabilityBound;
     }    
 
+    // --- linear term -betaw*u : the stability condition dt^2*( c^2*lambdaMax + betaw ) < 4 requires a
+    //     slightly smaller time-step  *new* Dec 9, 2026
+    const Real betawGrid = dbase.get<RealArray>("betaw")(domain);
+    if( betawGrid>0. )
+      dtGrid /= sqrt( 1. + betawGrid*dtGrid*dtGrid/4. );
+
     dtExplicit = min(dtExplicit,dtGrid);
 
     if( !gridIsImplicit(grid) )

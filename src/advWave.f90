@@ -78,7 +78,7 @@
 !   Evaluate the TZ exact solution in 3D
 ! ======================================================================================
 
-  
+    
 
 ! ---------------------------------------------------------------------------
 ! Macro : beginLoopsMask
@@ -146,7 +146,7 @@
 !      EXPLICIT: compute v(i1,i2,i3,0) = uLap
 !      IMPLICIT: compute v(i1,i2,i3,0) = uLap, and v(i1,i2,i3,1) = umLap
 ! ========================================================================================
-  
+    
 ! =========================================================================================
 ! Macro: Compute the forcing for the update of u
 ! =========================================================================================
@@ -160,7 +160,15 @@
 !   ORDERINTIME : 2 or 4 
 !   GRIDTYPE : rectangular or curvilinear
 ! ========================================================================================
-  
+! =========================================================================================
+! Macro: add the linear term -betaw*u to the forcing fv (the update adds cf*fv(m), cf=dt^2/(1+damp*dt/2))
+!   ORDERINTIME=2 : fv -= betaw*u
+!   ORDERINTIME=4 : modified equation with L = c^2*Delta - betaw, (dt^2/12)*L^2 u gives the extra terms
+!                   fv -= betaw*( (1-betaw*dt^2/12)*u + (c^2*dt^2/6)*Delta_2h(u) )
+!   (curvilinear, ORDERINTIME=4: v holds Delta_2h(u))     *new* Dec 9, 2026
+! =========================================================================================
+
+    
 
 
 ! =========================================================================================
@@ -174,7 +182,7 @@
 !   ORDERINTIME : 2 or 4 
 !   GRIDTYPE : rectangular or curvilinear
 ! ========================================================================================
-  
+    
 
 ! =========================================================================================
 ! Macro: Compute the forcing for the IMPLICIT update of u
@@ -269,13 +277,13 @@
 !     !                            0.,-1., 5.,-10.,10., 5.,1.,  // extrap left -most point D+^5 u(-3)
 !     !                            0.,-1., 4., -6., 4.,-1.,0.
 !     !                           };
-  
+    
 
 !   ! -- Note: Could adjust loop bounds to avoid Dirichlet boundaries
 
 !   m=0 ! component number 
 !   ec = 0 ! component number
-  
+    
 !   ! Compute some things needed in the loops below
 !   if( adjustHelmholtzForUpwinding.eq.1 )then
 !     do freq=0,numberOfFrequencies-1
@@ -283,7 +291,7 @@
 !       sineFactor(freq)   = sin(frequencyArray(freq)*(t+dt)) - sin(frequencyArray(freq)*(t-dt))
 !     end do
 !   end if 
-    
+        
 !   ! stencil width = order + 1
 !   ! upwind stencil = stencilWidth + 2 = order+1 + 2
 !   upwindHalfStencilWidth = (orderOfAccuracy+2)/2 
@@ -370,7 +378,7 @@
 
 ! #endMacro
 
-  
+    
 ! =========================================================================================
 ! Macro: ADD UPWIND DISSIPATION FOR IMPLICIT TIME-STEPPING
 !
@@ -460,7 +468,7 @@
   ! buildFile(advWave3dOrder8c,3,8,curvilinear)
 
 
-      subroutine advWave( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            subroutine advWave( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
 !======================================================================
 !   Advance a time step for Maxwells eqution
 !     OPTIMIZED version for rectangular grids.
@@ -469,53 +477,53 @@
 ! ipar(0)  = option : option=0 - Maxwell+Artificial diffusion
 !                           =1 - AD only
 !======================================================================
- implicit none
- integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
-  real um(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
-  real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
-  real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
-  real f(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+  implicit none
+  integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
+    real um(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+    real u(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+    real un(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+    real f(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
   ! Polarization vectors
-  real pm(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
-  real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
-  real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+    real pm(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+    real p(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
+    real pn(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)
   ! real fa(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b,0:*)  ! forcings at different times
-  real stencilCoeff(0:*)   ! holds stencil coeffs
-  real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1) 
-  real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
-  real vh(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)  ! holds current Helmholtz solutions
-  real lapCoeff(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)  ! holds coeff of Laplacian for HA scheme
-  real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
-  real etax(nd1a:nd1b,0:*)  ! superGrid functions
-  real etay(nd2a:nd2b,0:*)
-  real etaz(nd3a:nd3b,0:*)
-  integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
-  integer bc(0:1,0:2),ierr  
-  real frequencyArray(0:*)
-  double precision pdb  ! pointer to the data base
-  integer ipar(0:*)
-  real rpar(0:*)
+    real stencilCoeff(0:*)   ! holds stencil coeffs
+    real xy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1) 
+    real v(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)
+    real vh(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,nd4a:nd4b)  ! holds current Helmholtz solutions
+    real lapCoeff(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:*)  ! holds coeff of Laplacian for HA scheme
+    real rsxy(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b,0:nd-1,0:nd-1)
+    real etax(nd1a:nd1b,0:*)  ! superGrid functions
+    real etay(nd2a:nd2b,0:*)
+    real etaz(nd3a:nd3b,0:*)
+    integer mask(nd1a:nd1b,nd2a:nd2b,nd3a:nd3b)
+    integer bc(0:1,0:2),ierr  
+    real frequencyArray(0:*)
+    double precision pdb  ! pointer to the data base
+    integer ipar(0:*)
+    real rpar(0:*)
 
 
   !     ---- local variables -----
-  integer c,i1,i2,i3,n,gridType,orderOfAccuracy,orderInTime
-  integer addForcing,orderOfDissipation,option,addUpwinding,modifiedEquationApproach
+    integer c,i1,i2,i3,n,gridType,orderOfAccuracy,orderInTime
+    integer addForcing,orderOfDissipation,option,addUpwinding,modifiedEquationApproach
   ! integer useImplicitUpwindDissipation,useUpwindDissipation
-  integer useWhereMask,solveForE,solveForH,grid
-  integer ex,ey,ez, hx,hy,hz
+    integer useWhereMask,solveForE,solveForH,grid
+    integer ex,ey,ez, hx,hy,hz
 
-  integer rectangular,curvilinear
-  parameter( rectangular=0, curvilinear=1 )
+    integer rectangular,curvilinear
+    parameter( rectangular=0, curvilinear=1 )
 
-  integer standardME, hierarchicalME, stencilME
-  parameter( standardME=0, hierarchicalME=1, stencilME=2 )
+    integer standardME, hierarchicalME, stencilME
+    parameter( standardME=0, hierarchicalME=1, stencilME=2 )
 
-       
-  option                    = ipar( 0)
-  gridType                  = ipar( 2)
-  orderOfAccuracy           = ipar( 3)
-  orderInTime               = ipar( 4)
-  modifiedEquationApproach  = ipar(18)
+              
+    option                    = ipar( 0)
+    gridType                  = ipar( 2)
+    orderOfAccuracy           = ipar( 3)
+    orderInTime               = ipar( 4)
+    modifiedEquationApproach  = ipar(18)
 
   ! write(*,*) 'Inside advWave...'
   ! write(*,*) 'f: '
@@ -526,59 +534,59 @@
         ! useUpwindDissipation         = ipar(11)  ! explicit upwind dissipation
   ! useImplicitUpwindDissipation = ipar(12)  ! true if upwind-dissipation is on for impliciit time-stepping 
 
-  if( option.eq.1 )then 
-   addUpwinding = 1
-  else
-   addUpwinding = 0
-  end if
-
-
-  if( orderOfAccuracy.eq.2 )then
-
-    if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
-      ! standard ME scheme, or upwind stage
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWave2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWave2dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWave3dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWave3dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if
-    else if( modifiedEquationApproach.eq.hierarchicalME ) then
-      ! new Hierarchical scheme
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveME2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveME2dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWaveME3dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWaveME3dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
-    else if( modifiedEquationApproach.eq.stencilME ) then
-
-     if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveStencil2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveStencil2dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-       call advWaveStencil3dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-       call advWaveStencil3dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
-
-    else  
-      write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
-      stop 1111
+    if( option.eq.1 )then 
+      addUpwinding = 1
+    else
+      addUpwinding = 0
     end if
+
+
+    if( orderOfAccuracy.eq.2 )then
+
+        if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
+      ! standard ME scheme, or upwind stage
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWave2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWave2dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWave3dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWave3dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if
+        else if( modifiedEquationApproach.eq.hierarchicalME ) then
+      ! new Hierarchical scheme
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveME2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveME2dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWaveME3dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWaveME3dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
+        else if( modifiedEquationApproach.eq.stencilME ) then
+
+          if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveStencil2dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveStencil2dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+              call advWaveStencil3dOrder2r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+              call advWaveStencil3dOrder2c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
+
+        else  
+            write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
+            stop 1111
+        end if
 
     ! if( nd.eq.2 .and. gridType.eq.rectangular ) then
     !   call advWave2dOrder2r( ARGLIST() )
@@ -592,158 +600,158 @@
     !   stop 2271
     ! end if
 
-  else if( orderOfAccuracy.eq.4 ) then
+    else if( orderOfAccuracy.eq.4 ) then
+
+        if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
+      ! standard ME scheme, or upwind stage
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWave2dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWave2dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWave3dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWave3dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if
+        else if( modifiedEquationApproach.eq.hierarchicalME ) then
+      ! new Hierarchical scheme
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveME2dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveME2dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWaveME3dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWaveME3dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
+
+        else if( modifiedEquationApproach.eq.stencilME ) then
+
+          if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveStencil2dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveStencil2dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWaveStencil3dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+              call advWaveStencil3dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
+
+        else  
+            write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
+            stop 1111
+        end if
+
+    else if( orderOfAccuracy.eq.6 ) then
+
+        if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
+      ! standard ME scheme, or upwind stage
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWave2dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWave2dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWave3dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWave3dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if
+        else if( modifiedEquationApproach.eq.hierarchicalME ) then
+      ! new Hierarchical scheme
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveME2dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveME2dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWaveME3dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWaveME3dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
+        else if( modifiedEquationApproach.eq.stencilME ) then
+
+          if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveStencil2dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveStencil2dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+              call advWaveStencil3dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+              call advWaveStencil3dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
+
+        else  
+            write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
+            stop 1111
+        end if
+
+
+    else if( orderOfAccuracy.eq.8 ) then
 
     if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
       ! standard ME scheme, or upwind stage
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWave2dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWave2dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWave3dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWave3dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if
-    else if( modifiedEquationApproach.eq.hierarchicalME ) then
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWave2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWave2dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWave3dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWave3dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if
+        else if( modifiedEquationApproach.eq.hierarchicalME ) then
       ! new Hierarchical scheme
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveME2dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveME2dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWaveME3dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWaveME3dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
+            if( nd.eq.2 .and. gridType.eq.rectangular )then
+                call advWaveME2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+                call advWaveME2dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+                call advWaveME3dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+                call advWaveME3dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else
+              stop 8843
+            end if 
 
-    else if( modifiedEquationApproach.eq.stencilME ) then
-
-     if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveStencil2dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveStencil2dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWaveStencil3dOrder4r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-       call advWaveStencil3dOrder4c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
-
-    else  
-      write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
-      stop 1111
-    end if
-
-  else if( orderOfAccuracy.eq.6 ) then
-
-    if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
-      ! standard ME scheme, or upwind stage
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWave2dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWave2dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWave3dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWave3dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if
-    else if( modifiedEquationApproach.eq.hierarchicalME ) then
-      ! new Hierarchical scheme
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveME2dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveME2dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWaveME3dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWaveME3dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
-    else if( modifiedEquationApproach.eq.stencilME ) then
-
-     if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveStencil2dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveStencil2dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-       call advWaveStencil3dOrder6r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-       call advWaveStencil3dOrder6c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
-
-    else  
-      write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
-      stop 1111
-    end if
+        else if( modifiedEquationApproach.eq.stencilME ) then
 
 
-  else if( orderOfAccuracy.eq.8 ) then
-
-  if( modifiedEquationApproach.eq.standardME .or. addUpwinding.ne.0 )then
-      ! standard ME scheme, or upwind stage
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWave2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWave2dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWave3dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWave3dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if
-    else if( modifiedEquationApproach.eq.hierarchicalME ) then
-      ! new Hierarchical scheme
-      if( nd.eq.2 .and. gridType.eq.rectangular )then
-        call advWaveME2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-        call advWaveME2dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-        call advWaveME3dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
-        call advWaveME3dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else
-       stop 8843
-      end if 
-
-    else if( modifiedEquationApproach.eq.stencilME ) then
-
-
-     if( nd.eq.2 .and. gridType.eq.rectangular )then
-       call advWaveStencil2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(nd.eq.2 .and. gridType.eq.curvilinear )then
-       call advWaveStencil2dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.rectangular )then
-       call advWaveStencil3dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
-      else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
+          if( nd.eq.2 .and. gridType.eq.rectangular )then
+              call advWaveStencil2dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(nd.eq.2 .and. gridType.eq.curvilinear )then
+              call advWaveStencil2dOrder8c( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.rectangular )then
+              call advWaveStencil3dOrder8r( nd,n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b,mask,xy,rsxy,um,u,un,f,stencilCoeff,v,vh,pm,p,pn,lapCoeff,etax,etay,etaz,bc,frequencyArray,pdb,ipar,rpar,ierr )
+            else if(  nd.eq.3 .and. gridType.eq.curvilinear )then
        ! call advWaveStencil3dOrder8c( ARGLIST() )
-      else
-       stop 8843
-      end if                  
-    else  
-      write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
-      stop 1111
+            else
+              stop 8843
+            end if                  
+        else  
+            write(*,'("Unknown modifiedEquationApproach=",i6)') modifiedEquationApproach
+            stop 1111
+        end if
+
+    else
+        write(*,'(" advWave:ERROR: un-implemented order of accuracy =",i6)') orderOfAccuracy
+      ! '
+        stop 11122
     end if
 
-  else
-    write(*,'(" advWave:ERROR: un-implemented order of accuracy =",i6)') orderOfAccuracy
-      ! '
-    stop 11122
-  end if
-
-  return
-  end
+    return
+    end
 
 
 

@@ -427,8 +427,20 @@ end if
       #End
       fv(m) = fv(m) + damp*evt(m)
     end if   
+    if( betaw.ne.0. )then
+      ! linear term -betaw*u  *new* Dec 9, 2026
+      fv(m) = fv(m) + betaw*ev(m)
+    end if
 
    #If ORDER ge 4 && ORDERINTIME ge 4
+     if( betaw.ne.0. )then
+       ! fourth-order ME correction for the linear term: (dt^2/12)*( 2*betaw*c^2*Delta(ue) - betaw^2*ue )
+       #If #DIM eq "2"
+         fv(m) = fv(m) + (dtSq/12.)*betaw*( 2.*csq*( evxx(m) + evyy(m) ) - betaw*ev(m) )
+       #Else
+         fv(m) = fv(m) + (dtSq/12.)*betaw*( 2.*csq*( evxx(m) + evyy(m) + evzz(m) ) - betaw*ev(m) )
+       #End
+     end if
      #If #DIM eq "2"
        ! Correct forcing for fourth-order ME in2D
        OGDERIV2D( 4,0,0,0,i1,i2,i3,t, ec, evtttt(m) )
@@ -535,6 +547,32 @@ end if
 !   ORDERINTIME : 2 or 4 
 !   GRIDTYPE : rectangular or curvilinear
 ! ========================================================================================
+! =========================================================================================
+! Macro: add the linear term -betaw*u to the forcing fv (the update adds cf*fv(m), cf=dt^2/(1+damp*dt/2))
+!   ORDERINTIME=2 : fv -= betaw*u
+!   ORDERINTIME=4 : modified equation with L = c^2*Delta - betaw, (dt^2/12)*L^2 u gives the extra terms
+!                   fv -= betaw*( (1-betaw*dt^2/12)*u + (c^2*dt^2/6)*Delta_2h(u) )
+!   (curvilinear, ORDERINTIME=4: v holds Delta_2h(u))     *new* Dec 9, 2026
+! =========================================================================================
+#beginMacro addBetawTerm(DIM,ORDER,ORDERINTIME,GRIDTYPE)
+  if( betaw.ne.0. )then
+    #If #ORDERINTIME eq "2"
+      fv(m) = fv(m) - betaw*u(i1,i2,i3,m)
+    #Elif #ORDERINTIME eq "4"
+      #If #GRIDTYPE eq "rectangular"
+        #If #DIM eq "2"
+          lap2hBetaw = uxx22r(i1,i2,i3,m) + uyy22r(i1,i2,i3,m)
+        #Else
+          lap2hBetaw = uxx23r(i1,i2,i3,m) + uyy23r(i1,i2,i3,m) + uzz23r(i1,i2,i3,m)
+        #End
+      #Else
+        lap2hBetaw = v(i1,i2,i3,m)
+      #End
+      fv(m) = fv(m) - betaw*( (1.-betaw*dtSq/12.)*u(i1,i2,i3,m) + (csq*dtSq/6.)*lap2hBetaw )
+    #End
+  end if
+#endMacro
+
 #beginMacro updateWaveOpt(DIM,ORDER,ORDERINTIME,GRIDTYPE,FORCING)
 
   #If #FORCING eq "USEFORCING"
@@ -574,6 +612,7 @@ end if
 
    #If #FORCING eq "USEFORCING"
     getForcing(DIM,ORDER,ORDERINTIME,GRIDTYPE) 
+    addBetawTerm(DIM,ORDER,ORDERINTIME,GRIDTYPE)
    #End
 
    #If #ORDER eq "2"
@@ -3184,6 +3223,7 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
  real evxxyyzz(0:1)
 
  real omega, coswt, damp
+ real betaw, lap2hBetaw
 
  integer maxFreq
  parameter( maxFreq=500 )
@@ -3527,8 +3567,10 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
   filterTimeDerivative         = ipar(21)
   dispersionModel              = ipar(22)
 
-  ! new way: extract parameters from the dataBase
-  getRealParameter(damp)
+  ! damping and linear term coefficients for the domain of this grid  *new* Dec 9, 2026
+  !   u_tt = c^2 Delta u - damp*u_t - betaw*u + f
+  betaw                        = rpar(19)
+  damp                         = rpar(20)
 
   fprev = mod(fcur-1+numberOfForcingFunctions,max(1,numberOfForcingFunctions))
   fnext = mod(fcur+1                         ,max(1,numberOfForcingFunctions))
@@ -3944,7 +3986,7 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
 
           if( dispersionModel.eq.noDispersion )then
             ! non-dispersive
-            if( addForcing.eq.0 )then
+            if( addForcing.eq.0 .and. betaw.eq.0. )then
              updateWaveOpt(DIM,ORDER,2,GRIDTYPE,NOFORCING)
             else 
              updateWaveOpt(DIM,ORDER,2,GRIDTYPE,USEFORCING)
@@ -3960,7 +4002,7 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
         else
 
           if( dispersionModel.eq.noDispersion )then
-            if( addForcing.eq.0 )then
+            if( addForcing.eq.0 .and. betaw.eq.0. )then
               updateWaveOpt(DIM,ORDER,ORDER,GRIDTYPE,NOFORCING)
             else
               updateWaveOpt(DIM,ORDER,ORDER,GRIDTYPE,USEFORCING)

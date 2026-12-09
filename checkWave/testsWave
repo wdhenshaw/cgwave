@@ -136,3 +136,13 @@ diskGDMOrder4Neumann.check  ../runs/known/known.cmd -g=grids/sice2.order4.ng3 -k
 diskScatOrder2.check        ../runs/known/known.cmd -g=grids/innerOuterFixede4.order2     -known=diskScat -kx=1 -tp=.1 -tf=.2 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -go=go
 diskScatGDMOrder4.check     ../runs/known/known.cmd -g=grids/innerOuterFixede4.order4.ng3 -known=diskScat -kx=1 -tp=.1 -tf=.2 -bc=e -numDomains=2 -rho=1 2 -kappa=2 3 -useKnownFirstStep=0 -upwind=1 -assignInterpNeighbours=interp -dm=gdm -npv=1 -a0=1 -a1=.1 -b0=1 -b1=.1 -npvd2=1 -a0d2=2 -a1d2=.2 -b0d2=3 -b1d2=.3 -go=go
 #
+#
+# ---- Linear term -betaw*u and domain dependent damping (explicit time-stepping, Dec 9, 2026) ----
+#  order 2: polynomial TZ is exact; two domains with different betaw and damp
+squareOrder2Betaw.check        ../runs/tz/tz.cmd -g=grids/square16.order2 -upwind=0 -degreeInTime=2 -degreeInSpace=2 -tf=.2 -tp=.1 -betaw=2 -damp=.5 -go=go
+twoSquaresOrder2Betaw.check    ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -cfl=.9 -numDomains=2 -rho=1 2 -kappa=1 3 -betaw=1 5 -damp=0 .5 -g=grids/twoSquaresInterfacee1.order2 -degreeInTime=2 -degreeInSpace=2 -go=go
+twoNonSquaresOrder2Betaw.check ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -cfl=.9 -numDomains=2 -rho=1 2 -kappa=1 3 -betaw=1 5 -damp=0 .5 -g=grids/twoNonSquaresInterfacee1.order2 -degreeInTime=2 -degreeInSpace=2 -go=go
+#  order 4 (modified equation with the betaw terms), trigonometric TZ, known first step
+squareOrder4Betaw.check        ../runs/tz/tz.cmd -g=grids/square16.order4.ng3 -tz=trig -upwind=0 -tf=.2 -tp=.1 -useKnownFirstStep=1 -betaw=10 -go=go
+#  order 4 with the Taylor-series first step (betaw terms; damping is not supported at order 4 in space and time)
+squareOrder4BetawFirstStep.check ../runs/tz/tz.cmd -g=grids/square16.order4.ng3 -tz=trig -upwind=0 -tf=.2 -tp=.1 -betaw=10 -go=go

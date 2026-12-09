@@ -256,7 +256,12 @@ void getMultilevelAtomicParameters( int & grid,
           
   DataBase *pdb = &dbase;
 
-  real rpar[20];
+  // damping coefficient for this grid: the scalar damp holds the max over domains (and may have been adjusted for WaveHoltz)
+  const RealArray & dampdA = dbase.get<RealArray>("dampd");
+  const Real dampMaxA = max(dampdA);
+  const Real dampGrid = dampMaxA>0. ? dbase.get<Real>("damp")*dampdA(domain)/dampMaxA : dbase.get<Real>("damp");
+
+  real rpar[30];
   rpar[ 0]=c;
   rpar[ 1]=dt;
   rpar[ 2]=dx[0];
@@ -276,6 +281,8 @@ void getMultilevelAtomicParameters( int & grid,
   rpar[16]=gridCFL(grid)*dt;                 // gridCFL(grid) hold "c/dx"
   rpar[17]=upwindDissipationCoefficient;
   rpar[18]=viFactor;
+  rpar[19]=dbase.get<RealArray>("betaw")(domain);  // coefficient of the linear term  *new* Dec 9, 2026
+  rpar[20]=dampGrid;                              // damping coefficient for this grid
 
   intArray & mask = mg.mask();
   OV_GET_SERIAL_ARRAY(int,mask,maskLocal);
@@ -933,6 +940,52 @@ advance( int it )
   CompositeGridOperators & operators = dbase.get<CompositeGridOperators>("operators");
   Interpolant *& pInterpolant = dbase.get<Interpolant*>("pInterpolant");
   assert( pInterpolant!=NULL );
+
+  // ---- Linear term -betaw*u and domain dependent damping: check that this case is supported  *new* Dec 9, 2026 ----
+  {
+    const RealArray & betaw = dbase.get<RealArray>("betaw");
+    const RealArray & dampd = dbase.get<RealArray>("dampd");
+    const bool hasBetaw = max(fabs(betaw)) > 0.;
+    const bool dampVaries = max(dampd) > min(dampd);
+    const DispersionModelEnum & dispersionModelA = dbase.get<DispersionModelEnum>("dispersionModel");
+    bool anyImplicit=false, anySuperGrid=false;
+    for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
+    {
+      if( gridIsImplicit(grid) ) anyImplicit=true;
+      if( superGrid(grid) )      anySuperGrid=true;
+    }
+    if( hasBetaw )
+    {
+      aString reason="";
+      if( solveHelmholtz )                                    reason="WaveHoltz/Helmholtz (solveHelmholtz=1)";
+      else if( anyImplicit )                                  reason="implicit time-stepping";
+      else if( dispersionModelA!=noDispersion )               reason="dispersive (GDM) materials";
+      else if( anySuperGrid )                                 reason="superGrid absorbing layers";
+      else if( orderOfAccuracyInTime>4 )                      reason="orderInTime>4";
+      else if( orderOfAccuracyInTime==4 && modifiedEquationApproach!=standardModifiedEquation ) reason="hierarchical or stencil modified equation";
+      if( reason!="" )
+      {
+        printF("CgWave::advance:ERROR: the linear term betaw*u (betaw!=0) is not yet implemented for %s.\n",(const char*)reason);
+        OV_ABORT("ERROR");
+      }
+    }
+    if( dbase.get<Real>("damp")!=0. && orderOfAccuracy>=4 && orderOfAccuracyInTime>=4 )
+    {
+      // The fourth-order modified-equation scheme treats the damping term only to second-order in time
+      // (see the section "A linear term and domain dependent damping" in cgWave.pdf)  *new* Dec 9, 2026
+      printF("CgWave::advance:ERROR: damping (damp=%g) is not supported for orderOfAccuracy=%d and orderInTime=%d.\n"
+             "  The fourth-order modified-equation scheme treats the damping term only to second-order in time\n"
+             "  (the correction (dt^2/12)*u_tttt ignores the damping terms and D0t u has an O(dt^2) error).\n"
+             "  Use damp=0 or orderInTime=2.\n",dbase.get<Real>("damp"),orderOfAccuracy,orderOfAccuracyInTime);
+      OV_ABORT("ERROR");
+    }
+    if( dampVaries && (solveHelmholtz || anyImplicit || dispersionModelA!=noDispersion) )
+    {
+      printF("CgWave::advance:ERROR: domain dependent damping is not yet implemented for WaveHoltz/Helmholtz, implicit time-stepping\n"
+             " or dispersive materials. Use the same value of damp in all domains.\n");
+      OV_ABORT("ERROR");
+    }
+  }
   Interpolant & interpolant = *pInterpolant;
 
   realCompositeGridFunction & f = dbase.get<realCompositeGridFunction>("f");
