@@ -597,6 +597,56 @@ includes $\beta_w$), to be confirmed with the direct solver. The implicit first 
 \texttt{advWave} (item 2). Tests: WaveHoltz compared to the direct solver with $\beta_w=[0,20]$ (and a jump in $d$), GMRES and fixed-point, real
 and complex iterations, orders 2 and 4.
 
+\textbf{Phase 4b status (Dec 10, 2026).} No changes were needed for $\beta_w$ (the checks in \texttt{advance} already allowed WaveHoltz with
+implicit time-stepping and \texttt{orderInTime=2}); the check that stopped domain dependent damping with WaveHoltz was removed (explicit
+time-stepping with a jump in the damping across an interface still stops in \texttt{assignInterfaceBoundaryConditions}).
+\texttt{gaussian.cmd} now takes one damping value per domain (\texttt{-damp=0 1}). Max relative difference between WaveHoltz (implicit, CFL$=1000$)
+and the direct solution, Gaussian source, $\omega=5$, \texttt{-tol=1e-10}, $\beta_w=[0,20]$:
+\begin{center}\small
+\begin{tabular}{|l|c|c|} \hline
+  case                                                                        & iterations & difference \\ \hline
+  \texttt{twoSquaresInterfacee2}, order 2, real, GMRES                        & 12         & 1.4e-10 \\
+  \texttt{twoSquaresInterfacee2}, order 2, complex, implicit first step       & 22         & 7.8e-10 \\
+  \texttt{twoSquaresInterfacee2}, order 2, complex, periodic first step       & 34         & 5.5e-10 \\
+  \texttt{twoNonSquaresInterfacee2}, order 4, real, GMRES                     & 12         & 1.0e-10 \\
+  \texttt{square32}, $\beta_w=30$, complex, implicit first step               & 15         & 6.6e-10 \\
+  \texttt{twoSquaresInterfacee2}, $d=[0,1]$, $\beta_w=0$, complex, periodic first step & 24 & 1.9e-9 \\ \hline
+\end{tabular}
+\end{center}
+With implicit time-stepping the fourth-order WaveHoltz solution agrees with the direct solution to the WaveHoltz tolerance since the implicit
+interface conditions are the same as those of the direct solver (compare with explicit time-stepping, Phase 3).
+Regression tests (\texttt{checkWaveHoltz}): \texttt{twoSquaresBetawImpGMRES}, \texttt{twoSquaresBetawImpComplex}, \texttt{twoNonSquaresO4BetawImp},
+\texttt{twoSquaresDampJumpImpPeriodic}.
+
+\mni\textbf{The implicit first step with damping (fixed for WaveHoltz).} With damping the implicit first step (\texttt{takeImplicitFirstStep=1}, the default
+in \texttt{gaussian.cmd}) is not consistent: WaveHoltz differs from the direct solution by $O(10^{-1})$ (\texttt{square32}, $d=1$, a single domain:
+$[1.2\times10^{-1}, 7.9\times10^{-2}]$; with the periodic first step $[1.0\times10^{-9}, 3.6\times10^{-10}]$). This is not related to $\beta_w$ or domain dependent damping.
+Eliminating $U^{-1}=U^1-2\dt\,\p_tU^0$ from the implicit scheme gives
+\begin{align*}
+  \big(I - \alpha_2\dt^2 c^2\Delta_h + \alpha_2\dt^2\beta_w\big) U^1 &= U^0 + \dt\,\p_tU^0 + \half\beta_2\dt^2 c^2\Delta_h U^0 - \alpha_2\dt^3 c^2\Delta_h\p_tU^0 \\
+       &\quad - \half\dt^2\beta_w\big(\beta_2U^0 - 2\alpha_2\dt\,\p_tU^0\big) - \half\dt^2 d\,\p_tU^0 + \half\dt^2 f ,
+\end{align*}
+so the damping term does not involve $U^1$ and the first-step matrix does \emph{not} have the term $d\dt/2$ on the diagonal. The code uses the
+matrix of the regular steps, $(1+d\dt/2)I-\ldots$, and approximates the extra term $(d\dt/2)U^1$ on the right-hand side
+(\texttt{ts1}, \texttt{ts2} in \texttt{advWave.bf90}, marked ``CHECK ME FOR DAMPING''), using the predictor $U^*=U^0$; this is not exact, and
+with the large time-steps used with WaveHoltz the error is $O(1)$.
+
+\textbf{Fixed (Dec 10, 2026)} for WaveHoltz in the same way as for the GDM terms: since the WaveHoltz iterate converges to the discrete time-periodic
+solution, the term $(d\dt/2)U^1$ is approximated by the predictor that is exact for the time-periodic solution,
+$U^*=\cos(\tilde\omega\dt)\,U^0+\dt\,D_{0t}U^0$, so that the converged solution is an exact fixed point. Together with $-\half\dt^2d\,\p_tU^0$ this gives
+\texttt{ts1}$=1+\half d\dt\cos(\tilde\omega\dt)$ and \texttt{ts2}$=\dt$ (the matrix is unchanged). For problems that are not WaveHoltz the previous
+first-order predictor $U^*=U^0$ is kept. Max relative difference between WaveHoltz (complex iteration, implicit first step) and the direct solution:
+\begin{center}\small
+\begin{tabular}{|l|c|c|} \hline
+  case                                                                 & before                 & after               \\ \hline
+  \texttt{square32}, $d=1$                                             & [1.2e-1, 7.9e-2]       & [1.7e-10, 9.8e-11]  \\
+  \texttt{twoSquaresInterfacee2}, order 2, $d=[0,1]$, $\beta_w=[0,20]$ & [2.8e-3, 8.4e-4]       & [1.3e-9, 8.2e-10]   \\
+  \texttt{twoNonSquaresInterfacee2}, order 4, $d=[0,1]$, $\beta_w=[0,20]$ & [2.8e-3, 8.4e-4]    & [1.5e-9, 5.1e-10]   \\ \hline
+\end{tabular}
+\end{center}
+(Damping requires the complex iteration: the real iteration and the real direct solver do not include the damping term.)
+Regression tests (\texttt{checkWaveHoltz}): \texttt{square32DampImpFirstStep}, \texttt{twoSquaresDampJumpImpFirstStep}.
+
 \mni\textbf{A: damping in the explicit WaveHoltz first step.} The explicit Taylor first step in \texttt{takeFirstStepHelmholtz} omits the damping term:
 add $-\half\dt^2 d_d\,\p_tU^0$ in the complex case ($\p_tU^0$ from $v_i$; the real case assumes $\p_tU^0=0$). Decide by measuring the difference
 between WaveHoltz and the direct solution for $d\ne0$ (complex iteration, Taylor first step) before and after the change; it should drop to the

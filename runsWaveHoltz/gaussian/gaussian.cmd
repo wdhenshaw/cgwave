@@ -17,7 +17,7 @@ $omega=30.1;
 @beta= (); @amp = (); @x0 = (); @y0 = (); @z0 = (); # this must be null for GetOptions to work, defaults are given below
 $t0=0.; 
 # $amp=1.; 
-$numPeriods=1; $omegaSOR=1; $tol=1.e-3; $damp=0.;
+$numPeriods=1; $omegaSOR=1; $tol=1.e-3; @damp=(); # damping, one value per domain (a single value is used for all domains)
 $minStepsPerPeriod=10;   # min is 5
 $numberOfFrequencies=1; 
 @freq = ();  # this must be null for GetOptions to work, defaults are given below
@@ -73,7 +73,7 @@ GetOptions( "omega=f"=>\$omega,"x0=f{1,}"=>\@x0,"y0=f{1,}"=>\@y0,"z0=f{1,}"=>\@z
             "numberOfFrequencies=i"=>\$numberOfFrequencies,"nf=i"=>\$numberOfFrequencies,"freq=f{1,}"=>\@freq,"superGridWidth=f"=>\$superGridWidth,\
             "solverh=s"=>\$solverh,"rtolh=f"=>\$rtolh,"atolh=f"=>\$atolh,"maxith=i"=>\$maxith,"restart=i"=>\$restart,"iluh=i"=>\$iluh,"fillInRatioh=i"=>\$fillInRatioh,\
             "solveri=s"=>\$solveri,"rtoli=f"=>\$rtoli,"atoli=f"=>\$atoli,"maxiti=i"=>\$maxiti,"adjustHelmholtzForUpwinding=i"=>\$adjustHelmholtzForUpwinding,\
-            "deflateWaveHoltz=i"=>\$deflateWaveHoltz,"numToDeflate=i"=>\$numToDeflate,"damp=f"=>\$damp,"useSuperGrid=i"=>\$useSuperGrid,\
+            "deflateWaveHoltz=i"=>\$deflateWaveHoltz,"numToDeflate=i"=>\$numToDeflate,"damp=f{1,}"=>\@damp,"useSuperGrid=i"=>\$useSuperGrid,\
             "eigenVectorFile=s"=>\$eigenVectorFile,"minStepsPerPeriod=i"=>\$minStepsPerPeriod,"filterTimeDerivative=i"=>\$filterTimeDerivative,\
             "bc1=s"=>\$bc1,"bc2=s"=>\$bc2,"bc3=s"=>\$bc3,"bc4=s"=>\$bc4,"bc5=s"=>\$bc5,"bc6=s"=>\$bc6,"orderOfExtrapolation=i"=>\$orderOfExtrapolation,\
             "adjustPlotsForSuperGrid=i"=>\$adjustPlotsForSuperGrid,"adjustErrorsForSuperGrid=i"=>\$adjustErrorsForSuperGrid,"eigTol=f"=>\$eigTol,\
@@ -180,15 +180,16 @@ interactiveMode $imode
 tPlot $tp 
 #
 debug $debug
-damp $damp
+if( $damp[0] eq "" ){ $damp[0]=0.; }
+damp $damp[0]
 #
 # For multi-domain problems: 
 $cmd="#";
 for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
 $cmd
-# linear term -betaw*u (one value per domain; damp is the same in all domains)  *new* Dec 10, 2026
+# damping and linear term -betaw*u (one value per domain)  *new* Dec 10, 2026
 $cmd="#";
-if( $#betaw>=0 ){ for( $d=0; $d<$numDomains; $d++ ){ $bw = $d<=$#betaw ? $betaw[$d] : $betaw[0]; $cmd .= "\n damp, betaw: $d $damp $bw (domain, damp,betaw)"; } }
+if( $#betaw>=0 || $#damp>0 ){ for( $d=0; $d<$numDomains; $d++ ){ $dd = $d<=$#damp ? $damp[$d] : $damp[0]; $bw = $d<=$#betaw ? $betaw[$d] : ($#betaw>=0 ? $betaw[0] : 0.); $cmd .= "\n damp, betaw: $d $dd $bw (domain, damp,betaw)"; } }
 $cmd
 # -- specify material type:
 $dm

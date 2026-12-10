@@ -3772,9 +3772,19 @@ integer nd, n1a,n1b,n2a,n2b,n3a,n3b,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b,nd4a,nd4b
       ! first-step implicit:
       ! SEE NOTES IN CGWAVE DOCUMENTATIION
       !
-      ! CHECK ME FOR DAMPING     
-      ts1=1. + .5*damp*dt
-      ts2=dt - .5*dt*dt*damp
+      ! Damping: eliminating u^{-1} = u^1 - 2*dt*u_t from the implicit scheme gives a first-step operator WITHOUT the term
+      !   damp*dt/2 on the diagonal. The matrix of the regular steps is used, (1+damp*dt/2) I - ..., so (damp*dt/2)*u^1 is
+      !   added to the right-hand side using an approximation U* of u^1 (together with the term -dt^2/2*damp*u_t):
+      !      general   : U* = u^0  (first-order approximation)
+      !      WaveHoltz : U* = cos(omegaTilde*dt)*u^0 + dt*D0t u^0  (exact for the time-periodic solution, so that this is
+      !                  an exact fixed point; the same predictor is used for GDM)   *new* Dec 10, 2026
+      if( solveHelmholtz.eq.0 )then
+        ts1=1. + .5*damp*dt
+        ts2=dt - .5*dt*dt*damp
+      else
+        ts1=1. + .5*damp*dt*cos(frequencyArray(0)*dt)
+        ts2=dt                ! = dt - .5*dt^2*damp + (.5*damp*dt)*dt
+      end if
       ts3= .5*cdtSq*cImp( 0,0)
       ts4=-dt*cdtSq*cImp(-1,0)
 

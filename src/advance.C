@@ -384,10 +384,12 @@ advance( int it )
                           "  Use damp=0 or orderInTime=2.\n",damp,orderOfAccuracy,orderOfAccuracyInTime);
             OV_ABORT("ERROR");
         }
-        if( dampVaries && (solveHelmholtz || dispersionModelA!=noDispersion) )  // implicit time-stepping supported *new* Dec 10, 2026
+    // implicit time-stepping and WaveHoltz supported *new* Dec 10, 2026 (explicit time-stepping with a jump in damp across an
+    // interface stops in assignInterfaceBoundaryConditions)
+        if( dampVaries && dispersionModelA!=noDispersion )
         {
-            printF("CgWave::advance:ERROR: domain dependent damping is not yet implemented for WaveHoltz/Helmholtz\n"
-                          " or dispersive materials. Use the same value of damp in all domains.\n");
+            printF("CgWave::advance:ERROR: domain dependent damping is not yet implemented for\n"
+                          " dispersive materials. Use the same value of damp in all domains.\n");
             OV_ABORT("ERROR");
         }
     }
