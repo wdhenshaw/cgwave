@@ -15,7 +15,8 @@ package checkCompare;
 #
 #  Rules:
 #   - text tokens and integers must agree exactly (except for iteration counts below)
-#   - iteration counts (%iterationKeys) that change only give a WARNING
+#   - iteration counts (%iterationKeys) may change by a small amount (these differ between platforms with
+#     round-off): no message if |new-old| <= max( $iterAbsTol, $iterRelTol*old ), otherwise a WARNING
 #   - errors/residuals (key matches /err|res|diff/i, e.g. relDiffPolarization):
 #        if both values are >= $errAbsThreshold : relative tol max(1.5 ulp, $errRelTol)
 #        ($errRelTolKey{key} is used instead of $errRelTol for some keys, e.g. maxEvectErr)
@@ -31,6 +32,9 @@ package checkCompare;
 #  (both forms may be combined, separated by commas). extractCheckOptions removes these from the command line
 #  and returns the options to pass to compareFiles. The relative tol used for a key is: the test value for the key
 #  if given, otherwise max( test value for all keys (or $errRelTol), $errRelTolKey{key} ).
+#  Similarly for iteration counts (relative tolerance, used instead of $iterRelTol; $iterAbsTol still applies):
+#        -checkIterTol=0.1                          (all iteration keys of this test)
+#        -checkIterTol=numberOfIterations:0.2       (some keys)
 #
 #  Column format (checkWave, written by CgWave::outputResults):
 #        t  numComponents  [ i  maxError  solutionNorm ] x numComponents
@@ -48,6 +52,8 @@ use strict;
 use warnings;
 
 our %iterationKeys = map { $_ => 1 } qw( numberOfIterations numWaveSolves numEigsComputed );
+our $iterRelTol = 0.05;         # iteration counts may change by this relative amount ...  *new* Dec 10, 2026
+our $iterAbsTol = 3;            # ... or by this many iterations, without a warning
 
 our $errAbsThreshold = 1.e-8;   # errors/residuals smaller than this are considered roundoff level
 our $errRelTol       = 1.e-3;   # relative tolerance for errors/residuals above the threshold
@@ -64,7 +70,7 @@ our %errRelTolKey = ( maxEvectErr => 0.1 );
 #   eigsToDeflate : eigenvectors of a multiple eigenvalue have the same filter value, the order is decided by round-off  *new* Dec 9, 2026
 our %unorderedKeys = map { $_ => 1 } qw( eigsToDeflate );
 
-# Remove per-test check options (-checkErrRelTol=...) from a test command line.
+# Remove per-test check options (-checkErrRelTol=..., -checkIterTol=...) from a test command line.
 # Returns ( command line without the options, options for compareFiles )
 sub extractCheckOptions
 {
@@ -76,6 +82,14 @@ sub extractCheckOptions
     {
       if( $item =~ /^(\w+):(\S+)$/ ){ $options{errRelTolKey}{$1} = $2 + 0.; }
       else                          { $options{errRelTol} = $item + 0.; }
+    }
+  }
+  while( $cmd =~ s/\s*-checkIterTol=(\S+)// )
+  {
+    foreach my $item ( split(/,/, $1) )
+    {
+      if( $item =~ /^(\w+):(\S+)$/ ){ $options{iterRelTolKey}{$1} = $2 + 0.; }
+      else                          { $options{iterRelTol} = $item + 0.; }
     }
   }
   return ($cmd, %options);
@@ -187,6 +201,8 @@ sub compareFiles
   sortUnorderedKeys($old);
   my $testErrRelTol = $options{errRelTol};               # per-test tolerances (may be undefined)
   my %testErrRelTolKey = %{ $options{errRelTolKey} // {} };
+  my $testIterRelTol = $options{iterRelTol};
+  my %testIterRelTolKey = %{ $options{iterRelTolKey} // {} };
 
   my ($numErrors, $numWarnings) = (0, 0);
   my @messages;
@@ -220,8 +236,13 @@ sub compareFiles
       {
         if( $iterationKeys{$keyN} )
         {
-          push(@messages, "WARNING: $where: iteration count changed: new=$sN old=$sO");
-          $numWarnings++;
+          my $relTol = exists $testIterRelTolKey{$keyN} ? $testIterRelTolKey{$keyN} : ($testIterRelTol // $iterRelTol);
+          my $tol = $relTol*abs($sO) > $iterAbsTol ? $relTol*abs($sO) : $iterAbsTol;
+          if( abs($sN - $sO) > $tol )
+          {
+            push(@messages, sprintf("WARNING: $where: iteration count changed: new=$sN old=$sO (tol=%g)",$tol));
+            $numWarnings++;
+          }
         }
         else
         {
