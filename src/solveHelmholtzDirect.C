@@ -442,7 +442,7 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
 
   
       // -- use predefined equations : 
-            constantCoeff(0,all) = SQR(omega);    
+            constantCoeff(0,all) = SQR(omega) - cgWave.dbase.get<RealArray>("betaw")(domain);  // include the linear term *new* Dec 10, 2026
             constantCoeff(1,all) = SQR(c); 
             bcData=0.;
             solver.setEquationAndBoundaryConditions( OgesParameters::heatEquationOperator ,op,boundaryConditions,bcData,constantCoeff );
@@ -708,10 +708,13 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
         if( cgWave.isDispersive(0) )
             printF("solveHelmholtzDirect: dispersive material: omega=%g, sigma=%g, epsHat=(%14.6e,%14.6e)\n",omega,sigma,epsr,epsi);
 
-        const Real a1 = omega*omega*epsr;
-        const Real a2 = omega*omega*epsr;
-        const Real b1 =  sigma*omega*damp - omega*omega*epsi;   // coefficient of ui in the ur equation
-        const Real b2 = -sigma*omega*damp + omega*omega*epsi;   // coefficient of ur in the ui equation
+    // include the linear term betaw (and damping) *new* Dec 10, 2026
+        Real aCoeff, bCoeff;
+        cgWave.getHelmholtzCoefficients( domain, omega, sigma, aCoeff, bCoeff );
+        const Real a1 = aCoeff;
+        const Real a2 = aCoeff;
+        const Real b1 =  bCoeff;   // coefficient of ui in the ur equation
+        const Real b2 = -bCoeff;   // coefficient of ur in the ui equation
         const Real cSq = c*c;
 
 
@@ -3783,15 +3786,16 @@ solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGri
     }
 
   // --- real (nc=1) or complex (nc=2: real and imaginary parts) solution --- *new* Dec 5, 2026
-  //   Complex:  c_d^2 Delta ur + omega^2*( epsr_d*ur - epsi_d*ui ) + sigma*omega*damp*ui = f
-  //             c_d^2 Delta ui + omega^2*( epsi_d*ur + epsr_d*ui ) - sigma*omega*damp*ur = 0
+  //   Complex:  c_d^2 Delta ur + (omega^2*epsr_d - betaw_d)*ur + ( sigma*omega*d_d - omega^2*epsi_d )*ui = f
+  //             c_d^2 Delta ui + (omega^2*epsr_d - betaw_d)*ui - ( sigma*omega*d_d - omega^2*epsi_d )*ur = 0
+  //   (see CgWave::getHelmholtzCoefficients; the linear term betaw_d and damping d_d may depend on the domain)
   //   with epsHat_d = epsr_d + i epsi_d for dispersive (GDM) domains (=1 otherwise), time dependence exp(sigma*i*omega*t).
     const int nc = filterTimeDerivative ? 2 : 1;
     const Real sigma = -1.;  // SIGN FOR exp( sigma*I*omega*t) -- must match the value in residual (see solveHelmholtzDirect)
     bool hasDispersion=false;
     for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
         hasDispersion = hasDispersion || cgWave.isDispersive(grid);
-    if( nc==1 && (damp!=0. || hasDispersion) )
+    if( nc==1 && (damp!=0. || hasDispersion) )  // (damp=max over domains)
     {
         printF("solveHelmholtzDirectMultiDomain:ERROR: damping or dispersive materials require the complex solver"
                       " (filterTimeDerivative=1): damp=%g, hasDispersion=%d\n",damp,(int)hasDispersion);
@@ -3817,8 +3821,9 @@ solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGri
     {
         Real epsr=1., epsi=0.;
         cgWave.getEpsHat( domain, frequencyArray(0), sigma, epsr, epsi );
-        printF("   domain=%d [%s]: c=%g, kappa=%g, epsHat=(%g,%g) (at omega=%g)\n",domain,(const char*)cg.getDomainName(domain),
-                      cd(domain),kappa(domain),epsr,epsi,frequencyArray(0));
+        printF("   domain=%d [%s]: c=%g, kappa=%g, epsHat=(%g,%g) (at omega=%g), betaw=%g, damp=%g\n",domain,(const char*)cg.getDomainName(domain),
+                      cd(domain),kappa(domain),epsr,epsi,frequencyArray(0),cgWave.dbase.get<RealArray>("betaw")(domain),
+                      cgWave.getDampingCoefficient(domain));
     }
     if( damp!=0. ) printF("   damp=%g\n",damp);
     printF("   number of interfaces=%d\n",(int)interfaceInfo.size());
@@ -3922,10 +3927,9 @@ solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGri
             OV_GET_SERIAL_ARRAY(Real,coeffg,coeffLocal);
 
       // coefficients of the identity: a on the diagonal blocks, b1 (ui in ur eqn) and b2 (ur in ui eqn) for complex
-            Real epsr=1., epsi=0.;
-            cgWave.getEpsHat( domain, omega, sigma, epsr, epsi );
-            const Real a  = SQR(omega)*epsr;
-            const Real b1 =  sigma*omega*damp - SQR(omega)*epsi;
+      //  (include GDM, the linear term betaw and the damping in this domain) *new* Dec 10, 2026
+            Real a, b1;
+            cgWave.getHelmholtzCoefficients( domain, omega, sigma, a, b1 );
             const Real b2 = -b1;
 
             Range M0 = stencilSizeInterface;

@@ -75,6 +75,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
     const RealArray & cd = dbase.get<RealArray>("cd");    // speed of sound in the domain  
     const int domain = cg.domainNumber(grid);
     const Real & c = cd(domain);           
+    const Real betaw = dbase.get<RealArray>("betaw")(domain);  // linear term -betaw*u (exact solutions below include it) *new* Dec 10, 2026
 
   // Here is the current solution: 
   // realCompositeGridFunction & ucg = cgfields[current];
@@ -241,7 +242,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
 
             if( mg.numberOfDimensions()==2 )
             {
-                const Real amp = fSign*( -SQR(omega) + c*c*( kx*kx + ky*ky ) );
+                const Real amp = fSign*( -SQR(omega) + betaw + c*c*( kx*kx + ky*ky ) );
                 FOR_3D(i1,i2,i3,I1,I2,I3)
                 {
                     real x= xLocal(i1,i2,i3,0), y=xLocal(i1,i2,i3,1);
@@ -252,7 +253,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
             else
             {
         // --- 3D ---
-                const Real amp = fSign*( -SQR(omega) + c*c*( kx*kx + ky*ky + kz*kz ) );
+                const Real amp = fSign*( -SQR(omega) + betaw + c*c*( kx*kx + ky*ky + kz*kz ) );
                 FOR_3D(i1,i2,i3,I1,I2,I3)
                 {
                     real x= xLocal(i1,i2,i3,0), y=xLocal(i1,i2,i3,1), z=xLocal(i1,i2,i3,2);
@@ -281,7 +282,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
         fLocal=0.;
         if( mg.numberOfDimensions()==2 )
         {
-            const Real amp = fSign*( -SQR(omega) ); 
+            const Real amp = fSign*( -SQR(omega) + betaw ); 
             FOR_3D(i1,i2,i3,I1,I2,I3)
             {
                 real x= xLocal(i1,i2,i3,0), y=xLocal(i1,i2,i3,1);
@@ -292,7 +293,7 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
         else
         {
       // --- 3D ---
-            const Real amp = fSign*( -SQR(omega) );
+            const Real amp = fSign*( -SQR(omega) + betaw );
             FOR_3D(i1,i2,i3,I1,I2,I3)
             {
                 real x= xLocal(i1,i2,i3,0), y=xLocal(i1,i2,i3,1), z=xLocal(i1,i2,i3,2);

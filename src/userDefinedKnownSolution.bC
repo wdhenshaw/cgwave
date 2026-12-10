@@ -438,6 +438,27 @@ getUserDefinedKnownSolution( Real t,  int grid,
 
   }
 
+  else if( userKnownSolution=="helmholtzInterface" )
+  {
+    // ---- Time-periodic solution for two domains separated by the plane interface x=xI (linear term betaw) *new* Dec 10, 2026
+    //   u_d = ( C(k_d (x-xI)) + alpha_d S(k_d (x-xI)) )*cos(omega*t),  C,S = cos,sin  (or cosh,sinh if omega^2 < betaw_d)
+    const Real & omega = dbase.get<Real>("omegaHelmholtzInterface");
+    const Real & xI    = dbase.get<Real>("xIHelmholtzInterface");
+    const RealArray & hik = dbase.get<RealArray>("kHelmholtzInterface");      // k(domain), alpha(domain), hyperbolic(domain)
+    const int domain = cg.domainNumber(grid);
+    const Real kd = hik(0,domain), alphad = hik(1,domain);
+    const bool hyperbolic = hik(2,domain)!=0.;
+    assert( numberOfTimeDerivatives<=1 );
+    const Real coswt = numberOfTimeDerivatives==0 ? cos(omega*t) : -omega*sin(omega*t);
+    const int uc = uLocal.getBase(3);
+    Real x;
+    FOR_3D(i1,i2,i3,I1,I2,I3)
+    {
+      x = isRectangular ? XC(iv,0) : xLocal(i1,i2,i3,0);
+      const Real z = kd*(x-xI);
+      uLocal(i1,i2,i3,uc) = hyperbolic ? ( cosh(z) + alphad*sinh(z) )*coswt : ( cos(z) + alphad*sin(z) )*coswt;
+    }
+  }
   else if( userKnownSolution=="boxHelmholtz" )
   {
 
@@ -1632,6 +1653,7 @@ updateUserDefinedKnownSolution()
                         "plane wave interface",
                         "gaussian plane wave",
                         "box Helmholtz",
+                        "helmholtz interface",
                         "poly periodic",
                         "computed Helmholtz",
                         "modulated Gaussian",
@@ -1848,6 +1870,72 @@ updateUserDefinedKnownSolution()
         dbase.put<Real>("k0GPW")   = k0;
       }
 
+    }
+    else if( answer=="helmholtz interface" ) 
+    {
+      // ---- Time-periodic solution for two domains separated by the plane interface x=xI  *new* Dec 10, 2026 ----
+      printF("----------------- helmholtz interface -----------------\n"
+             " Time-periodic solution for two domains separated by a plane interface x=xI (no forcing):\n"
+             "    u_d = ( C(k_d (x-xI)) + alpha_d S(k_d (x-xI)) )*cos(omega*t),  k_d^2 = |omega^2-betaw_d|/c_d^2,\n"
+             "    C,S = cos,sin if omega^2 > betaw_d, cosh,sinh if omega^2 < betaw_d,\n"
+             "    alpha_0=1, alpha_1 = kappa_0 k_0/(kappa_1 k_1)  ([u]=0, [kappa u_x]=0).\n"
+             " The interface is the face (side=1,axis=0) of grid 0 (which must be in domain 0) and must be the plane x=xI.\n");
+      userKnownSolution="helmholtzInterface";
+      dbase.get<bool>("knownSolutionIsTimeDependent")=true;  // known solution depends on time
+
+      gi.inputString(answer,"Enter omega");
+      sScanF(answer,"%e",&rpar[0]);
+      const Real omega = rpar[0];
+
+      if( cg.numberOfDomains()!=2 || cg.domainNumber(0)!=0 )
+      {
+        printF("helmholtz interface:ERROR: there must be two domains and grid 0 must be in domain 0.\n");
+        OV_ABORT("error");
+      }
+      // --- the interface location from the face (side=1,axis=0) of grid 0 ---
+      Real xI;
+      {
+        MappedGrid & mg0 = cg[0];
+        Mapping & map = mg0.mapping().getMapping();
+        RealArray r(2,3), x(2,3);
+        r=.5; r(0,0)=1.; r(1,0)=1.; r(1,1)=.25;   // two points on the face
+        map.mapS(r,x);
+        xI = x(0,0);
+        if( fabs(x(1,0)-xI) > REAL_EPSILON*100.*(1.+fabs(xI)) )
+        {
+          printF("helmholtz interface:ERROR: the interface (side=1,axis=0) of grid 0 is not a plane x=constant.\n");
+          OV_ABORT("error");
+        }
+      }
+
+      dbase.get<real>("omega") = omega;  // define the Helmholtz omega
+      const RealArray & frequencyArray  = dbase.get<RealArray>("frequencyArray");
+      frequencyArray(0) = omega;
+
+      const RealArray & cd    = dbase.get<RealArray>("cd");
+      const RealArray & kappa = dbase.get<RealArray>("kappa");
+      const RealArray & betaw = dbase.get<RealArray>("betaw");
+      dbase.put<Real>("omegaHelmholtzInterface") = omega;
+      dbase.put<Real>("xIHelmholtzInterface")    = xI;
+      RealArray & hik = dbase.put<RealArray>("kHelmholtzInterface");
+      hik.redim(3,2);
+      for( int d=0; d<2; d++ )
+      {
+        const Real kSq = (omega*omega - betaw(d))/SQR(cd(d));
+        if( fabs(kSq) < REAL_EPSILON*100.*(omega*omega + fabs(betaw(d))) )
+        {
+          printF("helmholtz interface:ERROR: omega^2 = betaw in domain %d is not supported.\n",d);
+          OV_ABORT("error");
+        }
+        hik(0,d) = sqrt(fabs(kSq));         // k_d
+        hik(2,d) = kSq < 0. ? 1. : 0.;      // hyperbolic 
+      }
+      hik(1,0) = 1.;
+      hik(1,1) = kappa(0)*hik(0,0)/( kappa(1)*hik(0,1) );
+      printF(" helmholtz interface: omega=%g, xI=%g\n",omega,xI);
+      for( int d=0; d<2; d++ )
+        printF("   domain %d: c=%g, kappa=%g, betaw=%g, k=%g, alpha=%g, %s\n",d,cd(d),kappa(d),betaw(d),hik(0,d),hik(1,d),
+               (hik(2,d)!=0. ? "cosh/sinh" : "cos/sin"));
     }
     else if( answer=="box Helmholtz" ) 
     {

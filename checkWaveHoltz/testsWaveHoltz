@@ -119,3 +119,10 @@ innerOuterO2DeflateGMRES.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/i
 innerOuterO2AugGMRES.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/innerOuterFixede2.order2 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -deflateWaveHoltz=1 -numToDeflate=24 -eigenVectorFile=../checkEigen/grids/innerOuterG2O2Ev32.show -go=da
 #  Augmented GMRES with orthogonalized eigenvectors and NO eigenvalue shortcut (A*W formed with wave solves): matches the direct solution
 innerOuterO2AugGMRESNoShortcut.check ../runsWaveHoltz/gaussian/gaussian.cmd -g=grids/innerOuterFixede2.order2 -ts=implicit -cfl=1000 -x0=0.55 -y0=0.6 -nf=1 -freq=5 -amp=100 -beta=15 -adjustOmega=1 -orderInTime=2 -solver=none -tol=1e-10 -upwind=0 -imode=1 -maxIterations=300 -numDomains=2 -rho=1 2 -kappa=2 3 -numPeriods=1 -filterTimeDerivative=0 -damp=0 -bc=d -deflateWaveHoltz=1 -numToDeflate=24 -eigenVectorFile=../checkEigen/grids/innerOuterG2O2Ev32Orth.show -augmentedVectorsAreEigenvectors=0 -go=da
+#
+# ---- Linear term -betaw*u, direct Helmholtz solver (phase 2, Dec 10, 2026): errors compared to exact solutions ----
+#  two domains with a jump in betaw (helmholtzInterface solution, cosh/sinh in the right domain for the order-4 case)
+twoSquaresHelmholtzBetaw.check     ../runsWaveHoltz/trigHelmholtz/trigHelmholtz.cmd -g=grids/twoSquaresInterfacee2.order2 -known=helmholtzInterface -freq=10 -bc=d -numDomains=2 -rho=1 2 -kappa=2 3 -betaw=0 20 -imode=1 -solver=none -go=d
+twoNonSquaresO4HelmholtzBetaw.check ../runsWaveHoltz/trigHelmholtz/trigHelmholtz.cmd -g=grids/twoNonSquaresInterfacee2.order4 -known=helmholtzInterface -freq=10 -bc=d -numDomains=2 -rho=1 2 -kappa=2 3 -betaw=0 120 -bcApproach=cbc -imode=1 -solver=none -go=d
+#  single domain with betaw (box Helmholtz solution)
+square32BoxHelmholtzBetaw.check    ../runsWaveHoltz/trigHelmholtz/trigHelmholtz.cmd -g=grids/square32.order2 -known=boxHelmholtz -freq=10 -kx=1 -ky=1 -bc=d -betaw=50 -imode=1 -solver=none -go=d

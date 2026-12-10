@@ -189,6 +189,8 @@ user defined known solution...
   if( $known eq "gpw" ){ $cmd="gaussian plane wave\n wave numbers: $kx $ky $kz\n beta: $beta\n k0: $k0\n offset: $x0 $y0 $z0"; }
   if( $known eq "planeWave" || $known eq "pw" ){ $cmd="plane wave\n $amp $kx $ky $kz"; }
   if( $known eq "planeWaveInterface" || $known eq "pwi" ){ $cmd="plane wave interface\n $amp $kx $ky $kz"; }
+  # time-periodic solution for two domains with a plane interface x=xI (linear term betaw)  *new* Dec 10, 2026
+  if( $known eq "helmholtzInterface" || $known eq "hi" ){ $cmd="helmholtz interface\n $omega"; }
   # scattering of a plane wave from a material disk (two domains: 0=outer, 1=inner)
   if( $known eq "diskScat" ){ $cmd="scattering from a material disk\n $amp $kx $radScat"; }
   if( $known eq "boxHelmholtz"){ $cmd="box helmholtz\n $omega $kx $ky $kz"; }

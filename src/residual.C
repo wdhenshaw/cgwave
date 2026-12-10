@@ -333,7 +333,8 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
                             {
                                 where( maskLocal(I1,I2,I3)>0 )
                                 {
-                                    resLocal(I1,I2,I3,freq) = (c*c)*lap(I1,I2,I3,freq) + (om*om)*vLocal(I1,I2,I3,freq) - fLocal(I1,I2,I3,freq); 
+                  // include the linear term betaw *new* Dec 10, 2026
+                                    resLocal(I1,I2,I3,freq) = (c*c)*lap(I1,I2,I3,freq) + (om*om - cgWave.dbase.get<RealArray>("betaw")(domain))*vLocal(I1,I2,I3,freq) - fLocal(I1,I2,I3,freq); 
                                 }
                             }
                             Range all;
@@ -458,11 +459,10 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
               // Real viFactor = 1.; // Input function should not hold (ur,ui)
               // printF("CgWaveHoltz::residual: c=%g, omega=%16.8e, damp=%16.8e\n",c,omega,damp);
               // Dispersive (GDM) materials: c^2 Delta uHat + omega^2 epsHat uHat = f, epsHat=epsr + i epsi (=1 if non-dispersive) *new* Dec 5, 2026
-                            Real epsr=1., epsi=0.;
-                            cgWave.getEpsHat( domain, omega, sigma, epsr, epsi );
-                            const Real a1r =  omega*omega*epsr;
-                            const Real b1r =  sigma*omega*damp - omega*omega*epsi;   // coefficient of ui in the ur equation
-                            const Real b2r = -sigma*omega*damp + omega*omega*epsi;   // coefficient of ur in the ui equation
+              // include the linear term betaw and the damping in this domain (see CgWave::getHelmholtzCoefficients) *new* Dec 10, 2026
+                            Real a1r, b1r;
+                            cgWave.getHelmholtzCoefficients( domain, omega, sigma, a1r, b1r );   // b1r : coefficient of ui in the ur equation
+                            const Real b2r = -b1r;                                               // coefficient of ur in the ui equation
                             if( !superGrid(grid)  || !isRectangular )
                             {
                 // where( maskLocal(I1,I2,I3)>0 )

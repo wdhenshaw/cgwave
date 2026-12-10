@@ -1963,6 +1963,33 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
 
         errorComparedToTrueSolutionHasBeenComputed=true;
 
+        if( helmholtzFromDirectSolverWasComputed && !waveHoltzSolutionWasComputed )
+        {
+          // ---- Direct Helmholtz solve only (no WaveHoltz): save the error to the check file (regression tests) *new* Dec 10, 2026
+          aString & nameOfGridFile = cgWave.dbase.get<aString>("nameOfGridFile");
+          int firstChar=0;
+          for( int i=nameOfGridFile.length()-1; i>=0; i-- )
+            if( nameOfGridFile[i]=='/' ){ firstChar=i+1; break; }
+          int lastChar=nameOfGridFile.length()-1;
+          for( int i=firstChar; i<=nameOfGridFile.length()-1; i++ )
+            if( nameOfGridFile[i]=='.' ){ lastChar=i-1; break; }
+          aString gridNameNoPrefix = nameOfGridFile(firstChar,lastChar);
+
+          FILE *checkFile = fopen("cgWaveHoltz.check","w" );
+          assert( checkFile != NULL );
+          time_t tp; time(&tp);
+          fPrintF(checkFile,"# Check file for cgWaveHoltz (direct Helmholtz solve), grid=%s, %s",(const char*)gridNameNoPrefix,ctime(&tp));
+          fPrintF(checkFile,"grid=%s;\n",(const char*)gridNameNoPrefix);
+          fPrintF(checkFile,"orderOfAccuracy=%d;\n",cgWave.dbase.get<int>("orderOfAccuracy"));
+          fPrintF(checkFile,"numberOfFrequencies=%d;\n",numberOfFrequencies);
+          for( int freq=0; freq<numberOfFrequencies; freq++ )
+            fPrintF(checkFile,"omega%d=%12.5e;\n",freq,frequencyArray(freq));
+          fPrintF(checkFile,"filterTimeDerivative=%d;\n",filterTimeDerivative);
+          fPrintF(checkFile,"maxErrDirectHelmholtz=%9.3e;\n",maxErr);
+          fclose(checkFile);
+          printF("Wrote results to the check file [cgWaveHoltz.check]\n");
+        }
+
         // if( saveCheckFile )
         // {
         //   Real solutionNorm = maxNorm( v ); 

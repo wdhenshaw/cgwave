@@ -725,6 +725,42 @@ getEpsHat( const int domain, const Real omega, const Real sigma, Real & epsr, Re
 }
 
 // =====================================================================================
+/// \brief Return the damping coefficient in a domain:  damp*dampd(domain)/max(dampd)
+///    (the same as in advance: damp may be adjusted by WaveHoltz, dampd holds the relative values per domain)
+///  *new* Dec 10, 2026
+// =====================================================================================
+Real CgWave::
+getDampingCoefficient( const int domain ) const
+{
+  const Real & damp = dbase.get<Real>("damp");
+  const RealArray & dampd = dbase.get<RealArray>("dampd");
+  const Real dampMax = max(dampd);
+  return dampMax>0. ? damp*dampd(domain)/dampMax : damp;
+}
+
+// =====================================================================================
+/// \brief Coefficients of the time-harmonic (Helmholtz) problem in a domain, for time dependence exp(sigma*i*omega*t):
+///
+///      c^2 Delta uHat + ( omega^2 epsHat - betaw ) uHat - sigma*i*omega*d uHat = f
+///
+///  or with uHat = ur + i ui :
+///      c^2 Delta ur + a*ur + b1*ui = f,       a  = omega^2 epsr - betaw
+///      c^2 Delta ui + a*ui - b1*ur = 0,       b1 = sigma*omega*d - omega^2 epsi
+///  where epsHat = epsr + i epsi (GDM, =1 otherwise), betaw is the linear term and d the damping coefficient in the domain.
+///  *new* Dec 10, 2026
+// =====================================================================================
+int CgWave::
+getHelmholtzCoefficients( const int domain, const Real omega, const Real sigma, Real & a, Real & b1 )
+{
+  Real epsr=1., epsi=0.;
+  getEpsHat( domain, omega, sigma, epsr, epsi );
+  const RealArray & betaw = dbase.get<RealArray>("betaw");
+  a  = omega*omega*epsr - betaw(domain);
+  b1 = sigma*omega*getDampingCoefficient(domain) - omega*omega*epsi;
+  return 0;
+}
+
+// =====================================================================================
 /// \brief Return dispersive materialparameters for a given grid.
 // =====================================================================================
 DispersiveMaterialParameters & 

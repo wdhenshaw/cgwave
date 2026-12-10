@@ -367,13 +367,114 @@ twilight-zone corrections), and the plane-interface solution with $\beta_w=[0,20
 \noindent{\bf Remaining in phase 1.} The $[d]$ interface terms (or keep the error stop).
 
 % ---------------------------------------------------------------------------------------------------
+\subsection{Phase 2: the direct Helmholtz solver (Dec 10, 2026)} \label{sec:linearTermHelmholtz}
+
+With time dependence $e^{\sigma i\omega t}$ ($\sigma=-1$ in the code) the time-harmonic solution $u=\Re(\hat u\, e^{\sigma i\omega t})$
+of~\eqref{eq:ltInterfacePDE} satisfies, in each domain $d$,
+\begin{align*}
+   c_d^2\Delta \hat u + \big(\omega^2\hat\epsilon_d - \beta_{w,d}\big)\hat u - \sigma i\,\omega\, d_d\, \hat u = \hat f ,
+\end{align*}
+where $\hat\epsilon_d=\epsilon_{r,d}+i\epsilon_{i,d}$ for dispersive (GDM) domains ($=1$ otherwise). With $\hat u = u_r + i u_i$ the complex
+solver (\texttt{filterTimeDerivative=1}) solves
+\begin{align*}
+  & c_d^2\Delta u_r + \big(\omega^2\epsilon_{r,d} - \beta_{w,d}\big) u_r + \big(\sigma\omega d_d - \omega^2\epsilon_{i,d}\big) u_i = f , \\
+  & c_d^2\Delta u_i + \big(\omega^2\epsilon_{r,d} - \beta_{w,d}\big) u_i - \big(\sigma\omega d_d - \omega^2\epsilon_{i,d}\big) u_r = 0 ,
+\end{align*}
+and the real solver ($d=0$, non-dispersive) solves $c_d^2\Delta \hat u + (\omega^2-\beta_{w,d})\hat u = f$.
+The linear term only shifts the coefficient of the identity, and $d_d$ replaces the single damping coefficient in the terms that couple $u_r$ and $u_i$.
+The damping coefficient in domain $d$ is taken as in \texttt{advance}: $d_d=\texttt{damp}\cdot\texttt{dampd}(d)/\max(\texttt{dampd})$, so that the
+adjustment of \texttt{damp} made by WaveHoltz carries over. The interface conditions of the direct solver are the primary conditions $[u]=0$,
+$[\kappa\p_\nv u]=0$ together with the Helmholtz equation on each side at the interface (\texttt{fillInterfaceEquations}); these do not
+change (the compatibility conditions of Section~\ref{sec:linearTermInterfaces} are not used).
+
+\mni\textbf{Changes.}
+\begin{enumerate}
+  \item \texttt{solveHelmholtzDirectMultiDomain}: in the interior equations use $a=\omega^2\epsilon_{r,d}-\beta_{w,d}$ and
+        $b_1=\sigma\omega d_d-\omega^2\epsilon_{i,d}$ for the grids of domain $d$.
+  \item \texttt{solveHelmholtzDirect} (single domain): subtract $\beta_{w,0}$ from the coefficient of the identity in the real solver
+        (\texttt{constantCoeff}) and in the complex solver ($a_1$, $a_2$).
+  \item \texttt{CgWaveHoltz::residual}: the same coefficients in the real and complex residuals (per domain).
+  \item Helmholtz forcings with known solutions (\texttt{userDefinedForcing}: \texttt{boxHelmholtz}, \texttt{polyPeriodic}): include $\beta_w$
+        so that these remain exact.
+  \item WaveHoltz (\texttt{advance} with \texttt{solveHelmholtz=1}) still stops with an error when $\beta_w\ne0$ (later phase).
+\end{enumerate}
+
+\mni\textbf{Exact solution for testing: \texttt{helmholtzInterface}.} A solution that depends only on $x$, for two domains separated by the
+plane interface $x=x_I$:
+\begin{align*}
+   u_d(x,t) = \Big( \cos\big(k_d(x-x_I)\big) + \alpha_d \sin\big(k_d(x-x_I)\big) \Big) \cos(\omega t), \qquad
+   k_d^2 = \f{\omega^2-\beta_{w,d}}{c_d^2}, \qquad \alpha_1=1, \quad \alpha_2 = \f{\kappa_1 k_1}{\kappa_2 k_2}.
+\end{align*}
+The condition $[u]=0$ holds since both sides equal $\cos(\omega t)$ at $x=x_I$, and $[\kappa\p_x u]=0$ gives $\alpha_2$. If $\omega^2<\beta_{w,d}$ in a
+domain, $\cos$ and $\sin$ are replaced by $\cosh$ and $\sinh$ with $k_d^2=(\beta_{w,d}-\omega^2)/c_d^2$ (and $\alpha_d$ changed accordingly).
+This is a real solution, so it can be used with the real solver and exact boundary values (\texttt{-bc=e}) for a jump in $\beta_w$, at
+second and fourth order, in two and three dimensions (\texttt{twoSquaresInterface}, \texttt{twoNonSquaresInterface}, \texttt{twoBoxesInterface},
+\texttt{twoNonBoxesInterface}). For $d=0$ it is also an exact solution of the time-dependent equation (another test for cgWave).
+A time-harmonic version of the plane-interface solution (\texttt{PlaneInterfaceExactSolution} with $s=\sigma i\omega$ and complex wave
+numbers on both sides) would also test damping with the complex solver; this needs known complex solutions in
+\texttt{solveHelmholtzDirectMultiDomain} (not supported yet) and is left for later.
+
+\mni\textbf{Tests.}
+\begin{itemize}
+  \item Convergence with \texttt{helmholtzInterface}, $\beta_w=[0,20]$ (and $\omega^2<\beta_{w,2}$ for the $\cosh$ case), orders 2 and 4, 2D and 3D.
+  \item \texttt{boxHelmholtz} with $\beta_w\ne0$ (single domain): errors should behave as for $\beta_w=0$.
+  \item The complex solver with the same $d$ in all domains reproduces the present results; all existing tests have $\beta_w=0$ and should not change.
+  \item Regression tests in \texttt{checkWaveHoltz}.
+\end{itemize}
+
+\mni\textbf{Status (Dec 10, 2026): implemented.}
+\begin{itemize}
+  \item \texttt{CgWave::getHelmholtzCoefficients(domain,omega,sigma,a,b1)} returns $a=\omega^2\epsilon_{r,d}-\beta_{w,d}$ and
+        $b_1=\sigma\omega d_d-\omega^2\epsilon_{i,d}$ (with \texttt{CgWave::getDampingCoefficient(domain)} for $d_d$); it is used in
+        \texttt{solveHelmholtzDirectMultiDomain}, in the complex single-domain solver and in the complex residual. The real single-domain solver
+        and the real residual subtract $\beta_{w,d}$ from $\omega^2$.
+  \item \texttt{boxHelmholtz} and \texttt{polyPeriodic} forcings include $\beta_w$.
+  \item Known solution \texttt{helmholtz interface} (\texttt{userDefinedKnownSolution}, \texttt{helmholtzInterface}); the interface location $x_I$ is
+        taken from the face (side=1,axis=0) of grid 0. Options \texttt{-known=helmholtzInterface} in \texttt{runs/known/known.cmd}
+        (time-domain) and \texttt{runsWaveHoltz/trigHelmholtz/trigHelmholtz.cmd}, which now also has \texttt{-numDomains}, \texttt{-rho},
+        \texttt{-kappa}, \texttt{-damp} and \texttt{-betaw}.
+  \item A direct Helmholtz solve without WaveHoltz (\texttt{-go=d}) now writes the error compared to the known solution to the check file
+        (\texttt{maxErrDirectHelmholtz}).
+\end{itemize}
+Table~\ref{tab:ltHelmholtzInterface} gives the max-norm relative errors of the direct solver for \texttt{helmholtzInterface} with $\omega=10$,
+$\rho=[1,2]$, $\kappa=[2,3]$ (\texttt{-bc=d}, boundary values from the known solution; order 4 uses \texttt{-bcApproach=cbc}).
+With $\beta_w=[0,120]$ the solution in the right domain is of $\cosh/\sinh$ type. The expected rates are obtained with and without a jump in $\beta_w$.
+The same solution in the time domain (cgWave, order 4, $\beta_w=[0,120]$, \texttt{twoNonSquaresInterface}, $t=0.5$) gives errors
+$8.69\times10^{-4}$, $5.30\times10^{-5}$, $3.02\times10^{-6}$ (e2, e4, e8). The single-domain \texttt{boxHelmholtz} solution with $\beta_w=50$
+(\texttt{square32}, \texttt{square64}, order 2) gives $8.83\times10^{-3}$, $2.19\times10^{-3}$ (compared to $1.19\times10^{-2}$, $3.00\times10^{-3}$ for $\beta_w=0$).
+{
+\begin{table}[hbt]
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|c|} \hline
+   case                                                      & e2       & e4       & e8       & e16      \\ \hline
+ 2D order 2, $\beta_w=0$ (\texttt{twoSquares})              & 1.21e-1  & 2.93e-2  & 7.24e-3  & 1.81e-3  \\
+ 2D order 2, $\beta_w=[0,20]$ (\texttt{twoSquares})         & 1.85e-1  & 5.29e-2  & 1.38e-2  & 3.47e-3  \\
+ 2D order 2, $\beta_w=[0,120]$ (\texttt{twoNonSquares})     & 6.53e-2  & 1.62e-2  & 4.06e-3  & 1.01e-3  \\ \hline
+ 2D order 4, $\beta_w=0$ (\texttt{twoSquares})              & 9.83e-4  & 1.05e-4  & 9.27e-6  & 6.77e-7  \\
+ 2D order 4, $\beta_w=[0,20]$ (\texttt{twoSquares})         & 6.20e-4  & 1.36e-4  & 1.14e-5  & 8.04e-7  \\
+ 2D order 4, $\beta_w=[0,120]$ (\texttt{twoNonSquares})     & 7.32e-4  & 7.07e-5  & 5.67e-6  & 3.96e-7  \\ \hline
+   case                                                      & e1       & e2       & e4       &          \\ \hline
+ 3D order 2, $\beta_w=[0,20]$ (\texttt{twoBoxes})           & 5.23e-2  & 1.41e-2  & 3.54e-3  &          \\
+ 3D order 4, $\beta_w=[0,20]$ (\texttt{twoBoxes})           & 1.11e-2  & 5.13e-4  & 1.97e-5  &          \\ \hline
+\end{tabular}
+\caption{Direct Helmholtz solver, \texttt{helmholtzInterface} exact solution, $\omega=10$: max-norm relative errors.}
+\label{tab:ltHelmholtzInterface}
+\end{center}
+\end{table}
+}
+Regression tests: \texttt{checkWaveHoltz}: \texttt{twoSquaresHelmholtzBetaw}, \texttt{twoNonSquaresO4HelmholtzBetaw}, \texttt{square32BoxHelmholtzBetaw};
+\texttt{checkWave}: \texttt{hiOrder4BetawJump}.
+
+\noindent\textbf{Not tested yet:} the complex solver with $\beta_w\ne0$ and domain dependent damping in the direct solver (no exact solution;
+with the same damping in all domains the coefficients are unchanged). WaveHoltz with $\beta_w\ne0$ still stops with an error.
+
+% ---------------------------------------------------------------------------------------------------
 \subsection{Later phases}
 
 \begin{itemize}
  \item Implicit time-stepping (\texttt{implicit}): add the $\beta_w$ term to the diagonal of the matrix and the right-hand side;
        domain dependent damping.
- \item Direct Helmholtz solver: in each domain $c_d^2\Delta \hat u + (\omega^2 - \beta_{w,d})\hat u + i\,\omega d_d \hat u = \hat f$
-       (the damping term couples the real and imaginary parts, as at present but with $d_d$).
+ \item Direct Helmholtz solver: see Section~\ref{sec:linearTermHelmholtz} (phase 2).
  \item WaveHoltz: the discrete dispersion relation used by \texttt{adjustOmega} includes $\beta_w$; the time-periodic first step.
  \item EigenWave and genEigs: add $\beta_{w,d}$ to the diagonal of $A$ in genEigs. With several domains this is not a shift of the
        eigenvalues and the eigenvectors change. Store $\beta_w$ in the eigenvector show file and check it in cgwave (as is done

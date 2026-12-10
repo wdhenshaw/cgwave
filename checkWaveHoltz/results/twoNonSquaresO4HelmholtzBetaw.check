@@ -1,0 +1,7 @@
+# Check file for cgWaveHoltz (direct Helmholtz solve), grid=twoNonSquaresInterfacee2, Thu Dec 10 07:22:32 2026
+grid=twoNonSquaresInterfacee2;
+orderOfAccuracy=4;
+numberOfFrequencies=1;
+omega0= 1.00000e+01;
+filterTimeDerivative=0;
+maxErrDirectHelmholtz=7.315e-04;

@@ -313,6 +313,11 @@ int updateImplicitPolarization( const int next, const bool firstStep );
 // Evaluate epsHat(omega) = 1 + sum_m chiHat_m( sigma*i*omega ) for the GDM model in a domain (=1 for non-dispersive domains)
 int getEpsHat( const int domain, const Real omega, const Real sigma, Real & epsr, Real & epsi );
 
+// Coefficients of the time-harmonic (Helmholtz) problem in a domain (includes GDM, the linear term betaw and damping):
+//    c^2 Delta ur + a*ur + b1*ui = f,   c^2 Delta ui + a*ui - b1*ur = 0
+Real getDampingCoefficient( const int domain ) const;
+int getHelmholtzCoefficients( const int domain, const Real omega, const Real sigma, Real & a, Real & b1 );
+
 // Assign parameters 
 int interactiveUpdate();
 

@@ -1,6 +1,7 @@
 #
 #  cgWaveHoltz script: 
-#   known = [boxHelmholtz|polyPeriodic|computedHelmholtz]
+#   known = [boxHelmholtz|polyPeriodic|computedHelmholtz|helmholtzInterface]
+#   helmholtzInterface : two domains with a plane interface x=xI (use -numDomains=2 -rho=.. -kappa=.. -betaw=..)  *new* Dec 10, 2026
 #   solver = [fixedPoint|krylov] : fixed-point or Krylov 
 #   imode =1 : do not wait in cgWave
 #   go = [halt|go|direct|krylov|both]
@@ -27,6 +28,7 @@ $bcApproach="oneSided"; # bc Approach : cbc, lcbc, oneSided
 $deflateWaveHoltz=0; $numToDeflate=1; $eigenVectorFile="eigenVectors.hdf"; 
 $solverh="yale"; $maxith=2000; $rtolh=1.e-6; $atolh=1.e-5; $restart=50; $iluh=5; # parameters for direct Helmholtz solver
 $solveri="yale"; $maxiti=2000; $rtoli=1.e-6; $atoli=1.e-5; # parameters for implicit time-stepping solver
+$numDomains=1; @rho=(); @kappa=(); @damp=(); @betaw=(); # multiple domains, damping and linear term (one value per domain) *new* Dec 10, 2026
 GetOptions( "omega=f"=>\$omega,"x0=f"=>\$x0,"y0=f"=>\$y0,"z0=f"=>\$z0,"k0=f"=>\$k0,"beta=f"=>\$beta,"numPeriods=i"=>\$numPeriods,\
             "omegaSOR=f"=>\$omegaSOR,"tol=f"=>\$tol,"cfl=f"=>\$cfl,"tp=f"=>\$tp,"iMode=i"=>\$imode,\
             "solver=s"=>\$solver,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"adjustOmega=i"=>\$adjustOmega,"known=s"=>\$known,\
@@ -37,13 +39,16 @@ GetOptions( "omega=f"=>\$omega,"x0=f"=>\$x0,"y0=f"=>\$y0,"z0=f"=>\$z0,"k0=f"=>\$
             "solverh=s"=>\$solverh,"rtolh=f"=>\$rtolh,"atolh=f"=>\$atolh,"maxith=i"=>\$maxith,"restart=i"=>\$restart,"iluh=i"=>\$iluh,\
             "solveri=s"=>\$solveri,"rtoli=f"=>\$rtoli,"atoli=f"=>\$atoli,"maxiti=i"=>\$maxiti,\
             "deflateWaveHoltz=i"=>\$deflateWaveHoltz,"numToDeflate=i"=>\$numToDeflate,\
-            "eigenVectorFile=s"=>\$eigenVectorFile,"show=s"=>\$show,"minStepsPerPeriod=i"=>\$minStepsPerPeriod,"go=s"=>\$go );
+            "eigenVectorFile=s"=>\$eigenVectorFile,"show=s"=>\$show,"minStepsPerPeriod=i"=>\$minStepsPerPeriod,\
+            "numDomains=i"=>\$numDomains,"rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"damp=f{1,}"=>\@damp,"betaw=f{1,}"=>\@betaw,"go=s"=>\$go );
 # 
 if( $bc eq "d" ){ $bc="dirichlet"; }
 if( $bc eq "n" ){ $bc="neumann"; }
 if( $bc eq "e" ){ $bc="evenSymmetry"; }
 if( $bc eq "r" ){ $bc="radiation"; }
 if( $freq[0] eq "" ){ @freq=(1,2,3,4,5,6,7,8,9,10); }
+if( $rho[0] eq "" ){ @rho=(1,1,1,1,1); }
+if( $kappa[0] eq "" ){ @kappa=(1,1,1,1,1); }
 #
 if( $solveri eq "best" ){ $solveri="choose best iterative solver"; }
 # 
@@ -152,6 +157,15 @@ implicit solver parameters
   #pause
 exit
 #
+# --- multiple domains, damping and linear term (one value per domain)  *new* Dec 10, 2026
+$cmd="#";
+for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
+$cmd
+if( $damp[0] eq "" ){ $damp[0]=0.; }
+damp $damp[0]
+$cmd="#";
+if( $#damp>0 || $#betaw>=0 ){ for( $d=0; $d<$numDomains; $d++ ){ $dd = $d<=$#damp ? $damp[$d] : $damp[0]; $bw = $d<=$#betaw ? $betaw[$d] : ($#betaw>=0 ? $betaw[0] : 0.); $cmd .= "\n damp, betaw: $d $dd $bw (domain, damp,betaw)"; } }
+$cmd
 # helmholtzForcing
 solve Helmholtz 1
 #
@@ -166,6 +180,7 @@ user defined known solution...
   if( $known eq "boxHelmholtz"){ $cmd="box Helmholtz\n $omega $kx $ky $kz"; }
   if( $known eq "computedHelmholtz"){ $cmd="computed Helmholtz\n $omega $kx $ky $kz"; }
   if( $known eq "polyPeriodic"){ $cmd="poly periodic\n $omega $degreeInSpaceForPolyPeriodic"; }
+  if( $known eq "helmholtzInterface"){ $cmd="helmholtz interface\n $omega"; }
   if( $known eq "modulatedGaussian"){ $cmd="offset: $x0 $y0 $z0\n beta: $beta\n k0: $k0\n modulated Gaussian"; }
   $cmd
   # box helmholtz
