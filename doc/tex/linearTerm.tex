@@ -469,13 +469,78 @@ Regression tests: \texttt{checkWaveHoltz}: \texttt{twoSquaresHelmholtzBetaw}, \t
 with the same damping in all domains the coefficients are unchanged). WaveHoltz with $\beta_w\ne0$ still stops with an error.
 
 % ---------------------------------------------------------------------------------------------------
+\subsection{Phase 3: WaveHoltz with explicit time-stepping (Dec 10, 2026)} \label{sec:linearTermWaveHoltz}
+
+Explicit time-stepping already includes $\beta_w$ (Phase 1, including the interface conditions) and the direct Helmholtz solver
+includes $\beta_w$ (Phase 2), so the WaveHoltz solution can be checked against the direct solution (\texttt{errorBetweenWaveHoltzAndHelmholtz}).
+The places where WaveHoltz assumes $L=c^2\Delta$ are:
+\begin{enumerate}
+  \item \textbf{The check in \texttt{advance}.} Allow \texttt{solveHelmholtz=1} with $\beta_w\ne0$ for explicit time-stepping (keep the error stop
+        for implicit time-stepping, and for deflation (\texttt{deflateWaveHoltz=1}) until genEigs includes $\beta_w$).
+        Domain dependent damping is still not allowed with WaveHoltz (a jump in the damping across an interface stops anyway, see Phase 1).
+  \item \textbf{Adjusting the frequency (\texttt{adjustOmega}).} For explicit time-stepping the frequency is adjusted so that
+        $4\sin^2(\tilde\omega\dt/2)/\dt^2=\omega^2$. This comes from the time discretization applied to a mode with $L_h\phi=-\lambda\phi$:
+        $4\sin^2(\tilde\omega\dt/2)/\dt^2=\lambda$. With the linear term $\lambda$ is an eigenvalue of $-(c^2\Delta_h-\beta_w)$ and the Helmholtz
+        solution with frequency $\omega$ is resonant with modes $\lambda=\omega^2$, so the adjustment does not change (to be confirmed by the
+        tests). The adjustment of the damping coefficient ($\texttt{damp}=\texttt{dampSave}/\cos(\tilde\omega\dt/2)$) scales the damping in all
+        domains by the same factor and also does not change.
+  \item \textbf{The first step (\texttt{takeFirstStepHelmholtz}).} The explicit Taylor-series first step
+        $U^1 = U^0 + \dt\,\p_t U^0 + \half\dt^2\big(c^2\Delta_h U^0 + f\big)$ (real and complex cases) is missing the term $-\half\dt^2\beta_w U^0$
+        (with $\beta_w$ of the domain of each grid). The periodic first step ($U^1 = v_r\cos(\omega\dt) + \ldots$) does not depend on the
+        equation and does not change. (The Taylor first step also omits the damping term $-\half\dt^2 d\,\p_t U^0$; this could be added at the same time.)
+  \item \textbf{The WaveHoltz filter} depends only on the frequencies of the modes and does not change.
+\end{enumerate}
+
+\mni\textbf{Tests.}
+\begin{itemize}
+  \item Gaussian forcing (\texttt{gaussian.cmd}, which needs the options \texttt{-betaw} and, if not present, per-domain \texttt{-damp}) on
+        \texttt{twoSquaresInterface} with $\beta_w=[0,20]$, explicit time-stepping, fixed-point iteration and GMRES (\texttt{-go=df}, \texttt{-go=dk}),
+        orders 2 and 4: the WaveHoltz solution should agree with the direct solution to the WaveHoltz tolerance.
+  \item A single domain case (\texttt{square32}) with $\beta_w\ne0$, real and complex (\texttt{filterTimeDerivative=1}) iterations, with and without
+        the periodic first step.
+  \item Regression tests in \texttt{checkWaveHoltz}.
+\end{itemize}
+
+\mni\textbf{Status (Dec 10, 2026): implemented.}
+\begin{itemize}
+  \item \texttt{advance}: WaveHoltz (\texttt{solveHelmholtz=1}) with $\beta_w\ne0$ is allowed for explicit time-stepping; it still stops for implicit
+        time-stepping and for deflation.
+  \item \texttt{takeFirstStepHelmholtz}: the explicit Taylor first step includes $-\half\dt^2\beta_w U^0$ (real and complex cases).
+        The damping term $-\half\dt^2 d\,\p_t U^0$ has not been added (this would change existing results with damping).
+  \item \texttt{adjustOmega} and the damping adjustment are unchanged, as expected: WaveHoltz agrees with the direct solution to the
+        WaveHoltz tolerance.
+  \item \texttt{gaussian.cmd}: option \texttt{-betaw} (one value per domain).
+\end{itemize}
+Results (Gaussian source, $\omega=5$, \texttt{-tol=1e-10}, $\rho=[1,2]$, $\kappa=[2,3]$, $\beta_w=[0,20]$ for two domains, $\beta_w=30$ for \texttt{square32}),
+max relative difference between the WaveHoltz and direct solutions:
+\begin{center}\small
+\begin{tabular}{|l|c|c|} \hline
+  case                                                                   & iterations & difference \\ \hline
+  \texttt{twoSquaresInterfacee2}, order 2, GMRES                         & 11         & 9.1e-11 \\
+  \texttt{twoSquaresInterfacee2}, order 2, fixed-point                   & 210        & 6.1e-9  \\
+  \texttt{twoSquaresInterfacee2}, order 2, complex, Taylor first step    & 17         & 8.1e-10 \\
+  \texttt{twoSquaresInterfacee2}, order 2, complex, periodic first step  & 18         & 1.3e-10 \\
+  \texttt{square32}, order 2, real / complex                             & 8 / 13     & 2.3e-10 / 3.4e-10 \\
+  \texttt{square32}, order 4, real                                       & 8          & 2.0e-10 \\
+  \texttt{twoNonSquaresInterfacee2}, order 4, GMRES                      & 10         & 9.5e-6  \\
+  \texttt{twoNonSquaresInterfacee4}, order 4, GMRES                      & --         & 3.4e-7  \\ \hline
+\end{tabular}
+\end{center}
+At fourth order with an interface the explicit scheme uses the compatibility interface conditions while the direct solver uses the primary
+conditions and the equation on each side, so the two solutions differ at the level of the truncation error (also for $\beta_w=0$:
+$6.3\times10^{-6}$ and $2.2\times10^{-7}$ on the e2 and e4 grids).
+Regression tests (\texttt{checkWaveHoltz}): \texttt{twoSquaresBetawExpGMRES}, \texttt{twoSquaresBetawExpFPI}, \texttt{twoSquaresBetawExpComplex},
+\texttt{twoNonSquaresO4BetawExp}, \texttt{square32BetawExpComplex}.
+
+% ---------------------------------------------------------------------------------------------------
 \subsection{Later phases}
 
 \begin{itemize}
  \item Implicit time-stepping (\texttt{implicit}): add the $\beta_w$ term to the diagonal of the matrix and the right-hand side;
        domain dependent damping.
  \item Direct Helmholtz solver: see Section~\ref{sec:linearTermHelmholtz} (phase 2).
- \item WaveHoltz: the discrete dispersion relation used by \texttt{adjustOmega} includes $\beta_w$; the time-periodic first step.
+ \item WaveHoltz with explicit time-stepping: see Section~\ref{sec:linearTermWaveHoltz} (phase 3). WaveHoltz with implicit time-stepping
+       needs the implicit time-stepping with $\beta_w$ (above), the implicit first step, and the adjustment of $\omega$ for implicit time-stepping.
  \item EigenWave and genEigs: add $\beta_{w,d}$ to the diagonal of $A$ in genEigs. With several domains this is not a shift of the
        eigenvalues and the eigenvectors change. Store $\beta_w$ in the eigenvector show file and check it in cgwave (as is done
        for $\rho$ and $\kappa$).

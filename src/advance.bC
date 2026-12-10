@@ -957,7 +957,8 @@ advance( int it )
     if( hasBetaw )
     {
       aString reason="";
-      if( solveHelmholtz )                                    reason="WaveHoltz/Helmholtz (solveHelmholtz=1)";
+      // WaveHoltz with explicit time-stepping is supported (*new* Dec 10, 2026), but not yet with deflation (genEigs does not include betaw)
+      if( solveHelmholtz && dbase.get<int>("deflateWaveHoltz") ) reason="WaveHoltz with deflation (deflateWaveHoltz=1)";
       else if( anyImplicit )                                  reason="implicit time-stepping";
       else if( dispersionModelA!=noDispersion )               reason="dispersive (GDM) materials";
       else if( anySuperGrid )                                 reason="superGrid absorbing layers";

@@ -54,6 +54,7 @@ $maxParallelSubFiles=8;
 #
 $dm="none"; # dispersion model 
 $numDomains=1;
+@betaw=(); # linear term -betaw*u, one value per domain (a single value is used for all domains)  *new* Dec 10, 2026
 $domain1=""; $domain2=""; # names of the two domains for GDM parameters (default: leftDomain, rightDomain; outerDomain, innerDomain for diskScat)
 # GDM parameters
 $npv=1; $alphaP=1.; $modeGDM=-1; 
@@ -85,7 +86,7 @@ GetOptions( "omega=f"=>\$omega,"x0=f{1,}"=>\@x0,"y0=f{1,}"=>\@y0,"z0=f{1,}"=>\@z
             "rtolmg=f"=>\$rtolmg,"atolmg=f"=>\$atolmg, "rtolcg=f"=>\$rtolcg,"atolcg=f"=>\$atolcg,"augmentedVectorsAreEigenvectors=i"=>\$augmentedVectorsAreEigenvectors,\
             "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
             "alphaPd2=f"=>\$alphaPd2,"a0d2=f{1,}"=>\@a0d2,"a1d2=f{1,}"=>\@a1d2,"b0d2=f{1,}"=>\@b0d2,"b1d2=f{1,}"=>\@b1d2,"npvd2=i"=>\$npvd2,\
-            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"radScat=f"=>\$radScat,"domain1=s"=>\$domain1,"domain2=s"=>\$domain2       );
+            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"betaw=f{1,}"=>\@betaw,"radScat=f"=>\$radScat,"domain1=s"=>\$domain1,"domain2=s"=>\$domain2       );
 # 
 if( $bc eq "d" ){ $bc="dirichlet"; }
 if( $bc eq "n" ){ $bc="neumann"; }
@@ -184,6 +185,10 @@ damp $damp
 # For multi-domain problems: 
 $cmd="#";
 for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
+$cmd
+# linear term -betaw*u (one value per domain; damp is the same in all domains)  *new* Dec 10, 2026
+$cmd="#";
+if( $#betaw>=0 ){ for( $d=0; $d<$numDomains; $d++ ){ $bw = $d<=$#betaw ? $betaw[$d] : $betaw[0]; $cmd .= "\n damp, betaw: $d $damp $bw (domain, damp,betaw)"; } }
 $cmd
 # -- specify material type:
 $dm
