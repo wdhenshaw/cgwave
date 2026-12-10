@@ -84,7 +84,8 @@ userDefinedForcing( realArray & f, int iparam[], real rparam[] )
   const RealArray & cd = dbase.get<RealArray>("cd");    // speed of sound in the domain  
   const int domain = cg.domainNumber(grid);
   const Real & c = cd(domain);           
-  const Real betaw = dbase.get<RealArray>("betaw")(domain);  // linear term -betaw*u (exact solutions below include it) *new* Dec 10, 2026
+  const RealArray & betawd = dbase.get<RealArray>("betaw");  // linear term -betaw*u in each domain *new* Dec 10, 2026
+  const Real betaw = betawd(domain);                          // (the exact solutions below include it)
 
   // Here is the current solution: 
   // realCompositeGridFunction & ucg = cgfields[current];

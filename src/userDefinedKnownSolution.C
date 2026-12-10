@@ -1879,7 +1879,8 @@ updateUserDefinedKnownSolution()
                           "    alpha_0=1, alpha_1 = kappa_0 k_0/(kappa_1 k_1)  ([u]=0, [kappa u_x]=0).\n"
                           " The interface is the face (side=1,axis=0) of grid 0 (which must be in domain 0) and must be the plane x=xI.\n");
             userKnownSolution="helmholtzInterface";
-            dbase.get<bool>("knownSolutionIsTimeDependent")=true;  // known solution depends on time
+            bool & knownSolutionIsTimeDependent = dbase.get<bool>("knownSolutionIsTimeDependent");
+            knownSolutionIsTimeDependent=true;  // known solution depends on time
 
             gi.inputString(answer,"Enter omega");
             sScanF(answer,"%e",&rpar[0]);
@@ -1906,7 +1907,8 @@ updateUserDefinedKnownSolution()
                 }
             }
 
-            dbase.get<real>("omega") = omega;  // define the Helmholtz omega
+            Real & omegaHelmholtz = dbase.get<real>("omega");
+            omegaHelmholtz = omega;  // define the Helmholtz omega
             const RealArray & frequencyArray  = dbase.get<RealArray>("frequencyArray");
             frequencyArray(0) = omega;
 

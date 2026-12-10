@@ -172,6 +172,7 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
     
     const Real & damp                    = cgWave.dbase.get<Real>("damp");
     const Real & dampSave                = cgWave.dbase.get<Real>("dampSave");
+    const RealArray & betaw              = cgWave.dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
     const int & upwindHelmholtz          = cgWave.dbase.get<int>("upwindHelmholtz");  
     const CgWave::TimeSteppingMethodEnum & timeSteppingMethod = cgWave.dbase.get<CgWave::TimeSteppingMethodEnum>("timeSteppingMethod");
 
@@ -442,7 +443,7 @@ int CgWaveHoltz::solveHelmholtzDirect( realCompositeGridFunction & u, realCompos
 
   
       // -- use predefined equations : 
-            constantCoeff(0,all) = SQR(omega) - cgWave.dbase.get<RealArray>("betaw")(domain);  // include the linear term *new* Dec 10, 2026
+            constantCoeff(0,all) = SQR(omega) - betaw(domain);  // include the linear term *new* Dec 10, 2026
             constantCoeff(1,all) = SQR(c); 
             bcData=0.;
             solver.setEquationAndBoundaryConditions( OgesParameters::heatEquationOperator ,op,boundaryConditions,bcData,constantCoeff );
@@ -3758,6 +3759,7 @@ solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGri
     const int & upwindHelmholtz          = cgWave.dbase.get<int>("upwindHelmholtz");  
     const int & solveForScatteredField   = cgWave.dbase.get<int>("solveForScatteredField");
     const Real & damp                    = cgWave.dbase.get<Real>("damp");
+    const RealArray & betaw              = cgWave.dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
     const int & filterTimeDerivative     = cgWave.dbase.get<int>("filterTimeDerivative");
     const int & numberOfFrequencies      = dbase.get<int>("numberOfFrequencies");
     const RealArray & frequencyArray     = dbase.get<RealArray>("frequencyArray");
@@ -3822,7 +3824,7 @@ solveHelmholtzDirectMultiDomain( realCompositeGridFunction & u, realCompositeGri
         Real epsr=1., epsi=0.;
         cgWave.getEpsHat( domain, frequencyArray(0), sigma, epsr, epsi );
         printF("   domain=%d [%s]: c=%g, kappa=%g, epsHat=(%g,%g) (at omega=%g), betaw=%g, damp=%g\n",domain,(const char*)cg.getDomainName(domain),
-                      cd(domain),kappa(domain),epsr,epsi,frequencyArray(0),cgWave.dbase.get<RealArray>("betaw")(domain),
+                      cd(domain),kappa(domain),epsr,epsi,frequencyArray(0),betaw(domain),
                       cgWave.getDampingCoefficient(domain));
     }
     if( damp!=0. ) printF("   damp=%g\n",damp);

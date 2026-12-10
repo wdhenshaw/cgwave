@@ -1939,7 +1939,7 @@ int CgWaveHoltz::solveHelmholtz(int argc,char **argv)
                     time_t tp; time(&tp);
                     fPrintF(checkFile,"# Check file for cgWaveHoltz (direct Helmholtz solve), grid=%s, %s",(const char*)gridNameNoPrefix,ctime(&tp));
                     fPrintF(checkFile,"grid=%s;\n",(const char*)gridNameNoPrefix);
-                    fPrintF(checkFile,"orderOfAccuracy=%d;\n",cgWave.dbase.get<int>("orderOfAccuracy"));
+                    fPrintF(checkFile,"orderOfAccuracy=%d;\n",orderOfAccuracy);
                     fPrintF(checkFile,"numberOfFrequencies=%d;\n",numberOfFrequencies);
                     for( int freq=0; freq<numberOfFrequencies; freq++ )
                         fPrintF(checkFile,"omega%d=%12.5e;\n",freq,frequencyArray(freq));

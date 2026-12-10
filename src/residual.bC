@@ -892,7 +892,7 @@
     where( maskLocal(I1,I2,I3)>0 )
     {
       // include the linear term betaw *new* Dec 10, 2026
-      resLocal(I1,I2,I3,freq) = (c*c)*lap(I1,I2,I3,freq) + (om*om - cgWave.dbase.get<RealArray>("betaw")(domain))*vLocal(I1,I2,I3,freq) - fLocal(I1,I2,I3,freq); 
+      resLocal(I1,I2,I3,freq) = (c*c)*lap(I1,I2,I3,freq) + (om*om - betaw(domain))*vLocal(I1,I2,I3,freq) - fLocal(I1,I2,I3,freq); 
     }
   }
   Range all;
@@ -990,6 +990,7 @@ real CgWaveHoltz::residual( RealCompositeGridFunction & v , RealCompositeGridFun
   const RealArray & cd                    = cgWave.dbase.get<RealArray>("cd");    // speed of sound in the domain  
 
   const real & damp                       = cgWave.dbase.get<real>("damp");
+  const RealArray & betaw                 = cgWave.dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
   const int & orderOfAccuracy             = cgWave.dbase.get<int>("orderOfAccuracy");
 
   const int & useSuperGrid                = cgWave.dbase.get<int>("useSuperGrid");

@@ -5797,6 +5797,14 @@ real uzzzzzz
                                                         call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,evt(m) )
                                                 fv(m) = fv(m) + damp*evt(m) 
                                             end if  
+                                            if( betaw .ne. 0. )then
+                        ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                do mt=-1,1
+                                                    tm = t + dt*mt
+                                                            call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tm, ec,ev(m) )
+                                                    fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                end do
+                                            end if
                                       else if( forcingOption.eq.helmholtzForcing )then
                      ! forcing for solving the Helmholtz equation   
                      ! NOTE: change sign of forcing since for Helmholtz we want to solve
@@ -5811,6 +5819,9 @@ real uzzzzzz
                                       else if( addForcing.ne.0 )then  
                                             fv(m) = f(i1,i2,i3,0)
                                       end if
+                                        if( betaw.ne.0. )then
+                                            fv(m) = fv(m) - (betaw/(csq*tsf))*( ts3*u(i1,i2,i3,m) + ts4*um(i1,i2,i3,m) )
+                                        end if
                    ! --- -FOURTH 4 ---
                      ! --- TWO DIMENSIONS ---
                        ! 2D orderInSpace==4 and orderInTime==2  IMPLICIT                                                 
@@ -5903,6 +5914,14 @@ real uzzzzzz
                                                           call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,evt(m) )
                                                   fv(m) = fv(m) + damp*evt(m) 
                                               end if  
+                                              if( betaw .ne. 0. )then
+                         ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                  do mt=-1,1
+                                                      tm = t + dt*mt
+                                                              call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tm, ec,ev(m) )
+                                                      fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                  end do
+                                              end if
                          ! Scheme is: 
                          ! D+tD-t U = c^2 Lh4( alpha2*U^{n+1} + beta2 U^{n} + alpha2*U^{n-1} ) - dt^2 c^4 (L2h)^2 ( alpha4*U^{n+1} + beta4 U^{n} + alpha4*U^{n-1} ) + f 
                                                       call ogDeriv(ep, 4,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,evtttt(m) )
@@ -5953,6 +5972,9 @@ real uzzzzzz
                                         else if( addForcing.ne.0 )then  
                                               fv(m) = f(i1,i2,i3,0)
                                         end if
+                                          if( betaw.ne.0. )then
+                                              fv(m) = fv(m) - (betaw/(csq*tsf))*( ts3*u(i1,i2,i3,m) + ts4*um(i1,i2,i3,m) )
+                                          end if
                     ! --- -FOURTH 4 ---
                       ! --- TWO DIMENSIONS ---
                         ! 2D orderInSpace=4 and orderInTime=4 IMPLICIT
@@ -6131,6 +6153,14 @@ real uzzzzzz
                                                         call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,evt(m) )
                                                 fv(m) = fv(m) + damp*evt(m) 
                                             end if  
+                                            if( betaw .ne. 0. )then
+                        ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                do mt=-1,1
+                                                    tm = t + dt*mt
+                                                            call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tm, ec,ev(m) )
+                                                    fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                end do
+                                            end if
                                       else if( forcingOption.eq.helmholtzForcing )then
                      ! forcing for solving the Helmholtz equation   
                      ! NOTE: change sign of forcing since for Helmholtz we want to solve
@@ -6206,6 +6236,14 @@ real uzzzzzz
                                                           call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,evt(m) )
                                                   fv(m) = fv(m) + damp*evt(m) 
                                               end if  
+                                              if( betaw .ne. 0. )then
+                         ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                  do mt=-1,1
+                                                      tm = t + dt*mt
+                                                              call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tm, ec,ev(m) )
+                                                      fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                  end do
+                                              end if
                          ! Scheme is: 
                          ! D+tD-t U = c^2 Lh4( alpha2*U^{n+1} + beta2 U^{n} + alpha2*U^{n-1} ) - dt^2 c^4 (L2h)^2 ( alpha4*U^{n+1} + beta4 U^{n} + alpha4*U^{n-1} ) + f 
                                                       call ogDeriv(ep, 4,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,evtttt(m) )

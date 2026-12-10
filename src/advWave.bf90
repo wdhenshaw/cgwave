@@ -1208,6 +1208,19 @@ end if
 
     end if  
 
+    if( betaw .ne. 0. )then
+      ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+      do mt=-1,1
+        tm = t + dt*mt
+        #If #DIM eq "2"
+          OGDERIV2D( 0,0,0,0,i1,i2,i3,tm, ec, ev(m) )
+        #Else
+          OGDERIV3D( 0,0,0,0,i1,i2,i3,tm, ec, ev(m) )
+        #End
+        fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+      end do
+    end if
+
    #If #ORDER eq "4" && #ORDERINTIME eq "4"
     #If #DIM eq "2"
       ! Scheme is: 
@@ -1548,6 +1561,20 @@ end if
 
 #endMacro
 
+! =========================================================================================
+! Macro: linear term -betaw*u for implicit time-stepping (orderInTime=2)  *new* Dec 10, 2026
+!   The linear term is treated implicitly with the same weights as the Laplacian:
+!      D+t D-t u = c^2 Delta( {u}_w ) - betaw {u}_w + ...,   {u}_w = cImp(1,0) u^{n+1} + cImp(0,0) u^n + cImp(-1,0) u^{n-1}
+!   The matrix holds the u^{n+1} term (cImp(1,0)*dt^2*betaw on the diagonal). The explicit part follows the Laplacian terms
+!   ts3*Lap(u) + ts4*Lap(um) of the update (this also gives the implicit first step, where um holds u_t):
+!      un += -(betaw/c^2)*( ts3*u + ts4*um ) = tsf*fv,  fv -= betaw/(csq*tsf)*( ts3*u + ts4*um )
+! =========================================================================================
+#beginMacro addBetawImplicit()
+  if( betaw.ne.0. )then
+    fv(m) = fv(m) - (betaw/(csq*tsf))*( ts3*u(i1,i2,i3,m) + ts4*um(i1,i2,i3,m) )
+  end if
+#endMacro
+
 #beginMacro updateWaveImplicitOpt(DIM,ORDER,ORDERINTIME,GRIDTYPE,FORCING)
 
   if( (debug.gt.1) .and. t.lt.2*dt )then
@@ -1582,6 +1609,7 @@ end if
   beginLoopsMask(i1,i2,i3,n1a,n1b,n2a,n2b,n3a,n3b)
 
     getForcingImplicit(DIM,ORDER,ORDERINTIME,GRIDTYPE)
+    addBetawImplicit()
 
 
 

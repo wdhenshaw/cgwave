@@ -2998,6 +2998,7 @@ int CgWave::formImplicitTimeSteppingMatrix()
   const real & dt                      = dbase.get<real>("dt");
   const Real & damp                    = dbase.get<Real>("damp");
   const Real & dampSave                = dbase.get<Real>("dampSave");
+  const RealArray & betaw              = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
 
   const int & solveHelmholtz           = dbase.get<int>("solveHelmholtz");
   const RealArray & frequencyArray     = dbase.get<RealArray>("frequencyArray");
@@ -3282,7 +3283,10 @@ int CgWave::formImplicitTimeSteppingMatrix()
       if( gridIsImplicit(grid)==0 )
         alpha=0.; // this grid is explicit
 
-      constantCoeff(0,grid) = 1. + damp*dt*.5 + getImplicitGDMDiagonal(grid);  // GDM term *new* Dec 5, 2026
+      // damping and linear term of this domain (the linear term is treated implicitly with weight alpha) *new* Dec 10, 2026
+      const int domaing = cg.domainNumber(grid);
+      constantCoeff(0,grid) = 1. + getDampingCoefficient(domaing)*dt*.5 + alpha*SQR(dt)*betaw(domaing)
+                              + getImplicitGDMDiagonal(grid);  // GDM term *new* Dec 5, 2026
       constantCoeff(1,grid) = - alpha*SQR(c*dt);
     }
 
@@ -3569,7 +3573,9 @@ int CgWave::formImplicitTimeSteppingMatrix()
           coeffLocal(M0,I1,I2,I3)  = ccLap*lapCoeff;
 
           // set diagonal entry
-          coeffLocal(mDiag,I1,I2,I3) += 1.0 + damp*.5*dt + getImplicitGDMDiagonal(grid);  // GDM term *new* Dec 5, 2026
+          // damping and linear term of this domain (linear term treated implicitly with weight cImp(1,0)) *new* Dec 10, 2026
+          coeffLocal(mDiag,I1,I2,I3) += 1.0 + getDampingCoefficient(domain)*.5*dt + cImp(1,0)*SQR(dt)*betaw(domain)
+                                        + getImplicitGDMDiagonal(grid);  // GDM term *new* Dec 5, 2026
 
         }
 

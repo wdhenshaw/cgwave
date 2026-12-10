@@ -156,3 +156,11 @@ pwiBoxesOrder4BetawJump.check      ../runs/known/known.cmd -known=planeWaveInter
 pwiNonBoxesOrder4BetawJump.check   ../runs/known/known.cmd -known=planeWaveInterface -kx=1 -ky=1 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 20 -g=grids/twoNonBoxesInterfacee1.order4 -go=go
 #  time-periodic two-domain solution with a jump in betaw (helmholtzInterface, cosh/sinh in the right domain) *new* Dec 10, 2026
 hiOrder4BetawJump.check            ../runs/known/known.cmd -known=helmholtzInterface -omega=10 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 120 -g=grids/twoNonSquaresInterfacee2.order4 -go=go
+#  implicit time-stepping with betaw (orderInTime=2, betaw treated implicitly)  *new* Dec 10, 2026
+#   polynomial TZ is exact: one domain with large betaw*dt^2, two domains with jumps in betaw and damp
+squareOrder2BetawImp.check      ../runs/tz/tz.cmd -g=grids/square16.order2 -ts=implicit -upwind=0 -degreeInTime=2 -degreeInSpace=2 -cfl=5 -betaw=1000 -tf=1 -tp=.5 -go=go
+twoSquaresOrder2BetawImp.check  ../runs/tz/tz.cmd -g=grids/twoSquaresInterfacee1.order2 -ts=implicit -upwind=0 -degreeInTime=2 -degreeInSpace=2 -cfl=5 -bc=d -numDomains=2 -rho=1 2 -kappa=1 3 -betaw=1 50 -damp=0 .5 -tf=1 -tp=.5 -go=go
+twoNonSquaresOrder2BetawImp.check ../runs/tz/tz.cmd -g=grids/twoNonSquaresInterfacee1.order2 -ts=implicit -upwind=0 -degreeInTime=2 -degreeInSpace=2 -cfl=5 -bc=d -numDomains=2 -rho=1 2 -kappa=1 3 -betaw=1 50 -damp=0 .5 -tf=1 -tp=.5 -go=go
+#   trigonometric TZ and the helmholtzInterface exact solution (order 4 in space, orderInTime=2)
+twoNonSquaresOrder2BetawImpTrig.check ../runs/tz/tz.cmd -g=grids/twoNonSquaresInterfacee1.order2 -ts=implicit -upwind=0 -tz=trig -cfl=2 -bc=d -numDomains=2 -rho=1 2 -kappa=1 3 -betaw=1 50 -damp=0 .5 -tf=.5 -tp=.25 -go=go
+hiOrder4BetawImp.check          ../runs/known/known.cmd -known=helmholtzInterface -omega=10 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 120 -ts=implicit -orderInTime=2 -cfl=1 -g=grids/twoNonSquaresInterfacee2.order4 -go=go

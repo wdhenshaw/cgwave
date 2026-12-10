@@ -564,6 +564,33 @@ require $\beta_w\dt^2\lesssim4$, which is violated for the large time-steps used
         regression tests in \texttt{checkWave}.
 \end{enumerate}
 
+\mni\textbf{Phase 4 status (Dec 10, 2026): implemented.}
+\begin{itemize}
+  \item \texttt{formImplicitTimeSteppingMatrix}: the diagonal is $1 + d_d\dt/2 + \alpha_2\dt^2\beta_{w,d}$ (+ GDM term) in both paths, with $d_d$ from
+        \texttt{getDampingCoefficient(domain)}.
+  \item \texttt{advWave.bf90}: macro \texttt{addBetawImplicit} adds $-\beta_w/(c^2\,\texttt{tsf})\,(\texttt{ts3}\,U^n + \texttt{ts4}\,U^{n-1})$ to the forcing, i.e.\
+        the explicit part of $-\beta_w\bar U^n$ with the same weights as the Laplacian; for the implicit first step (where $U^{n-1}$ holds $\p_tU^0$) this
+        gives the first-step terms. The twilight-zone forcing includes $\beta_w\sum_k \texttt{cImp}(k,0)\,u_e(t+k\dt)$.
+  \item \texttt{advance}: implicit time-stepping with $\beta_w$ is allowed for \texttt{orderInTime=2} (stops for \texttt{orderInTime=4}); domain dependent
+        damping is allowed with implicit time-stepping (still stops for WaveHoltz and GDM).
+  \item Interfaces: no change needed (\texttt{fillInterfaceEquations} copies the interior equation of side 2; \texttt{fillInterfaceRHS} copies its
+        right-hand side). The explicit interface routine (with its damping-jump check) is not called for implicit time-stepping.
+\end{itemize}
+Results:
+\begin{itemize}
+  \item Polynomial twilight zone (degree 2 in space and time) is exact to round-off: \texttt{square16}, $\beta_w=1000$, CFL$=5$ ($\beta_w\dt^2=40$, which would be
+        unstable with an explicit treatment of the linear term), error $2.8\times10^{-14}$ at $t=2$; \texttt{twoSquaresInterfacee1} and
+        \texttt{twoNonSquaresInterfacee1} with $\beta_w=[1,50]$ and $d=[0,0.5]$, errors $9.8\times10^{-15}$, $1.3\times10^{-14}$.
+  \item Trigonometric twilight zone, \texttt{twoNonSquaresInterface} e1, e2, e4, $\beta_w=[1,50]$, $d=[0,0.5]$, CFL$=2$: $4.01\times10^{-2}$, $9.07\times10^{-3}$,
+        $1.96\times10^{-3}$ (second order).
+  \item \texttt{helmholtzInterface} ($\omega=10$, $\beta_w=[0,120]$): with CFL$=0.25$ the implicit and explicit errors are nearly the same
+        ($4.39\times10^{-2}$, $1.11\times10^{-2}$, $2.77\times10^{-3}$ implicit, $4.01\times10^{-2}$, $1.01\times10^{-2}$, $2.53\times10^{-3}$ explicit, e2, e4, e8).
+        At larger CFL numbers the second-order time error dominates (order 4 in space, \texttt{orderInTime=2}, e2: $1.02\times10^{-1}$, $2.64\times10^{-2}$,
+        $7.37\times10^{-3}$ for CFL$=1$, $0.5$, $0.25$).
+  \item Regression tests (\texttt{checkWave}): \texttt{squareOrder2BetawImp}, \texttt{twoSquaresOrder2BetawImp}, \texttt{twoNonSquaresOrder2BetawImp},
+        \texttt{twoNonSquaresOrder2BetawImpTrig}, \texttt{hiOrder4BetawImp}.
+\end{itemize}
+
 \mni\textbf{Phase 4b: WaveHoltz with implicit time-stepping.} Remove the error stop. The adjustment of $\omega$ for implicit time-stepping and the
 damping adjustment should not change (the same argument as for explicit time-stepping: the resonant modes have $\lambda=\omega^2$ where $\lambda$
 includes $\beta_w$), to be confirmed with the direct solver. The implicit first step used by WaveHoltz goes through the same first-step branch of

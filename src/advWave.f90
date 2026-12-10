@@ -220,6 +220,15 @@
 !      fP  = Pe_tt(t) + b1*Pe_t(t) + b0*{Pe}_w - a0*{Ue}_w - a1*Ue_t(t),   {W}_w = sum_k cImp(k,0)*W(t+k*dt)
 ! =========================================================================================================
 
+! =========================================================================================
+! Macro: linear term -betaw*u for implicit time-stepping (orderInTime=2)  *new* Dec 10, 2026
+!   The linear term is treated implicitly with the same weights as the Laplacian:
+!      D+t D-t u = c^2 Delta( {u}_w ) - betaw {u}_w + ...,   {u}_w = cImp(1,0) u^{n+1} + cImp(0,0) u^n + cImp(-1,0) u^{n-1}
+!   The matrix holds the u^{n+1} term (cImp(1,0)*dt^2*betaw on the diagonal). The explicit part follows the Laplacian terms
+!   ts3*Lap(u) + ts4*Lap(um) of the update (this also gives the implicit first step, where um holds u_t):
+!      un += -(betaw/c^2)*( ts3*u + ts4*um ) = tsf*fv,  fv -= betaw/(csq*tsf)*( ts3*u + ts4*um )
+! =========================================================================================
+
 
 
 ! =========================================================================================

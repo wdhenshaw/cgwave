@@ -362,8 +362,8 @@ advance( int it )
         {
             aString reason="";
       // WaveHoltz with explicit time-stepping is supported (*new* Dec 10, 2026), but not yet with deflation (genEigs does not include betaw)
-            if( solveHelmholtz && dbase.get<int>("deflateWaveHoltz") ) reason="WaveHoltz with deflation (deflateWaveHoltz=1)";
-            else if( anyImplicit )                                  reason="implicit time-stepping";
+            if( solveHelmholtz && deflateWaveHoltz )               reason="WaveHoltz with deflation (deflateWaveHoltz=1)";
+            else if( anyImplicit && orderOfAccuracyInTime!=2 )      reason="implicit time-stepping with orderInTime!=2";  // orderInTime=2 *new* Dec 10, 2026
             else if( dispersionModelA!=noDispersion )               reason="dispersive (GDM) materials";
             else if( anySuperGrid )                                 reason="superGrid absorbing layers";
             else if( orderOfAccuracyInTime>4 )                      reason="orderInTime>4";
@@ -374,19 +374,19 @@ advance( int it )
                 OV_ABORT("ERROR");
             }
         }
-        if( dbase.get<Real>("damp")!=0. && orderOfAccuracy>=4 && orderOfAccuracyInTime>=4 )
+        if( damp!=0. && orderOfAccuracy>=4 && orderOfAccuracyInTime>=4 )
         {
       // The fourth-order modified-equation scheme treats the damping term only to second-order in time
       // (see the section "A linear term and domain dependent damping" in cgWave.pdf)  *new* Dec 9, 2026
             printF("CgWave::advance:ERROR: damping (damp=%g) is not supported for orderOfAccuracy=%d and orderInTime=%d.\n"
                           "  The fourth-order modified-equation scheme treats the damping term only to second-order in time\n"
                           "  (the correction (dt^2/12)*u_tttt ignores the damping terms and D0t u has an O(dt^2) error).\n"
-                          "  Use damp=0 or orderInTime=2.\n",dbase.get<Real>("damp"),orderOfAccuracy,orderOfAccuracyInTime);
+                          "  Use damp=0 or orderInTime=2.\n",damp,orderOfAccuracy,orderOfAccuracyInTime);
             OV_ABORT("ERROR");
         }
-        if( dampVaries && (solveHelmholtz || anyImplicit || dispersionModelA!=noDispersion) )
+        if( dampVaries && (solveHelmholtz || dispersionModelA!=noDispersion) )  // implicit time-stepping supported *new* Dec 10, 2026
         {
-            printF("CgWave::advance:ERROR: domain dependent damping is not yet implemented for WaveHoltz/Helmholtz, implicit time-stepping\n"
+            printF("CgWave::advance:ERROR: domain dependent damping is not yet implemented for WaveHoltz/Helmholtz\n"
                           " or dispersive materials. Use the same value of damp in all domains.\n");
             OV_ABORT("ERROR");
         }
@@ -1016,8 +1016,10 @@ advance( int it )
                     DataBase *pdb = &dbase;
           // damping coefficient for this grid: the scalar damp holds the max over domains (and may have been adjusted for WaveHoltz)
                     const RealArray & dampdA = dbase.get<RealArray>("dampd");
+                    const RealArray & betawA = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
+                    const Real & dampA       = dbase.get<Real>("damp");
                     const Real dampMaxA = max(dampdA);
-                    const Real dampGrid = dampMaxA>0. ? dbase.get<Real>("damp")*dampdA(domain)/dampMaxA : dbase.get<Real>("damp");
+                    const Real dampGrid = dampMaxA>0. ? dampA*dampdA(domain)/dampMaxA : dampA;
                     real rpar[30];
                     rpar[ 0]=c;
                     rpar[ 1]=dt;
@@ -1038,7 +1040,7 @@ advance( int it )
                     rpar[16]=gridCFL(grid)*dt;                 // gridCFL(grid) hold "c/dx"
                     rpar[17]=upwindDissipationCoefficient;
                     rpar[18]=viFactor;
-                    rpar[19]=dbase.get<RealArray>("betaw")(domain);  // coefficient of the linear term  *new* Dec 9, 2026
+                    rpar[19]=betawA(domain);  // coefficient of the linear term  *new* Dec 9, 2026
                     rpar[20]=dampGrid;                              // damping coefficient for this grid
                     intArray & mask = mg.mask();
                     OV_GET_SERIAL_ARRAY(int,mask,maskLocal);
@@ -1401,8 +1403,10 @@ advance( int it )
                                     DataBase *pdb = &dbase;
                   // damping coefficient for this grid: the scalar damp holds the max over domains (and may have been adjusted for WaveHoltz)
                                     const RealArray & dampdA = dbase.get<RealArray>("dampd");
+                                    const RealArray & betawA = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
+                                    const Real & dampA       = dbase.get<Real>("damp");
                                     const Real dampMaxA = max(dampdA);
-                                    const Real dampGrid = dampMaxA>0. ? dbase.get<Real>("damp")*dampdA(domain)/dampMaxA : dbase.get<Real>("damp");
+                                    const Real dampGrid = dampMaxA>0. ? dampA*dampdA(domain)/dampMaxA : dampA;
                                     real rpar[30];
                                     rpar[ 0]=c;
                                     rpar[ 1]=dt;
@@ -1423,7 +1427,7 @@ advance( int it )
                                     rpar[16]=gridCFL(grid)*dt;                 // gridCFL(grid) hold "c/dx"
                                     rpar[17]=upwindDissipationCoefficient;
                                     rpar[18]=viFactor;
-                                    rpar[19]=dbase.get<RealArray>("betaw")(domain);  // coefficient of the linear term  *new* Dec 9, 2026
+                                    rpar[19]=betawA(domain);  // coefficient of the linear term  *new* Dec 9, 2026
                                     rpar[20]=dampGrid;                              // damping coefficient for this grid
                                     intArray & mask = mg.mask();
                                     OV_GET_SERIAL_ARRAY(int,mask,maskLocal);

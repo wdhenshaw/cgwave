@@ -5312,6 +5312,14 @@ real uzzzzzz
                                                       call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evt(m) )
                                               fv(m) = fv(m) + damp*evt(m) 
                                           end if  
+                                          if( betaw .ne. 0. )then
+                       ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                              do mt=-1,1
+                                                  tm = t + dt*mt
+                                                          call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),tm, ec,ev(m) )
+                                                  fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                              end do
+                                          end if
                                     else if( forcingOption.eq.helmholtzForcing )then
                     ! forcing for solving the Helmholtz equation   
                     ! NOTE: change sign of forcing since for Helmholtz we want to solve
@@ -5326,6 +5334,9 @@ real uzzzzzz
                                     else if( addForcing.ne.0 )then  
                                           fv(m) = f(i1,i2,i3,0)
                                     end if
+                                      if( betaw.ne.0. )then
+                                          fv(m) = fv(m) - (betaw/(csq*tsf))*( ts3*u(i1,i2,i3,m) + ts4*um(i1,i2,i3,m) )
+                                      end if
                   ! --- SECOND 2 ---
                     ! --- THREE DIMENSIONS ---
                                           un(i1,i2,i3,m)= ts1*u(i1,i2,i3,m) + ts2*um(i1,i2,i3,m) + ts3*(  uxx23(i1,i2,i3,0) +  uyy23(i1,i2,i3,0) +  uzz23(i1,i2,i3,0) )  + ts4*( umxx23(i1,i2,i3,0) + umyy23(i1,i2,i3,0) + umzz23(i1,i2,i3,0) )  + tsf*fv(m)           
@@ -5491,6 +5502,14 @@ real uzzzzzz
                                                       call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evt(m) )
                                               fv(m) = fv(m) + damp*evt(m) 
                                           end if  
+                                          if( betaw .ne. 0. )then
+                       ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                              do mt=-1,1
+                                                  tm = t + dt*mt
+                                                          call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),tm, ec,ev(m) )
+                                                  fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                              end do
+                                          end if
                                     else if( forcingOption.eq.helmholtzForcing )then
                     ! forcing for solving the Helmholtz equation   
                     ! NOTE: change sign of forcing since for Helmholtz we want to solve

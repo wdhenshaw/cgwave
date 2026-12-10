@@ -6022,6 +6022,14 @@ real uzzzzzz
                                                         call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evt(m) )
                                                 fv(m) = fv(m) + damp*evt(m) 
                                             end if  
+                                            if( betaw .ne. 0. )then
+                        ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                do mt=-1,1
+                                                    tm = t + dt*mt
+                                                            call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),tm, ec,ev(m) )
+                                                    fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                end do
+                                            end if
                                       else if( forcingOption.eq.helmholtzForcing )then
                      ! forcing for solving the Helmholtz equation   
                      ! NOTE: change sign of forcing since for Helmholtz we want to solve
@@ -6036,6 +6044,9 @@ real uzzzzzz
                                       else if( addForcing.ne.0 )then  
                                             fv(m) = f(i1,i2,i3,0)
                                       end if
+                                        if( betaw.ne.0. )then
+                                            fv(m) = fv(m) - (betaw/(csq*tsf))*( ts3*u(i1,i2,i3,m) + ts4*um(i1,i2,i3,m) )
+                                        end if
                    ! --- -FOURTH 4 ---
                      ! --- THREE DIMENSIONS ---
                        ! 3D orderInSpace==4 and orderInTime==2 IMPLICIT                                                  
@@ -6091,6 +6102,14 @@ real uzzzzzz
                                                           call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evt(m) )
                                                   fv(m) = fv(m) + damp*evt(m) 
                                               end if  
+                                              if( betaw .ne. 0. )then
+                         ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                  do mt=-1,1
+                                                      tm = t + dt*mt
+                                                              call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),tm, ec,ev(m) )
+                                                      fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                  end do
+                                              end if
                                                       call ogDeriv(ep, 4,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evtttt(m) )
                                                   fv(m) = fv(m) + (dtSq/12.)*evtttt(m) 
                          ! We weight the TZ forcing with the implicit weights to make the solution exact for polynomials
@@ -6143,6 +6162,9 @@ real uzzzzzz
                                         else if( addForcing.ne.0 )then  
                                               fv(m) = f(i1,i2,i3,0)
                                         end if
+                                          if( betaw.ne.0. )then
+                                              fv(m) = fv(m) - (betaw/(csq*tsf))*( ts3*u(i1,i2,i3,m) + ts4*um(i1,i2,i3,m) )
+                                          end if
                     ! --- -FOURTH 4 ---
                       ! --- THREE DIMENSIONS ---
                         ! 3D orderInSpace=4 and orderInTime=4 IMPLICIT
@@ -6313,6 +6335,14 @@ real uzzzzzz
                                                         call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evt(m) )
                                                 fv(m) = fv(m) + damp*evt(m) 
                                             end if  
+                                            if( betaw .ne. 0. )then
+                        ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                do mt=-1,1
+                                                    tm = t + dt*mt
+                                                            call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),tm, ec,ev(m) )
+                                                    fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                end do
+                                            end if
                                       else if( forcingOption.eq.helmholtzForcing )then
                      ! forcing for solving the Helmholtz equation   
                      ! NOTE: change sign of forcing since for Helmholtz we want to solve
@@ -6389,6 +6419,14 @@ real uzzzzzz
                                                           call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evt(m) )
                                                   fv(m) = fv(m) + damp*evt(m) 
                                               end if  
+                                              if( betaw .ne. 0. )then
+                         ! linear term -betaw*u, treated implicitly with the weights cImp(.,0): add betaw*{ue}_w  *new* Dec 10, 2026
+                                                  do mt=-1,1
+                                                      tm = t + dt*mt
+                                                              call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),tm, ec,ev(m) )
+                                                      fv(m) = fv(m) + betaw*cImp(mt,0)*ev(m)
+                                                  end do
+                                              end if
                                                       call ogDeriv(ep, 4,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),xy(i1,i2,i3,2),t, ec,evtttt(m) )
                                                   fv(m) = fv(m) + (dtSq/12.)*evtttt(m) 
                          ! We weight the TZ forcing with the implicit weights to make the solution exact for polynomials

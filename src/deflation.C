@@ -1121,7 +1121,8 @@ checkDeflation()
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1133,7 +1134,8 @@ checkDeflation()
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1162,7 +1164,8 @@ checkDeflation()
                     for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                     {
                         MappedGrid & mg = cgev[grid];
-                        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                        const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                        const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                         getIndex(mg.gridIndexRange(),I1,I2,I3);
                         OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                         OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1180,7 +1183,8 @@ checkDeflation()
                 for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                 {
                     MappedGrid & mg = cgev[grid];
-        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+        const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+        const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                     getIndex(mg.dimension(),I1,I2,I3);
                     OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                     bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1193,7 +1197,8 @@ checkDeflation()
                     for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                     {
                         MappedGrid & mg = cgev[grid];
-                        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                        const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                        const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                         getIndex(mg.dimension(),I1,I2,I3);
                         OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                         OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1205,7 +1210,8 @@ checkDeflation()
                     for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
                     {
                         MappedGrid & mg = cgev[grid];
-                        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                        const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                        const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                         getIndex(mg.dimension(),I1,I2,I3);
                         OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                         bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1288,7 +1294,8 @@ normalizeEigenvector( int eigNumber )
         for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cgev[grid];
-            const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+            const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+            const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
             getIndex(mg.dimension(),I1,I2,I3);
             OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
             OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1300,7 +1307,8 @@ normalizeEigenvector( int eigNumber )
         for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cgev[grid];
-            const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+            const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+            const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
             getIndex(mg.dimension(),I1,I2,I3);
             OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
             bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1344,7 +1352,8 @@ normalizeEigenvector( int eigNumber )
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.gridIndexRange(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1362,7 +1371,8 @@ normalizeEigenvector( int eigNumber )
         for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
         {
             MappedGrid & mg = cgev[grid];
-        const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+        const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+        const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
             getIndex(mg.dimension(),I1,I2,I3);
             OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
             bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1376,7 +1386,8 @@ normalizeEigenvector( int eigNumber )
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1388,7 +1399,8 @@ normalizeEigenvector( int eigNumber )
             for( int grid=0; grid<cgev.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cgev[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cgev.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 bool ok=ParallelUtility::getLocalArrayBounds(uev[grid],uevLocal,I1,I2,I3);
@@ -1567,7 +1579,8 @@ deflateSolution( int deflateOption /* = 0 */  )
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal); // temp space
@@ -1602,7 +1615,8 @@ deflateSolution( int deflateOption /* = 0 */  )
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
@@ -1757,7 +1771,8 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1779,7 +1794,8 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);
@@ -1813,7 +1829,8 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,u[grid],uLocal);
@@ -1857,7 +1874,8 @@ inflateSolution()
             for( int grid=0; grid<cg.numberOfComponentGrids(); grid++ )
             {
                 MappedGrid & mg = cg[grid];
-                const Real rhoGrid = dbase.get<RealArray>("rho")(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
+                const RealArray & rhod = dbase.get<RealArray>("rho");  // density in each domain
+                const Real rhoGrid = rhod(cg.domainNumber(grid)); // weight for inner products (multi-domain) *new* Dec 7, 2026
                 getIndex(mg.dimension(),I1,I2,I3);
                 OV_GET_SERIAL_ARRAY(real,uev[grid],uevLocal);
                 OV_GET_SERIAL_ARRAY(real,v[grid],vLocal);

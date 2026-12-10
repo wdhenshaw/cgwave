@@ -876,6 +876,7 @@ takeFirstStepHelmholtz( int cur, real t )
     const int & filterTimeDerivative      = dbase.get<int>("filterTimeDerivative");
     const int & takeImplicitFirstStep     = dbase.get<int>("takeImplicitFirstStep");
     const int & takePeriodicFirstStep     = dbase.get<int>("takePeriodicFirstStep");
+    const RealArray & betaw               = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
     const int & useSuperGrid              = dbase.get<int>("useSuperGrid");
     const int & numWaveHoltzPolarizationVectors = dbase.get<int>("numWaveHoltzPolarizationVectors"); // >0 : GDM full-state WaveHoltz
 
@@ -968,7 +969,7 @@ takeFirstStepHelmholtz( int cur, real t )
         MappedGrid & mg = cg[grid];
         const int domain = cg.domainNumber(grid);
         const Real & c = cd(domain);  
-        const Real betawGrid = dbase.get<RealArray>("betaw")(domain);  // linear term -betaw*u *new* Dec 10, 2026
+        const Real betawGrid = betaw(domain);  // linear term -betaw*u *new* Dec 10, 2026
 
         OV_GET_SERIAL_ARRAY(Real,un[grid],unLocal);
 

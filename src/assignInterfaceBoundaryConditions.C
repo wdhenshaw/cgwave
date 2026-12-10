@@ -1039,6 +1039,7 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                     Real atolForInterfaceIterations=1e-5;
                     Real omegaForInterfaceIteration=1;
                     OGFunction *tz = dbase.get<OGFunction*>("tz");
+                    const RealArray & betawOpt = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
                     Real rpar[]={ //
                     dx1[0],
                     dx1[1],
@@ -1066,8 +1067,8 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                     0.,  // return value maxFinalResidual
                     rtolForInterfaceIterations,
                     atolForInterfaceIterations,
-                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
-                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid2))   // rpar[27] : betaw2
+                    betawOpt(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
+                    betawOpt(cg.domainNumber(grid2))   // rpar[27] : betaw2
                 };
         // work space: 
                 real *rwk=interface.rwk;
@@ -1191,6 +1192,7 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                     Real atolForInterfaceIterations=1e-5;
                     Real omegaForInterfaceIteration=1;
                     OGFunction *tz = dbase.get<OGFunction*>("tz");
+                    const RealArray & betawOpt = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
                     Real rpar[]={ //
                     dx1[0],
                     dx1[1],
@@ -1218,8 +1220,8 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                     0.,  // return value maxFinalResidual
                     rtolForInterfaceIterations,
                     atolForInterfaceIterations,
-                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
-                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid2))   // rpar[27] : betaw2
+                    betawOpt(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
+                    betawOpt(cg.domainNumber(grid2))   // rpar[27] : betaw2
                 };
         // work space: 
                 real *rwk=interface.rwk;
@@ -1342,6 +1344,7 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                 Real atolForInterfaceIterations=1e-5;
                 Real omegaForInterfaceIteration=1;
                 OGFunction *tz = dbase.get<OGFunction*>("tz");
+                const RealArray & betawOpt = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
                 Real rpar[]={ //
                 dx1[0],
                 dx1[1],
@@ -1369,8 +1372,8 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                 0.,  // return value maxFinalResidual
                 rtolForInterfaceIterations,
                 atolForInterfaceIterations,
-                dbase.get<RealArray>("betaw")(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
-                dbase.get<RealArray>("betaw")(cg.domainNumber(grid2))   // rpar[27] : betaw2
+                betawOpt(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
+                betawOpt(cg.domainNumber(grid2))   // rpar[27] : betaw2
             };
       // work space: 
             real *rwk=interface.rwk;

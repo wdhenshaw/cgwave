@@ -3498,7 +3498,8 @@ int CgWave::interactiveUpdate()
         printF("CgWave:ERROR: damp=%g should be non-negative\n",damp);
         OV_ABORT("ERROR");
       }
-      dbase.get<RealArray>("dampd") = damp;  // same value in all domains (use "damp, betaw:" for domain values)
+      RealArray & dampd = dbase.get<RealArray>("dampd");
+      dampd = damp;  // same value in all domains (use "damp, betaw:" for domain values)
     }       
 
     else if( dialog.getTextValue(answer,"flush frequency","%i",flushFrequency) )
