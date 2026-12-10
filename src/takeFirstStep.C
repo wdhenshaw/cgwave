@@ -1165,6 +1165,12 @@ takeFirstStepHelmholtz( int cur, real t )
                     unLocal(I1,I2,I3)  = ucLocal(I1,I2,I3) + dt*vLocal(I1,I2,I3,1)*scaleD0t + (.5*dt*dt*c*c)*lap(I1,I2,I3) + (.5*dt*dt *cos(omega*t)*fSign)*fLocal(I1,I2,I3);
                     if( betawGrid!=0. )
                         unLocal(I1,I2,I3) -= (.5*dt*dt*betawGrid)*ucLocal(I1,I2,I3);  // linear term *new* Dec 10, 2026
+          // damping term -(dt^2/2)*d*u_t(0), u_t(0) = vLocal(.,1)*scaleD0t  *new* Dec 10, 2026
+                    {
+                        const Real dampGrid = getDampingCoefficient(domain);
+                        if( dampGrid!=0. )
+                            unLocal(I1,I2,I3) -= (.5*dt*dt*dampGrid*scaleD0t)*vLocal(I1,I2,I3,1);
+                    }
 
           // ---- GDM: explicit first step for the full-state WaveHoltz iterate *new* Dec 5, 2026 ----
           //  With the discrete initial conditions D0t U^0 = uDot, D0t P_m^0 = pDot (from the iterate), the second-order Taylor step

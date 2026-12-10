@@ -1,0 +1,21 @@
+# Check file for cgWaveHoltz, grid=square32, Thu Dec 10 09:47:24 2026
+grid=square32;
+timeStepping=explicit;
+orderOfAccuracy=2;
+numPeriods=1;
+numberOfFrequencies=1;
+ freq= 0, omega=   5.000, (adjusted=   5.002) T= 1.25664, Tbar= 1.25664, numPeriods=  1, Tbar(0)/T=  1.00
+numCompWaveHoltz=2;
+filterTimeDerivative=1;
+adjustOmega=1;
+useFixedPoint=0;
+useAugmentedGmres=0;
+minStepsPerPeriod=10;
+numberOfStepsPerSolve=65;
+convergenceRate=0.225;
+numberOfIterations=13;
+deflateWaveHoltz=0;
+numToDeflate=1;
+maxResReal=7.96e-10;
+maxResImag=5.81e-09;
+errorBetweenWaveHoltzAndHelmholtz=3.341e-10;

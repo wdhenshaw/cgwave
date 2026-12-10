@@ -533,14 +533,87 @@ Regression tests (\texttt{checkWaveHoltz}): \texttt{twoSquaresBetawExpGMRES}, \t
 \texttt{twoNonSquaresO4BetawExp}, \texttt{square32BetawExpComplex}.
 
 % ---------------------------------------------------------------------------------------------------
+\subsection{Phase 4: implicit time-stepping, WaveHoltz with implicit time-stepping, and damping fixes (plan, Dec 10, 2026)}
+\label{sec:linearTermImplicit}
+
+\mni\textbf{Phase 4: implicit time-stepping with $\beta_w$ (\texttt{orderInTime=2}).} The implicit scheme is
+\begin{align*}
+  \Dpt\Dmt U^n = c_d^2\Delta_h \bar U^n - \beta_{w,d}\,\bar U^n - d_d\, D_{0t}U^n + f^n, \qquad
+  \bar U^n = \alpha_2 U^{n+1} + \beta_2 U^n + \alpha_2 U^{n-1},
+\end{align*}
+i.e.\ the linear term is treated implicitly with the same weights (\texttt{cImp}) as the Laplacian. (An explicit treatment of $\beta_w u$ would
+require $\beta_w\dt^2\lesssim4$, which is violated for the large time-steps used with WaveHoltz.)
+\begin{enumerate}
+  \item \textbf{Matrix} (\texttt{formImplicitTimeSteppingMatrix}, both the Oges predefined-equation path and the coefficient path):
+        add $\alpha_2\dt^2\beta_{w,d}$ to the diagonal, and use the damping of the domain, $1+d_d\dt/2$ with $d_d$ from
+        \texttt{getDampingCoefficient(domain)}, instead of the single value \texttt{damp}.
+  \item \textbf{Right-hand side} (\texttt{advWave.bf90}, implicit branch): add $-\dt^2\beta_{w,d}(\beta_2U^n+\alpha_2U^{n-1})$. For the implicit first step the
+        $\beta_w$ terms follow the Laplacian terms (\texttt{ts3}, \texttt{ts4}): $-\half\dt^2\beta_2\beta_{w,d}\,U^0 + \dt\,\dt^2\alpha_2\beta_{w,d}\,\p_tU^0$.
+        The explicit treatment of the linear term (\texttt{addBetawTerm}) must not be used on implicit grids. The damping coefficient is
+        already passed per grid (\texttt{rpar(20)}).
+  \item \textbf{Twilight zone}: weight the term $\beta_w u_e$ in the forcing with the implicit weights, as is done for $c^2\Delta u_e$ (so that the
+        scheme is exact for polynomials in time), and the corresponding adjustment for the implicit first step.
+  \item \textbf{Interfaces}: nothing new. \texttt{fillInterfaceEquations} copies the interior equation of side 2 into the interface row, so the implicit
+        interface conditions are those derived from the discrete scheme (Section~\ref{sec:linearTermInterfaces}),
+        $[c^2\Delta_h\bar U - \beta_w\bar U + f] = [d]\,D_{0t}U_I$, including a jump in the damping. To be checked: \texttt{fillInterfaceRHS} copies the
+        corresponding right-hand side, and the damping-jump check in \texttt{assignInterfaceBoundaryConditions} (explicit) is not reached for implicit grids.
+  \item \textbf{Checks in \texttt{advance}}: remove the error stops for implicit time-stepping with $\beta_w$ and with domain dependent damping;
+        keep them for \texttt{orderInTime=4} (the $\texttt{cImp}(\cdot,1)$ terms need $L_h^2 = c^4\Delta_h^2 - 2\beta_w c^2\Delta_h + \beta_w^2$, later) and GDM.
+  \item \textbf{Tests}: polynomial and trigonometric twilight zone, one and two domains with jumps in $\beta_w$ and $d$, orders 2 and 4 in space
+        (\texttt{orderInTime=2}); the \texttt{helmholtzInterface} exact solution with implicit time-stepping at large CFL numbers;
+        regression tests in \texttt{checkWave}.
+\end{enumerate}
+
+\mni\textbf{Phase 4b: WaveHoltz with implicit time-stepping.} Remove the error stop. The adjustment of $\omega$ for implicit time-stepping and the
+damping adjustment should not change (the same argument as for explicit time-stepping: the resonant modes have $\lambda=\omega^2$ where $\lambda$
+includes $\beta_w$), to be confirmed with the direct solver. The implicit first step used by WaveHoltz goes through the same first-step branch of
+\texttt{advWave} (item 2). Tests: WaveHoltz compared to the direct solver with $\beta_w=[0,20]$ (and a jump in $d$), GMRES and fixed-point, real
+and complex iterations, orders 2 and 4.
+
+\mni\textbf{A: damping in the explicit WaveHoltz first step.} The explicit Taylor first step in \texttt{takeFirstStepHelmholtz} omits the damping term:
+add $-\half\dt^2 d_d\,\p_tU^0$ in the complex case ($\p_tU^0$ from $v_i$; the real case assumes $\p_tU^0=0$). Decide by measuring the difference
+between WaveHoltz and the direct solution for $d\ne0$ (complex iteration, Taylor first step) before and after the change; it should drop to the
+WaveHoltz tolerance. This only changes runs with damping (no regression test uses damping).
+
+\textbf{Done (Dec 10, 2026).} \texttt{takeFirstStepHelmholtz} (complex case) now subtracts $\half\dt^2 d_d\,\p_tU^0$ with $d_d$ from
+\texttt{getDampingCoefficient(domain)}. Max relative difference between WaveHoltz and the direct solution (Gaussian source, $\omega=5$,
+explicit, complex iteration with the Taylor first step, GMRES, \texttt{-tol=1e-10}):
+\begin{center}\small
+\begin{tabular}{|l|c|c|} \hline
+  case                                                         & before                 & after               \\ \hline
+  \texttt{square32}, order 2, $d=0.5$                          & [5.8e-3, 1.8e-3]       & [1.1e-10, 2.2e-10]  \\
+  \texttt{square32}, order 2, $d=2$                            & [1.5e-2, 1.7e-2]       & [2.2e-10, 3.3e-10]  \\
+  \texttt{twoSquaresInterfacee2}, order 2, $d=1$, $\beta_w=[0,20]$ & [4.2e-3, 3.2e-3]   & [5.6e-10, 7.8e-10]  \\
+  \texttt{square32}, order 4 (\texttt{orderInTime=2}), $d=1$   &                        & [2.8e-10, 3.6e-10]  \\ \hline
+\end{tabular}
+\end{center}
+(real and imaginary parts). With the periodic first step the difference was already at the round-off level. The number of WaveHoltz iterations
+is unchanged. Regression test: \texttt{square32DampExpComplexTaylor} (\texttt{checkWaveHoltz}).
+
+\mni\textbf{B: the $[d]$ interface terms for explicit time-stepping.}
+\begin{itemize}
+  \item Second order and the first fourth-order compatibility condition: $[c^2\Delta_h U] = [\beta_w]U_I + [d]\,(\p_tU)_I$ with the one-sided
+        $(\p_tU)_I=(3U_I^{n+1}-4U_I^n+U_I^{n-1})/(2\dt)$ (second order is sufficient: an error $\delta$ in this condition changes the ghost values by $O(\delta h^2)$).
+  \item Fourth order, condition~\eqref{eq:ltJumpC2}: $[d]\,\p_t q_I$ (first order is sufficient, the ghost values change by $O(\delta h^3)$).
+  \item Fourth order, condition~\eqref{eq:ltJumpC3}: $-2d(c^2\Delta\p_t u - \beta_w\p_t u) + d^2\p_t^2u$ on each side; an $O(1)$ approximation is sufficient
+        (ghost values change by $O(\delta h^4)$), so these can be lagged (computed from $U^n$, $U^{n-1}$) and the matrix does not change.
+  \item The interface routines need $U^n$ and $U^{n-1}$ (the pointers are already passed). Twilight-zone corrections: the terms $[d]\,\p_t u_e$ etc.
+        Remove the damping-jump check in \texttt{assignInterfaceBoundaryConditions}.
+  \item Tests: the plane-interface exact solution (which includes damping) with $d=[0,2]$, order 2, and order 4 with \texttt{orderInTime=2}
+        (with the current conditions the second-order errors degrade, Table~\ref{tab:ltPlaneInterfaceJumps}).
+\end{itemize}
+
+\mni\textbf{Suggested order}: A (small, and shows whether the first-step damping term matters), Phase 4, Phase 4b, B (B is independent of
+Phase 4 and could be done earlier).
+
+% ---------------------------------------------------------------------------------------------------
 \subsection{Later phases}
 
 \begin{itemize}
- \item Implicit time-stepping (\texttt{implicit}): add the $\beta_w$ term to the diagonal of the matrix and the right-hand side;
-       domain dependent damping.
+ \item Implicit time-stepping and WaveHoltz with implicit time-stepping: see Section~\ref{sec:linearTermImplicit} (phase 4);
+       implicit time-stepping with \texttt{orderInTime=4} and $\beta_w$.
  \item Direct Helmholtz solver: see Section~\ref{sec:linearTermHelmholtz} (phase 2).
- \item WaveHoltz with explicit time-stepping: see Section~\ref{sec:linearTermWaveHoltz} (phase 3). WaveHoltz with implicit time-stepping
-       needs the implicit time-stepping with $\beta_w$ (above), the implicit first step, and the adjustment of $\omega$ for implicit time-stepping.
+ \item WaveHoltz with explicit time-stepping: see Section~\ref{sec:linearTermWaveHoltz} (phase 3).
  \item EigenWave and genEigs: add $\beta_{w,d}$ to the diagonal of $A$ in genEigs. With several domains this is not a shift of the
        eigenvalues and the eigenvectors change. Store $\beta_w$ in the eigenvector show file and check it in cgwave (as is done
        for $\rho$ and $\kappa$).
