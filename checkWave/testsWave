@@ -146,3 +146,11 @@ twoNonSquaresOrder2Betaw.check ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -
 squareOrder4Betaw.check        ../runs/tz/tz.cmd -g=grids/square16.order4.ng3 -tz=trig -upwind=0 -tf=.2 -tp=.1 -useKnownFirstStep=1 -betaw=10 -go=go
 #  order 4 with the Taylor-series first step (betaw terms; damping is not supported at order 4 in space and time)
 squareOrder4BetawFirstStep.check ../runs/tz/tz.cmd -g=grids/square16.order4.ng3 -tz=trig -upwind=0 -tf=.2 -tp=.1 -betaw=10 -go=go
+#  [betaw] interface terms (Dec 10, 2026): plane wave through an interface with a jump in betaw (exact solution)
+#  order 4 trig TZ with a jump in betaw (tests the twilight-zone corrections in the interface conditions)
+twoSquaresOrder4BetawTrig.check    ../runs/tz/tz.cmd -upwind=0 -tf=.2 -tp=.1 -bc=d -numDomains=2 -rho=1 2 -kappa=1 3 -tz=trig -betaw=1 20 -g=grids/twoSquaresInterfacee2.order4 -go=go
+pwiOrder2BetawJump.check           ../runs/known/known.cmd -known=planeWaveInterface -kx=1 -ky=1 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 20 -g=grids/twoNonSquaresInterfacee1.order2 -go=go
+pwiOrder4BetawJump.check           ../runs/known/known.cmd -known=planeWaveInterface -kx=1 -ky=1 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 20 -g=grids/twoSquaresInterfacee2.order4 -go=go
+pwiOrder4cBetawJump.check          ../runs/known/known.cmd -known=planeWaveInterface -kx=1 -ky=1 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 20 -g=grids/twoNonSquaresInterfacee2.order4 -go=go
+pwiBoxesOrder4BetawJump.check      ../runs/known/known.cmd -known=planeWaveInterface -kx=1 -ky=1 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 20 -g=grids/twoBoxesInterfacee1.order4 -go=go
+pwiNonBoxesOrder4BetawJump.check   ../runs/known/known.cmd -known=planeWaveInterface -kx=1 -ky=1 -tf=.2 -tp=.1 -bc=e -setKnownOnBoundaries=0 -useKnownFirstStep=0 -numDomains=2 -rho=1 2 -kappa=2 3 -upwind=0 -betaw=0 20 -g=grids/twoNonBoxesInterfacee1.order4 -go=go

@@ -8,7 +8,8 @@
 //   Scattering of a plane wave from a plane material interface in 2D and 3D.
 //
 //   Governing equations in each material (see cgWave.tex, Section "Plane interface exact solution"):
-//       rho u_tt = kappa Delta(u) - rho alphaP P_tt ,   P = sum_m P_m
+//       rho u_tt = kappa Delta(u) - rho alphaP P_tt - rho d u_t - rho betaw u ,   P = sum_m P_m
+//   (the damping d and linear term betaw are only supported for non-dispersive materials)
 //       P_m,tt + b1m P_m,t + b0m P_m = (a0m u + a1m u_t)/alphaP
 //
 //   Jump conditions at the interface (two options):
@@ -59,6 +60,10 @@ int initialize( CompositeGrid & cg,
                 real rho1, real kappa1, real rho2, real kappa2,
                 const real *kv, real amp = 1.,
                 JumpConditionsEnum jumpConditions = tangentialJumpConditions );
+
+// Set the damping coefficients d and linear term coefficients betaw for the left (0) and right (1) domains
+//   rho u_tt = kappa Delta(u) - rho d u_t - rho betaw u    (non-dispersive only). Call before initialize.
+int setDampingAndLinearTerm( real d0, real betaw0, real d1, real betaw1 );
 
 // Check that the solution satisfies the equations and the interface conditions
 int check();

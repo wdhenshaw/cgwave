@@ -66,6 +66,7 @@
               real dx1(0:2),dr1(0:2),dx2(0:2),dr2(0:2)
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
+              Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -536,6 +537,11 @@
        ! rpar(23) : maxFinalResidual : return value 
               relativeErrorTolerance = rpar(24)
               absoluteErrorTolerance = rpar(25)
+       ! linear term -betaw*u in each domain: the interface conditions include the [betaw] terms  *new* Dec 10, 2026
+              betaw1                 = rpar(26)
+              betaw2                 = rpar(27)
+              betawSq1=betaw1**2
+              betawSq2=betaw2**2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2
@@ -1362,16 +1368,18 @@
                                                       w2xx = (u2(j1-1,j2,j3,hz)-2.*u2(j1,j2,j3,hz)+u2(j1+1,j2,j3,hz))/(dx2(0)**2)
                                                       w2yy = (u2(j1,j2-1,j3,hz)-2.*u2(j1,j2,j3,hz)+u2(j1,j2+1,j3,hz))/(dx2(1)**2)
                                                   w2Lap = w2xx+ w2yy
+                                            wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                                             f(0) = (an1*w1x+an2*w1y)*kappa1 -(an1*w2x+an2*w2y)*kappa2
-                                            f(1) = w1Lap*c1**2 - w2Lap*c2**2
+                                            f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
                                             if( twilightZone.eq.1 )then
                                                 call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wex  )
                                                 call ogderiv(ep, 0,0,1,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wey  )
                                                 call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wexx )
                                                 call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, weyy )
+                                                call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, weI )
                                                 weLap = wexx + weyy
                                                 f(0) = f(0) - (an1*wex+an2*wey)*( kappa1 - kappa2 )
-                                                f(1) = f(1) - ( weLap )*( c1**2 - c2**2 )
+                                                f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
                                             end if
                                           q(0) = u1(i1-is1,i2-is2,i3,hz)
                                           q(1) = u2(j1-js1,j2-js2,j3,hz)

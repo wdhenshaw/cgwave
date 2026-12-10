@@ -1746,11 +1746,16 @@ updateUserDefinedKnownSolution()
         PlaneInterfaceExactSolution & pies = dbase.put<PlaneInterfaceExactSolution>("planeInterfaceExactSolution");
         PlaneInterfaceExactSolution::JumpConditionsEnum jumpConditions = PlaneInterfaceExactSolution::tangentialJumpConditions;
 
-        Real kv[3]={rpar[0],rpar[1],rpar[2]}; // NOTE: exact solution scales these by 2*Pi
+        Real kv[3]={rpar[1],rpar[2],rpar[3]}; // NOTE: exact solution scales these by 2*Pi  (fixed: was rpar[0..2] Dec 10, 2026)
 
         const RealArray & rho               = dbase.get<RealArray>("rho");   // density
         const RealArray & kappa             = dbase.get<RealArray>("kappa"); // bulk modulus
         const RealArray & cd                = dbase.get<RealArray>("cd");    // speed of sound in the domain        
+
+        // damping and linear term in each domain:  rho u_tt = kappa Delta(u) - rho d u_t - rho betaw u  *new* Dec 10, 2026
+        const RealArray & betaw = dbase.get<RealArray>("betaw");
+        const RealArray & dampd = dbase.get<RealArray>("dampd");
+        pies.setDampingAndLinearTerm( dampd(0), betaw(0), dampd(1), betaw(1) );
 
         if( dispersionModel==noDispersion )
         {
@@ -1761,6 +1766,13 @@ updateUserDefinedKnownSolution()
           DispersiveMaterialParameters & dmp1 = getDomainDispersiveMaterialParameters(0);
           DispersiveMaterialParameters & dmp2 = getDomainDispersiveMaterialParameters(1);
           pies.initialize( cg, dmp1,dmp2, rho(0), kappa(0), rho(1), kappa(1), kv, amp, jumpConditions );
+        }
+        // check that the solution satisfies the PDE and the jump conditions *new* Dec 10, 2026
+        const int numberOfFailures = pies.check();
+        if( numberOfFailures>0 )
+        {
+          printF("CgWave::userDefinedKnownSolution:ERROR: the plane wave interface solution failed %d checks.\n",numberOfFailures);
+          OV_ABORT("ERROR");
         }
 
       }

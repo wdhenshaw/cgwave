@@ -80,15 +80,199 @@ equation on the boundary: on a Dirichlet boundary $u=g$ gives $c^2\Delta u = \p_
 and on a Neumann boundary the normal derivative of the equation. The $\beta_w$ (and $d$) terms vanish for homogeneous boundary
 conditions but are needed for twilight-zone tests (\texttt{bcOptWave}, \texttt{cornersWave}, LCBC).
 
-\noindent{\bf 8. Interfaces.} At second order there is no change. The fourth-order interface compatibility condition $[\p_t^2 u]=0$
-becomes $[c^2\Delta u - d\,\p_t u - \beta_w u] = 0$, i.e.\ $[c^2\Delta u] = [\beta_w]\,u + [d]\,\p_t u$ (using $[u]=[\p_t u]=0$).
-This changes the fourth-order interface kernels (\texttt{interfaceWave*Order4}) when $\beta_w$ or $d$ jump across the
-interface. Second order with interfaces is done first, then fourth order.
+\noindent{\bf 8. Interfaces.} The interface compatibility conditions change at second \textsl{and} fourth order when $\beta_w$ or $d$ jump
+across the interface, see Section~\ref{sec:linearTermInterfaces}.
 
 \noindent{\bf 9. Tests.} Twilight-zone convergence on a square, box and an overset grid (orders two and four), and on
 \texttt{twoSquaresInterface} with different $\beta_w$ and $d$ in each domain. A known solution for the Klein-Gordon equation
 (e.g.\ an eigenmode of the square, $u=\sin(k_x x)\sin(k_y y)\cos(\omega t)$ with $\omega^2=c^2(k_x^2+k_y^2)+\beta_w$).
 New checkWave regression tests.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Interface conditions for non-dispersive materials with damping and the linear term} \label{sec:linearTermInterfaces}
+
+This section describes the interface conditions between two non-dispersive materials when the damping $d$ and the coefficient
+$\beta_w$ of the linear term may be different on the two sides. (The GDM case is described in Section~\ref{sec:gdmInterface}.)
+In domain $k=1,2$
+\begin{align}
+   \p_t^2 u_k = L_k u_k - d_k\,\p_t u_k + f_k, \qquad L_k = c_k^2\Delta - \beta_{w,k},  \qquad c_k^2=\kappa_k/\rho_k . \label{eq:ltInterfacePDE}
+\end{align}
+Let $[w]=w_1-w_2$ denote the jump across the interface and $\nv$ the normal (taken in the same direction on both sides).
+
+\mni\textbf{Primary conditions.} Continuity of the solution and of the normal flux,
+\begin{align}
+   [u]=0, \qquad [\kappa\,\p_\nv u]=0. \label{eq:ltPrimaryJumps}
+\end{align}
+Since these hold for all $t$, all time derivatives of $u$ and of the flux $q=\kappa\,\p_\nv u$ are also continuous:
+$[\p_t^m u]=0$ and $[\kappa\,\p_\nv \p_t^m u]=0$. We write $u_I$, $\p_t u_I,\ldots$ and $q_I$, $\p_t q_I,\ldots$ for these common values.
+
+\mni\textbf{Compatibility conditions.} Taking time derivatives of the PDE gives
+\begin{align*}
+  \p_t^3 u &= L\,\p_t u - d\,\p_t^2 u + \p_t f, \\
+  \p_t^4 u &= L^2 u - 2d\,L\,\p_t u + d^2\,\p_t^2 u + L f - d\,\p_t f + \p_t^2 f,
+\end{align*}
+with $L^2 = c^4\Delta^2 - 2\beta_w c^2\Delta + \beta_w^2$. The conditions $[\p_t^2 u]=0$, $[\kappa\p_\nv\p_t^2 u]=0$ and $[\p_t^4 u]=0$ then give
+\begin{align}
+ & [\, c^2\Delta u - \beta_w u - d\,\p_t u + f \,] = 0
+   \quad\Longleftrightarrow\quad [c^2\Delta u] = [\beta_w]\,u_I + [d]\,\p_t u_I - [f], \label{eq:ltJumpC1} \\
+ & [\, \kappa\big(c^2\p_\nv\Delta u - \beta_w\p_\nv u - d\,\p_\nv\p_t u + \p_\nv f\big) \,] = 0
+   \quad\Longleftrightarrow\quad [\kappa c^2\p_\nv\Delta u] = [\beta_w]\,q_I + [d]\,\p_t q_I - [\kappa\p_\nv f], \label{eq:ltJumpC2} \\
+ & [\, c^4\Delta^2 u - 2\beta_w c^2\Delta u + \beta_w^2 u - 2d\,(c^2\Delta\p_t u - \beta_w \p_t u) + d^2\p_t^2 u
+       + c^2\Delta f - \beta_w f - d\,\p_t f + \p_t^2 f \,] = 0 . \label{eq:ltJumpC3}
+\end{align}
+In~\eqref{eq:ltJumpC1} and~\eqref{eq:ltJumpC2} the jumps of products have been simplified using the continuity of $u$, $\p_t u$, $q$ and $\p_t q$
+(e.g.\ $[\beta_w u] = [\beta_w]u_I$, $[d\,\kappa\p_\nv\p_t u]=[d]\,\p_t q_I$). In~\eqref{eq:ltJumpC3} the terms $\beta_w c^2\Delta u$ and
+$d\,c^2\Delta\p_t u$ cannot be simplified in this way since $c^2\Delta u$ is not continuous; they are evaluated on each side.
+For $\beta_w=d=0$ the conditions reduce to the present ones: $[c^2\Delta u]=-[f]$, $[\kappa c^2\p_\nv\Delta u]=-[\kappa\p_\nv f]$,
+$[c^4\Delta^2 u + c^2\Delta f + \p_t^2 f]=0$.
+
+\mni\textbf{Previous implementation.} Before Dec 10, 2026 the non-dispersive interface routines (\texttt{interfaceWave.bf90}) used, at second order,
+$[\kappa\,\nv\cdot\grad_{2h} U]=0$ and $[c^2\Delta_{2h}U]=0$ to determine one ghost line on each side, and at fourth order
+$[\kappa\,\nv\cdot\grad_{4h}U]=0$, $[c^2\Delta_{4h}U]=0$, $[\kappa c^2\,\nv\cdot\grad_{2h}\Delta_{2h}U]=0$ and $[c^4\Delta_{2h}^2U]=0$
+to determine two ghost lines (plus twilight-zone corrections). When $\beta_w$ or $d$ jump across the interface the right-hand sides
+in~\eqref{eq:ltJumpC1}--\eqref{eq:ltJumpC3} are missing, an $O(1)$ inconsistency in the compatibility conditions, at second order as well as fourth
+order. (The $[\beta_w]$ terms have now been added, see ``Implementation of the $[\beta_w]$ terms'' below; the $[d]$ terms are not implemented.) If $\beta_w$ and $d$ are the same on both sides the current conditions are correct when $f$ is continuous
+across the interface: \eqref{eq:ltJumpC1} gives $[c^2\Delta u]=-[f]$ (and so $[c^2\Delta\p_t u]=-[\p_t f]$), and~\eqref{eq:ltJumpC3} reduces to
+$[c^4\Delta^2 u + c^2\Delta f + \beta_w f + d\,\p_t f + \p_t^2 f]=0$, which differs from the $\beta_w=d=0$ condition only by the forcing terms
+$\beta_w[f]+d[\p_t f]$. (With twilight-zone forcing the corrections are evaluated with the exact solution and remain consistent.)
+
+\mni\textbf{Twilight zone cannot detect the missing terms.} The twilight-zone corrections are the same expressions evaluated with the exact solution:
+e.g.\ at second order the code imposes $[c^2\Delta_{2h}U] = [c^2]\,\Delta u_e$, which the exact solution $u_e$ (the same function on both sides)
+satisfies whatever the $\beta_w$ and $d$ terms are. The same holds for the fourth-order conditions. This is why the two-domain twilight-zone tests
+with different $\beta_w$ and $d$ (Phase 1 status) converge. When the terms are added, the twilight-zone corrections must be changed in
+the same way (i.e.\ the corrections are the full left-hand sides of~\eqref{eq:ltJumpC1}--\eqref{eq:ltJumpC3} evaluated with $u_e$), and an exact
+solution is needed to check them (see below).
+
+\mni\textbf{Discrete conditions, second order.} The unknowns are the ghost values $U_1(-1)$, $U_2(-1)$ at the new time $t^{n+1}$:
+\begin{align*}
+  & [\kappa\,\nv\cdot\grad_{2h} U^{n+1}] = 0, \\
+  & [c^2\Delta_{2h} U^{n+1}] = [\beta_w]\, U_I^{n+1} + [d]\, (\p_t U)_I^{n+1} - [f^{n+1}] ,
+\end{align*}
+where, for explicit time-stepping, the interface values $U_I^{n+1}$ are known (they are assigned before the ghost values) and
+$(\p_t U)_I^{n+1} \approx (3U_I^{n+1}-4U_I^n+U_I^{n-1})/(2\dt)$ (second order; the same value on both sides). The new terms only change the
+right-hand side (they are data computed from known interface values and do not feed back into the update, so they do not affect the
+stability of the explicit scheme); the $2\times2$ matrix is unchanged. For implicit time-stepping see below.
+
+\mni\textbf{Discrete conditions, fourth order.} The unknowns are $U_k(-1)$, $U_k(-2)$, $k=1,2$:
+\begin{align*}
+  & [\kappa\,\nv\cdot\grad_{4h} U^{n+1}] = 0, \\
+  & [c^2\Delta_{4h} U^{n+1}] = [\beta_w]\, U_I^{n+1} + [d]\,(\p_t U)_I^{n+1} - [f], \\
+  & [\kappa c^2\,\nv\cdot\grad_{2h}\Delta_{2h} U^{n+1}] = [\beta_w]\, q_I^{n+1} + [d]\,(\p_t q)_I^{n+1} - [\kappa\p_\nv f], \\
+  & [c^4\Delta_{2h}^2 U^{n+1} - 2\beta_w c^2\Delta_{2h}U^{n+1} + \beta_w^2 U^{n+1}] = (\text{damping and forcing terms of~\eqref{eq:ltJumpC3}}).
+\end{align*}
+\begin{itemize}
+  \item The $\beta_w$ terms: $[\beta_w]U_I$ is a known right-hand side. The flux $q_I = \kappa_k\nv\cdot\grad u_k$ involves the ghost values; it is
+        evaluated to second order (sufficient in the third condition) from either side, e.g.\ the average of the two sides with the current ghost
+        values, or the term $[\beta_w\kappa\,\nv\cdot\grad_{2h}U]$ is kept on the left-hand side (it is linear in the unknowns and changes the matrix).
+        In the fourth condition the term $-2\beta_w c^2\Delta_{2h}U$ is linear in the ghost values and changes the matrix
+        (it is evaluated on each side with that side's $\beta_w$); $\beta_w^2 U$ only involves the interface value.
+  \item The damping terms need $\p_t U$, $\p_t q$ and, in~\eqref{eq:ltJumpC3}, $c^2\Delta\p_t u$ at the new time. Since damping is not supported
+        with fourth order in space and time, these are only needed for fourth order in space with \texttt{orderInTime=2}. For explicit
+        time-stepping $\p_t U_I$ and $\p_t q_I$ can be computed from known values at $t^{n+1}$, $t^n$, $t^{n-1}$ as at second order;
+        $c^2\Delta\p_t u$ would introduce the new ghost values (with a factor $3/(2\dt)$) into the matrix. If $d$ is the same on both sides
+        the damping terms cancel in all three conditions (see the current implementation above) and nothing changes.
+  \item The matrix for rectangular grids is formed once per call; for curvilinear grids at each point (as for GDM, by perturbation if convenient).
+\end{itemize}
+
+\mni\textbf{Implicit time-stepping.} With implicit time-stepping the interface values $U_I^{n+1}$ are unknowns of the implicit system.
+Using the one-sided approximation of $\p_t U_I$ would then either lag $U_I^{n+1}$ (an explicit coupling that may restrict the time-step or
+cause an instability at large CFL numbers), or put a BDF2-type time-difference into the matrix at the interface while the interior scheme uses a
+centred, time-averaged discretization (mixing time discretizations at an interface may also cause instabilities). Instead, the interface
+conditions should be derived from the discrete time-stepping scheme itself. Since $U_I$ is continuous at all time levels,
+$[\Dpt\Dmt U_I^n]=0$ holds exactly; substituting the implicit update of the interior on each side,
+\begin{align*}
+  & \Dpt\Dmt U^n = c^2\Delta_h \bar U^n - \beta_w \bar U^n - d\,D_{0t}U^n + f^n, \\
+  & \bar U^n \eqdef \alpha_2 U^{n+1} + \beta_2 U^n + \alpha_2 U^{n-1}, \qquad 2\alpha_2+\beta_2=1,
+\end{align*}
+where $\bar U^n$ is the time average used by the implicit scheme ($\alpha_2=\texttt{cImp(-1,0)}=\texttt{cImp(1,0)}$, $\beta_2=\texttt{cImp(0,0)}$,
+see Section~\ref{sec:gdmImplicit}),
+gives the second-order interface condition
+\begin{align*}
+  [\, c^2\Delta_h \bar U^n - \beta_w \bar U^n + f^n \,] = [d]\, \f{U_I^{n+1}-U_I^{n-1}}{2\dt} ,
+\end{align*}
+together with $[\kappa\,\nv\cdot\grad_h U^{n+1}]=0$. This uses exactly the time discretization of the interior (no new time-difference formula),
+and the $U^{n+1}$ terms (including $[d]U_I^{n+1}/(2\dt)$ and the $\beta_w$ terms) are included in the implicit matrix. The fourth-order conditions are
+treated in the same way. This is done in the later phase that adds implicit time-stepping with $\beta_w$ and damping.
+
+\mni\textbf{Order of implementation.}
+\begin{enumerate}
+  \item The $\beta_w$ terms (no time derivatives, so no issue with the time discretization) at second and fourth order, explicit time-stepping,
+        including the twilight-zone corrections. (Done Dec 10, 2026.)
+  \item Damping that jumps across an interface: stop with an error for now (if $d$ is the same on both sides the current conditions
+        are correct at second and fourth order). Optionally, for explicit time-stepping, use the one-sided $\p_t U_I$ (a data term).
+  \item Implicit time-stepping: the conditions derived from the discrete scheme (above).
+\end{enumerate}
+
+\mni\textbf{Exact solution for testing.} The plane-interface solution of Section~\ref{sec:plane_interface_exact_solution}
+(\texttt{PlaneInterfaceExactSolution}, \texttt{-known=planeWaveInterface}) has been extended to include damping and the linear term
+for non-dispersive materials (Dec 10, 2026). The time dependence $e^{st}$ is found from the dispersion relation in the left domain,
+$s^2 + d_1 s + \beta_{w,1} + c_1^2|\kv|^2=0$ (choosing the root with the same sign of $\Im(s)$ as the undamped root), and the transmitted
+wave number from $c_2^2 k_2^2 = -(s^2 + d_2 s + \beta_{w,2})$. The reflection and transmission coefficients are unchanged since the jump conditions
+$[u]=0$, $[\kappa\p_\nv u]=0$ are the same. The solution is checked when it is initialized (\texttt{PlaneInterfaceExactSolution::check}: dispersion
+relations, PDE and jump conditions). The damping and linear term coefficients are taken from \texttt{dampd} and \texttt{betaw}, which can be set
+with \texttt{-damp} and \texttt{-betaw} in \texttt{runs/known/known.cmd} (one value per domain), e.g.
+\begin{verbatim}
+cgWave -noplot runs/known/known.cmd -g=twoSquaresInterfacee4.order4.ng3
+   -known=planeWaveInterface -kx=1 -ky=1 -tf=.5 -tp=.1 -bc=e
+   -setKnownOnBoundaries=0 -useKnownFirstStep=0
+   -numDomains=2 -rho=1 2 -kappa=2 3 -betaw=20 -go=go
+\end{verbatim}
+(Note: the wave vector of the plane-interface solution was previously read from the wrong entries of the input line
+(\texttt{amp,kx,ky} instead of \texttt{kx,ky,kz}); this made no difference for the earlier runs which used \texttt{amp=1}, \texttt{kx=ky=1}.)
+
+\mni\textbf{Implementation of the $[\beta_w]$ terms (Dec 10, 2026).} The jump conditions in \texttt{interfaceWave.bf90}
+(macros \texttt{evalMagneticField2dJumpOrder2}, \texttt{eval3dJumpOrder2} in \texttt{interfaceMacros3d.h}, and \texttt{evalMagneticFieldJumpOrder4}
+for two and three dimensions) are now, with $W_I$ the interface value,
+\begin{align*}
+ \text{order 2:}\quad & [\kappa\,\nv\cdot\grad_{2h} W]=0, \qquad [c^2\Delta_{2h}W] - [\beta_w]\,W_I = 0, \\
+ \text{order 4:}\quad & [\kappa\,\nv\cdot\grad_{4h} W]=0, \qquad [c^2\Delta_{4h}W] - [\beta_w]\,W_I = 0, \\
+                        & [\kappa c^2\,\nv\cdot\grad_{2h}\Delta_{2h}W - \beta_w\kappa\,\nv\cdot\grad_{4h}W] = 0, \qquad
+                          [c^4\Delta_{2h}^2W - 2\beta_w c^2\Delta_{4h}W] + [\beta_w^2]\,W_I = 0 .
+\end{align*}
+The new terms in the third and fourth conditions use the same approximations as the first and second conditions, so their coefficients of the
+ghost values are $\beta_w$ (resp.\ $2\beta_w$) times those of the first (second) condition on each side. The explicitly formed matrices
+(rectangular \texttt{24r}, \texttt{34r} and curvilinear \texttt{24c}) are changed in this way (macro \texttt{addBetawToMatrixOrder4});
+the curvilinear \texttt{34c} matrix is formed by perturbation and so includes the new terms automatically. At second order the matrix is
+unchanged ($W_I$ is known). The twilight-zone corrections are the same left-hand sides evaluated with the exact solution
+(e.g.\ $[c^2]\Delta u_e - [\beta_w]u_e$), which is consistent since the forcing in each domain is $f_k=\p_t^2u_e - L_k u_e$ and
+so~\eqref{eq:ltJumpC1}--\eqref{eq:ltJumpC3} become $[L U]=[L u_e]$, $[\kappa\p_\nv L U] = [\kappa\p_\nv L u_e]$, $[L^2 U]=[L^2 u_e]$.
+The values $\beta_{w,1}$, $\beta_{w,2}$ are passed in \texttt{rpar(26:27)}.
+
+\mni\textbf{Results.} Table~\ref{tab:ltPlaneInterfaceJumps} gives max-norm errors at $t=0.5$ for the plane-interface solution, $\rho=[1,2]$,
+$\kappa=[2,3]$, $\kv=(1,1)$ (or $(1,1,0)$ in 3D), on the grids \texttt{twoSquaresInterface} (2D) and \texttt{twoBoxesInterface} (3D). The results
+on \texttt{twoNonSquaresInterface} and \texttt{twoNonBoxesInterface} (the same grid points treated with the curvilinear routines) are the same to
+the digits shown. The rows marked ``old'' were computed with the previous interface conditions (with the check that stops the code temporarily
+turned off). With the previous conditions and a jump in $\beta_w$, the second-order scheme still converges at second order (an $O(1)$ error in
+the compatibility condition $[c^2\Delta_{2h}U]=\ldots$ only changes the ghost values by $O(h^2)$), but the fourth-order scheme drops to second order;
+with the $[\beta_w]$ terms the fourth-order scheme is fourth-order accurate. When $d$ jumps (not implemented) the second-order scheme degrades
+to below second order. Trigonometric twilight-zone runs with $\beta_w=[1,20]$ (\texttt{twoSquaresInterface}, \texttt{twoNonSquaresInterface},
+$t=0.2$) also converge at the expected rates: order 2: $3.74\times10^{-2}$, $9.20\times10^{-3}$, $2.29\times10^{-3}$ (e1, e2, e4); order 4:
+$6.10\times10^{-3}$, $2.77\times10^{-4}$, $9.67\times10^{-6}$.
+{
+\begin{table}[hbt]
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|c|} \hline
+   case                                          & e2       & e4       & e8       & e16      \\ \hline
+ 2D order 2, $\beta_w=d=0$                       & 2.32e-2  & 4.47e-3  &          &          \\
+ 2D order 2, $\beta_w=[20,20]$                   & 1.86e-2  & 4.89e-3  &          &          \\
+ 2D order 2, $\beta_w=[0,20]$ (old)              & 2.06e-2  & 4.50e-3  & 1.12e-3  & 2.87e-4  \\
+ 2D order 2, $\beta_w=[0,20]$                    & 2.16e-2  & 4.50e-3  & 1.12e-3  & 2.80e-4  \\
+ 2D order 2, $d=[2,2]$                           & 1.23e-2  & 2.41e-3  & 6.04e-4  & 1.52e-4  \\
+ 2D order 2, $d=[0,2]$ (old, not implemented)    & 2.34e-2  & 5.24e-3  & 1.55e-3  & 5.07e-4  \\ \hline
+ 2D order 4, $\beta_w=d=0$                       & 1.21e-3  & 9.22e-5  & 6.41e-6  &          \\
+ 2D order 4, $\beta_w=[20,20]$                   & 1.61e-3  & 1.12e-4  & 7.03e-6  &          \\
+ 2D order 4, $\beta_w=[0,20]$ (old)              & 4.59e-3  & 1.34e-3  & 3.76e-4  &          \\
+ 2D order 4, $\beta_w=[0,20]$                    & 7.10e-4  & 5.20e-5  & 3.45e-6  &          \\ \hline
+   case                                          & e1       & e2       & e4       &          \\ \hline
+ 3D order 2, $\beta_w=[0,20]$                    & 4.51e-2  & 1.17e-2  & 3.07e-3  &          \\
+ 3D order 4, $\beta_w=[0,20]$                    & 5.04e-2  & 2.00e-3  & 9.21e-5  &          \\ \hline
+\end{tabular}
+\caption{Plane wave through a plane interface: max-norm errors at $t=0.5$. ``old'': previous interface conditions without the $[\beta_w]$ and
+  $[d]$ terms. Order 4 uses \texttt{orderInTime=4} (damping is not supported).}
+\label{tab:ltPlaneInterfaceJumps}
+\end{center}
+\end{table}
+}
 
 % ---------------------------------------------------------------------------------------------------
 \subsection{Phase 1 status (Dec 9, 2026)}
@@ -141,8 +325,8 @@ Regression tests (checkWave): \texttt{squareOrder2Betaw}, \texttt{twoSquaresOrde
 twilight zone the forcing in the compatibility conditions is computed from the exact solution without the $\beta_w$ term
 ($f=\p_t^2u_e - c^2\Delta u_e$, $g_{tt}=\p_t^2u_e$), so the imposed conditions reduce to $c^2\Delta u = c^2\Delta u_e$ and
 $c^4\Delta^2 u = c^4\Delta^2 u_e$, which are consistent for any $\beta_w$; for zero data the $\beta_w g$ terms vanish. No change is needed.
-For the same reason twilight zone cannot detect a missing $[\beta_w]u$ term in the fourth-order interface conditions: an exact solution
-for two domains with different $\beta_w$ is needed.
+For the same reason twilight zone cannot detect the missing $[\beta_w]$ and $[d]$ terms in the interface conditions (at second and
+fourth order, see Section~\ref{sec:linearTermInterfaces}): an exact solution for two domains with different $\beta_w$ is needed.
 
 \noindent{\bf Damping at fourth order (known issue, not fixed).} With $L=c^2\Delta$ the fourth-order modified-equation update is
 (after dividing by $1+d\dt/2$)
@@ -169,8 +353,18 @@ The linear term $\beta_w u$ does not have this problem since it does not involve
 Until this is fixed, \texttt{advance} stops with an error if damping is used with fourth order in space and time
 (\texttt{damp}$\ne0$, \texttt{orderOfAccuracy}$\ge4$ and \texttt{orderInTime}$\ge4$); use \texttt{orderInTime=2} with damping.
 
-\noindent{\bf Remaining in phase 1.} The fourth-order interface condition $[c^2\Delta u] = [\beta_w]u + [d]\p_t u$ and an exact two-domain
-solution to test it; a known Klein-Gordon solution (e.g.\ a square eigenmode) to test without twilight zone.
+\noindent{\bf Interfaces with a jump in $\beta_w$ or $d$ (Dec 10, 2026).} The $[\beta_w]$ terms are included in the interface conditions at second and
+fourth order in two and three dimensions, rectangular and curvilinear, with the twilight-zone corrections
+(see ``Implementation of the $[\beta_w]$ terms'' in Section~\ref{sec:linearTermInterfaces}). The $[d]$ terms are not implemented:
+\texttt{assignInterfaceBoundaryConditions} stops with an error if $d$ differs on the two sides of an interface (twilight-zone runs are allowed since the
+current conditions are consistent with the twilight-zone corrections; the same $d$ on both sides is correct).
+The plane-interface exact solution now includes $\beta_w$ and $d$ (see ``Exact solution for testing'' in Section~\ref{sec:linearTermInterfaces}).
+
+Regression tests (\texttt{checkWave/testsWave}): \texttt{twoSquaresOrder4BetawTrig} (trigonometric twilight zone with $\beta_w=[1,20]$, tests the
+twilight-zone corrections), and the plane-interface solution with $\beta_w=[0,20]$: \texttt{pwiOrder2BetawJump} (22c), \texttt{pwiOrder4BetawJump} (24r),
+\texttt{pwiOrder4cBetawJump} (24c), \texttt{pwiBoxesOrder4BetawJump} (34r), \texttt{pwiNonBoxesOrder4BetawJump} (34c).
+
+\noindent{\bf Remaining in phase 1.} The $[d]$ interface terms (or keep the error stop).
 
 % ---------------------------------------------------------------------------------------------------
 \subsection{Later phases}

@@ -37,6 +37,7 @@ $show=""; $flushFrequency=100;
 $solveri="yale"; $maxiti=2000; $rtoli=1.0e-10; $atoli=1.0e-10; # parameters for implicit time-stepping solver
 $dm="none"; # dispersion model 
 $numDomains=1;
+@damp=(); @betaw=(); # damping and linear term, one value per domain  *new* Dec 10, 2026
 $domain1=""; $domain2=""; # names of the two domains for GDM parameters (default: leftDomain, rightDomain; outerDomain, innerDomain for diskScat)
 # GDM parameters
 $npv=1; $alphaP=1.; $modeGDM=-1; 
@@ -58,7 +59,7 @@ GetOptions( "cfl=f"=>\$cfl,"amp=f"=>\$amp,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz
             "computeEnergy=i"=>\$computeEnergy,"ra=f"=>\$ra,"bcScat=i"=>\$bcScat,,"saveMaxErrors=i"=>\$saveMaxErrors,\
             "dm=s"=>\$dm,"numDomains=i"=>\$numDomains,"alphaP=f"=>\$alphaP,"a0=f{1,}"=>\@a0,"a1=f{1,}"=>\@a1,"b0=f{1,}"=>\@b0,"b1=f{1,}"=>\@b1,"npv=i"=>\$npv,\
             "alphaPd2=f"=>\$alphaPd2,"a0d2=f{1,}"=>\@a0d2,"a1d2=f{1,}"=>\@a1d2,"b0d2=f{1,}"=>\@b0d2,"b1d2=f{1,}"=>\@b1d2,"npvd2=i"=>\$npvd2,\
-            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"radScat=f"=>\$radScat,"domain1=s"=>\$domain1,"domain2=s"=>\$domain2,\
+            "rho=f{1,}"=>\@rho,"kappa=f{1,}"=>\@kappa,"radScat=f"=>\$radScat,"domain1=s"=>\$domain1,"domain2=s"=>\$domain2,"damp=f{1,}"=>\@damp,"betaw=f{1,}"=>\@betaw,\
             "go=s"=>\$go );
 # 
 #
@@ -95,6 +96,12 @@ choose time step from explicit grids $chooseTimeStepFromExplicitGrids
 # For multi-domain problems: 
 $cmd="#";
 for( $d=0; $d<$numDomains; $d++ ){ $cmd .= "\n rho, kappa: $d $rho[$d] $kappa[$d] (domain, rho,kappa)"; }
+$cmd
+# damping and linear term (one value per domain, a single value is used for all domains)  *new* Dec 10, 2026
+if( $damp[0] eq "" ){ $damp[0]=0.; }
+damp $damp[0]
+$cmd="#";
+if( $#damp>0 || $#betaw>=0 ){ for( $d=0; $d<$numDomains; $d++ ){ $dd = $d<=$#damp ? $damp[$d] : $damp[0]; $bw = $d<=$#betaw ? $betaw[$d] : ($#betaw>=0 ? $betaw[0] : 0.); $cmd .= "\n damp, betaw: $d $dd $bw (domain, damp,betaw)"; } }
 $cmd
 # rho, kappa: 0 $rho[0] $kappa[0] (domain, rho,kappa)
 # rho, kappa: 1 $rho[1] $kappa[1] (domain, rho,kappa)

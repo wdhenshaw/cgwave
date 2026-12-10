@@ -66,6 +66,7 @@
               real dx1(0:2),dr1(0:2),dx2(0:2),dr2(0:2)
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
+              Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -536,6 +537,11 @@
        ! rpar(23) : maxFinalResidual : return value 
               relativeErrorTolerance = rpar(24)
               absoluteErrorTolerance = rpar(25)
+       ! linear term -betaw*u in each domain: the interface conditions include the [betaw] terms  *new* Dec 10, 2026
+              betaw1                 = rpar(26)
+              betaw2                 = rpar(27)
+              betawSq1=betaw1**2
+              betawSq2=betaw2**2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2
@@ -1552,8 +1558,10 @@
                                                     t14 = aj2tz**2
                                                     w2zz = t1*ww2rr+2*aj2rz*aj2sz*ww2rs+t6*ww2ss+2*aj2rz*aj2tz*ww2rt+2*aj2sz*aj2tz*ww2st+t14*ww2tt+aj2rzz*ww2r+aj2szz*ww2s+aj2tzz*ww2t
                                                 w2Lap = w2xx+ w2yy+ w2zz
+                       ! [ kappa w.n ] = 0,  [ c^2 Lap(w) - betaw w ] = 0  (linear term -betaw*w)  *new* Dec 10, 2026
+                                              wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                                               f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
-                                              f(1) = w1Lap*c1**2 - w2Lap*c2**2
+                                              f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
                        ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
                                               if( twilightZone.eq.1 )then
                                                   call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
@@ -1562,9 +1570,10 @@
                                                   call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wexx )
                                                   call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weyy )
                                                   call ogderiv(ep, 0,0,0,2, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wezz )
+                                                  call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
                                                   weLap = wexx + weyy + wezz
                                                   f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
-                                                  f(1) = f(1) - ( weLap )*( c1**2 - c2**2 )
+                                                  f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
                                               end if
                                             rxx1(0,0,0)=aj1rxx
                                             rxx1(0,1,1)=aj1ryy
@@ -4386,11 +4395,19 @@
                                                         t318 = (t72*t32+aj2sz*t48)*ww2ssst+(2*aj2sz*aj2sy*aj2syz+aj2sz*t125+aj2szz*t32)*ww2sss+(aj2sz*t148+t110*t32)*ww2rsss+(aj2sz*t200+aj2tzz*t32+2*t203*aj2sy+aj2tz*t125+aj2sz*t208+2*aj2tz*aj2sy*aj2syz)*ww2sst+(aj2rz*t221+aj2rz*t224+2*t1*aj2ryz+aj2tzz*t28+2*t229*aj2ry+aj2tz*t82)*ww2rrt+(aj2rz*t48+aj2tz*t148+aj2sz*t8)*ww2rsst+(2*aj2rzz*aj2ry*aj2sy+aj2szz*t28+aj2rz*t137+aj2rz*t140+2*t145*aj2ryz+aj2sz*t82)*ww2rrs+(2*aj2tzz*aj2ry*aj2sy+2*t203*aj2ry+2*t229*aj2sy+aj2tz*t140+aj2rz*t208+aj2sz*t221+aj2rz*t200+aj2tz*t137+aj2sz*t224)*ww2rst+(2*t266+aj2tzz*aj2tyy+2*aj2tyzz*aj2ty+2*aj2tz*aj2tyyz)*ww2tt+aj2ryyzz*ww2r+aj2syyzz*ww2s+aj2tyyzz*ww2t+(t66*t28+aj2rz*t282)*ww2rrrt+(aj2tz*t208+aj2sz*t170+aj2szz*t13+aj2tz*t200+2*aj2sz*aj2tyz*aj2ty+2*t293*aj2sy)*ww2stt+(aj2tz*t224+aj2rzz*t13+aj2tz*t221+2*t293*aj2ry+2*aj2rz*aj2tyz*aj2ty+aj2rz*t170)*ww2rtt+(aj2rz*t15+aj2tz*t282)*ww2rrtt+(aj2rz*t8+aj2sz*t282+aj2tz*t115)*ww2rrst
                                                         w2yyzz = t178+t318
                                                     w2LapSq = w2xxxx + w2yyyy + w2zzzz + 2.*( w2xxyy + w2xxzz + w2yyzz )
+                         ! With the linear term -betaw*w (L = c^2 Lap - betaw)  *new* Dec 10, 2026
+                         !    [ kappa w.n ] = 0
+                         !    [ c^2 Lap(w) - betaw w ] = 0
+                         !    [ kappa ( c^2 Lap(w).n - betaw w.n ) ] = 0
+                         !    [ c^4 LapSq(w) - 2 betaw c^2 Lap(w) + betaw^2 w ] = 0
+                         ! The betaw w.n and betaw c^2 Lap(w) terms use the same approximations as in f(0) and f(1) so that the
+                         ! coefficients of the ghost values are betaw times those in f(0) and f(1) (see addBetawToMatrixOrder4).
+                                                  wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                            ! -- 3D -- *new* Nov 25, 2026
                                                       f(0)=(an1*w1x+an2*w1y+an3*w1z)*kappa1 - (an1*w2x+an2*w2y+an3*w2z)*kappa2
-                                                      f(1)=w1Lap*c1**2 - w2Lap*c2**2
-                                                      f(2)=( an1*(w1xxx+w1xyy+w1xzz) +an2*(w1xxy+w1yyy+w1yzz) +an3*(w1xxz+w1yyz+w1zzz) )*kappa1*c1**2 - ( an1*(w2xxx+w2xyy+w2xzz) +an2*(w2xxy+w2yyy+w2yzz) +an3*(w2xxz+w2yyz+w2zzz) )*kappa2*c2**2
-                                                      f(3)=w1LapSq*c1**4 - w2LapSq*c2**4
+                                                      f(1)=w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+                                                      f(2)=( an1*(w1xxx+w1xyy+w1xzz) +an2*(w1xxy+w1yyy+w1yzz) +an3*(w1xxz+w1yyz+w1zzz) )*kappa1*c1**2 - ( an1*(w2xxx+w2xyy+w2xzz) +an2*(w2xxy+w2yyy+w2yzz) +an3*(w2xxz+w2yyz+w2zzz) )*kappa2*c2**2 -( (an1*w1x+an2*w1y+an3*w1z)*kappa1*betaw1 - (an1*w2x+an2*w2y+an3*w2z)*kappa2*betaw2 )
+                                                      f(3)=w1LapSq*c1**4 - w2LapSq*c2**4 -2.*( w1Lap*c1**2*betaw1 - w2Lap*c2**2*betaw2 ) + (betawSq1-betawSq2)*wI
                                                       if( twilightZone.eq.1 )then
                                                           xe0=xy1(i1,i2,i3,0)
                                                           ye0=xy1(i1,i2,i3,1)
@@ -4416,12 +4433,13 @@
                                                           call ogderiv(ep, 0,2,2,0, xe0,ye0,ze0,t, hz, wexxyy )
                                                           call ogderiv(ep, 0,2,0,2, xe0,ye0,ze0,t, hz, wexxzz )
                                                           call ogderiv(ep, 0,0,2,2, xe0,ye0,ze0,t, hz, weyyzz )
+                                                          call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t, hz, weI )
                                                           weLap = wexx + weyy + wezz
                                                           weLapSq = wexxxx + weyyyy + wezzzz + 2.*( wexxyy + wexxzz + weyyzz )
                                                           f(0) = f(0) - (an1*wex+an2*wey+an3*wez)*(kappa1 - kappa2)
-                                                          f(1) = f(1) - ( weLap )*( c1**2 - c2**2)
-                                                          f(2) = f(2) - ( an1*(wexxx+wexyy+wexzz) +an2*(wexxy+weyyy+weyzz) +an3*(wexxz+weyyz+wezzz) )*(kappa1*c1**2 - kappa2*c2**2)
-                                                          f(3) = f(3) - weLapSq*( c1**4 - c2**4)
+                                                          f(1) = f(1) - ( weLap*( c1**2 - c2**2) - (betaw1-betaw2)*weI )
+                                                          f(2) = f(2) - ( ( an1*(wexxx+wexyy+wexzz) +an2*(wexxy+weyyy+weyzz) +an3*(wexxz+weyyz+wezzz) )*(kappa1*c1**2 - kappa2*c2**2) -(an1*wex+an2*wey+an3*wez)*(kappa1*betaw1 - kappa2*betaw2) )
+                                                          f(3) = f(3) - ( weLapSq*( c1**4 - c2**4) - 2.*weLap*(c1**2*betaw1 - c2**2*betaw2) + (betawSq1-betawSq2)*weI )
                                                       end if   
                                                 do n=0,3
                                                     f0(n)=f(n)
@@ -7154,11 +7172,19 @@
                                                             t318 = (t72*t32+aj2sz*t48)*ww2ssst+(2*aj2sz*aj2sy*aj2syz+aj2sz*t125+aj2szz*t32)*ww2sss+(aj2sz*t148+t110*t32)*ww2rsss+(aj2sz*t200+aj2tzz*t32+2*t203*aj2sy+aj2tz*t125+aj2sz*t208+2*aj2tz*aj2sy*aj2syz)*ww2sst+(aj2rz*t221+aj2rz*t224+2*t1*aj2ryz+aj2tzz*t28+2*t229*aj2ry+aj2tz*t82)*ww2rrt+(aj2rz*t48+aj2tz*t148+aj2sz*t8)*ww2rsst+(2*aj2rzz*aj2ry*aj2sy+aj2szz*t28+aj2rz*t137+aj2rz*t140+2*t145*aj2ryz+aj2sz*t82)*ww2rrs+(2*aj2tzz*aj2ry*aj2sy+2*t203*aj2ry+2*t229*aj2sy+aj2tz*t140+aj2rz*t208+aj2sz*t221+aj2rz*t200+aj2tz*t137+aj2sz*t224)*ww2rst+(2*t266+aj2tzz*aj2tyy+2*aj2tyzz*aj2ty+2*aj2tz*aj2tyyz)*ww2tt+aj2ryyzz*ww2r+aj2syyzz*ww2s+aj2tyyzz*ww2t+(t66*t28+aj2rz*t282)*ww2rrrt+(aj2tz*t208+aj2sz*t170+aj2szz*t13+aj2tz*t200+2*aj2sz*aj2tyz*aj2ty+2*t293*aj2sy)*ww2stt+(aj2tz*t224+aj2rzz*t13+aj2tz*t221+2*t293*aj2ry+2*aj2rz*aj2tyz*aj2ty+aj2rz*t170)*ww2rtt+(aj2rz*t15+aj2tz*t282)*ww2rrtt+(aj2rz*t8+aj2sz*t282+aj2tz*t115)*ww2rrst
                                                             w2yyzz = t178+t318
                                                         w2LapSq = w2xxxx + w2yyyy + w2zzzz + 2.*( w2xxyy + w2xxzz + w2yyzz )
+                           ! With the linear term -betaw*w (L = c^2 Lap - betaw)  *new* Dec 10, 2026
+                           !    [ kappa w.n ] = 0
+                           !    [ c^2 Lap(w) - betaw w ] = 0
+                           !    [ kappa ( c^2 Lap(w).n - betaw w.n ) ] = 0
+                           !    [ c^4 LapSq(w) - 2 betaw c^2 Lap(w) + betaw^2 w ] = 0
+                           ! The betaw w.n and betaw c^2 Lap(w) terms use the same approximations as in f(0) and f(1) so that the
+                           ! coefficients of the ghost values are betaw times those in f(0) and f(1) (see addBetawToMatrixOrder4).
+                                                      wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                              ! -- 3D -- *new* Nov 25, 2026
                                                           f(0)=(an1*w1x+an2*w1y+an3*w1z)*kappa1 - (an1*w2x+an2*w2y+an3*w2z)*kappa2
-                                                          f(1)=w1Lap*c1**2 - w2Lap*c2**2
-                                                          f(2)=( an1*(w1xxx+w1xyy+w1xzz) +an2*(w1xxy+w1yyy+w1yzz) +an3*(w1xxz+w1yyz+w1zzz) )*kappa1*c1**2 - ( an1*(w2xxx+w2xyy+w2xzz) +an2*(w2xxy+w2yyy+w2yzz) +an3*(w2xxz+w2yyz+w2zzz) )*kappa2*c2**2
-                                                          f(3)=w1LapSq*c1**4 - w2LapSq*c2**4
+                                                          f(1)=w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+                                                          f(2)=( an1*(w1xxx+w1xyy+w1xzz) +an2*(w1xxy+w1yyy+w1yzz) +an3*(w1xxz+w1yyz+w1zzz) )*kappa1*c1**2 - ( an1*(w2xxx+w2xyy+w2xzz) +an2*(w2xxy+w2yyy+w2yzz) +an3*(w2xxz+w2yyz+w2zzz) )*kappa2*c2**2 -( (an1*w1x+an2*w1y+an3*w1z)*kappa1*betaw1 - (an1*w2x+an2*w2y+an3*w2z)*kappa2*betaw2 )
+                                                          f(3)=w1LapSq*c1**4 - w2LapSq*c2**4 -2.*( w1Lap*c1**2*betaw1 - w2Lap*c2**2*betaw2 ) + (betawSq1-betawSq2)*wI
                                                           if( twilightZone.eq.1 )then
                                                               xe0=xy1(i1,i2,i3,0)
                                                               ye0=xy1(i1,i2,i3,1)
@@ -7184,12 +7210,13 @@
                                                               call ogderiv(ep, 0,2,2,0, xe0,ye0,ze0,t, hz, wexxyy )
                                                               call ogderiv(ep, 0,2,0,2, xe0,ye0,ze0,t, hz, wexxzz )
                                                               call ogderiv(ep, 0,0,2,2, xe0,ye0,ze0,t, hz, weyyzz )
+                                                              call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t, hz, weI )
                                                               weLap = wexx + weyy + wezz
                                                               weLapSq = wexxxx + weyyyy + wezzzz + 2.*( wexxyy + wexxzz + weyyzz )
                                                               f(0) = f(0) - (an1*wex+an2*wey+an3*wez)*(kappa1 - kappa2)
-                                                              f(1) = f(1) - ( weLap )*( c1**2 - c2**2)
-                                                              f(2) = f(2) - ( an1*(wexxx+wexyy+wexzz) +an2*(wexxy+weyyy+weyzz) +an3*(wexxz+weyyz+wezzz) )*(kappa1*c1**2 - kappa2*c2**2)
-                                                              f(3) = f(3) - weLapSq*( c1**4 - c2**4)
+                                                              f(1) = f(1) - ( weLap*( c1**2 - c2**2) - (betaw1-betaw2)*weI )
+                                                              f(2) = f(2) - ( ( an1*(wexxx+wexyy+wexzz) +an2*(wexxy+weyyy+weyzz) +an3*(wexxz+weyyz+wezzz) )*(kappa1*c1**2 - kappa2*c2**2) -(an1*wex+an2*wey+an3*wez)*(kappa1*betaw1 - kappa2*betaw2) )
+                                                              f(3) = f(3) - ( weLapSq*( c1**4 - c2**4) - 2.*weLap*(c1**2*betaw1 - c2**2*betaw2) + (betawSq1-betawSq2)*weI )
                                                           end if   
                                                     do m1=0,3
                                                         aa4(m1,m2,0,nn)=(f(m1)-f0(m1))/delta
@@ -9929,11 +9956,19 @@
                                                     t318 = (t72*t32+aj2sz*t48)*ww2ssst+(2*aj2sz*aj2sy*aj2syz+aj2sz*t125+aj2szz*t32)*ww2sss+(aj2sz*t148+t110*t32)*ww2rsss+(aj2sz*t200+aj2tzz*t32+2*t203*aj2sy+aj2tz*t125+aj2sz*t208+2*aj2tz*aj2sy*aj2syz)*ww2sst+(aj2rz*t221+aj2rz*t224+2*t1*aj2ryz+aj2tzz*t28+2*t229*aj2ry+aj2tz*t82)*ww2rrt+(aj2rz*t48+aj2tz*t148+aj2sz*t8)*ww2rsst+(2*aj2rzz*aj2ry*aj2sy+aj2szz*t28+aj2rz*t137+aj2rz*t140+2*t145*aj2ryz+aj2sz*t82)*ww2rrs+(2*aj2tzz*aj2ry*aj2sy+2*t203*aj2ry+2*t229*aj2sy+aj2tz*t140+aj2rz*t208+aj2sz*t221+aj2rz*t200+aj2tz*t137+aj2sz*t224)*ww2rst+(2*t266+aj2tzz*aj2tyy+2*aj2tyzz*aj2ty+2*aj2tz*aj2tyyz)*ww2tt+aj2ryyzz*ww2r+aj2syyzz*ww2s+aj2tyyzz*ww2t+(t66*t28+aj2rz*t282)*ww2rrrt+(aj2tz*t208+aj2sz*t170+aj2szz*t13+aj2tz*t200+2*aj2sz*aj2tyz*aj2ty+2*t293*aj2sy)*ww2stt+(aj2tz*t224+aj2rzz*t13+aj2tz*t221+2*t293*aj2ry+2*aj2rz*aj2tyz*aj2ty+aj2rz*t170)*ww2rtt+(aj2rz*t15+aj2tz*t282)*ww2rrtt+(aj2rz*t8+aj2sz*t282+aj2tz*t115)*ww2rrst
                                                     w2yyzz = t178+t318
                                                 w2LapSq = w2xxxx + w2yyyy + w2zzzz + 2.*( w2xxyy + w2xxzz + w2yyzz )
+                       ! With the linear term -betaw*w (L = c^2 Lap - betaw)  *new* Dec 10, 2026
+                       !    [ kappa w.n ] = 0
+                       !    [ c^2 Lap(w) - betaw w ] = 0
+                       !    [ kappa ( c^2 Lap(w).n - betaw w.n ) ] = 0
+                       !    [ c^4 LapSq(w) - 2 betaw c^2 Lap(w) + betaw^2 w ] = 0
+                       ! The betaw w.n and betaw c^2 Lap(w) terms use the same approximations as in f(0) and f(1) so that the
+                       ! coefficients of the ghost values are betaw times those in f(0) and f(1) (see addBetawToMatrixOrder4).
+                                              wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                          ! -- 3D -- *new* Nov 25, 2026
                                                   f(0)=(an1*w1x+an2*w1y+an3*w1z)*kappa1 - (an1*w2x+an2*w2y+an3*w2z)*kappa2
-                                                  f(1)=w1Lap*c1**2 - w2Lap*c2**2
-                                                  f(2)=( an1*(w1xxx+w1xyy+w1xzz) +an2*(w1xxy+w1yyy+w1yzz) +an3*(w1xxz+w1yyz+w1zzz) )*kappa1*c1**2 - ( an1*(w2xxx+w2xyy+w2xzz) +an2*(w2xxy+w2yyy+w2yzz) +an3*(w2xxz+w2yyz+w2zzz) )*kappa2*c2**2
-                                                  f(3)=w1LapSq*c1**4 - w2LapSq*c2**4
+                                                  f(1)=w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+                                                  f(2)=( an1*(w1xxx+w1xyy+w1xzz) +an2*(w1xxy+w1yyy+w1yzz) +an3*(w1xxz+w1yyz+w1zzz) )*kappa1*c1**2 - ( an1*(w2xxx+w2xyy+w2xzz) +an2*(w2xxy+w2yyy+w2yzz) +an3*(w2xxz+w2yyz+w2zzz) )*kappa2*c2**2 -( (an1*w1x+an2*w1y+an3*w1z)*kappa1*betaw1 - (an1*w2x+an2*w2y+an3*w2z)*kappa2*betaw2 )
+                                                  f(3)=w1LapSq*c1**4 - w2LapSq*c2**4 -2.*( w1Lap*c1**2*betaw1 - w2Lap*c2**2*betaw2 ) + (betawSq1-betawSq2)*wI
                                                   if( twilightZone.eq.1 )then
                                                       xe0=xy1(i1,i2,i3,0)
                                                       ye0=xy1(i1,i2,i3,1)
@@ -9959,12 +9994,13 @@
                                                       call ogderiv(ep, 0,2,2,0, xe0,ye0,ze0,t, hz, wexxyy )
                                                       call ogderiv(ep, 0,2,0,2, xe0,ye0,ze0,t, hz, wexxzz )
                                                       call ogderiv(ep, 0,0,2,2, xe0,ye0,ze0,t, hz, weyyzz )
+                                                      call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t, hz, weI )
                                                       weLap = wexx + weyy + wezz
                                                       weLapSq = wexxxx + weyyyy + wezzzz + 2.*( wexxyy + wexxzz + weyyzz )
                                                       f(0) = f(0) - (an1*wex+an2*wey+an3*wez)*(kappa1 - kappa2)
-                                                      f(1) = f(1) - ( weLap )*( c1**2 - c2**2)
-                                                      f(2) = f(2) - ( an1*(wexxx+wexyy+wexzz) +an2*(wexxy+weyyy+weyzz) +an3*(wexxz+weyyz+wezzz) )*(kappa1*c1**2 - kappa2*c2**2)
-                                                      f(3) = f(3) - weLapSq*( c1**4 - c2**4)
+                                                      f(1) = f(1) - ( weLap*( c1**2 - c2**2) - (betaw1-betaw2)*weI )
+                                                      f(2) = f(2) - ( ( an1*(wexxx+wexyy+wexzz) +an2*(wexxy+weyyy+weyzz) +an3*(wexxz+weyyz+wezzz) )*(kappa1*c1**2 - kappa2*c2**2) -(an1*wex+an2*wey+an3*wez)*(kappa1*betaw1 - kappa2*betaw2) )
+                                                      f(3) = f(3) - ( weLapSq*( c1**4 - c2**4) - 2.*weLap*(c1**2*betaw1 - c2**2*betaw2) + (betawSq1-betawSq2)*weI )
                                                   end if   
                       ! subtract off the contributions from the wrong values at the ghost points:
                                             do n=0,3

@@ -1,5 +1,31 @@
 
 ********************************************************
+***** Thurs Dec 10, 2026
+
+-------- ADDing linear term (Klein Gordon equation) and fixing damping terms for interfaces -------
+
+I'd start with item 1: add the β_w terms to the order-2 interface conditions for explicit time stepping, in this order:
+
+1. Add guards first (small, prevents silent wrong answers):
+   - Stop with an error if dampd differs between two domains that share an interface.
+   - Stop with an error if damping is turned on with order-4 interfaces. That is the gap I flagged earlier: the [u_tttt] condition's damping terms are missing even when d is the same on both sides.
+   - Stop with an error if β_w ≠ 0 with interfaces, until the next two steps are in.
+2. Build an exact two-domain solution to test against. Twilight zone can't detect the missing interface terms, so we need something independent. The Klein–Gordon plane wave across a flat interface is the cleanest choice:
+   - On each side, u = A e^{i(kx − ωt)} with ω² = c_d²k_d² + β_{w,d}.
+   - Match the solutions across the interface (continuity of u and κu_x) to get the reflected and transmitted amplitudes.
+   - It goes in userDefinedKnownSolution and can run on the twoSquares and twoNonSquares grids.
+   - I'd build this before changing the interface code: it should show the current code converging at the wrong rate when β_w jumps, which proves the test works.
+3. Order-2 β_w interface term: impose [c²Δ_h U] = [β_w] U_I − [f] in the interface routine, and give the twilight-zone forcing the matching β_w term.
+   - Check that the exact-solution test now converges at second order.
+   - Check that the existing interface tests are unchanged, since the term vanishes when [β_w] = 0.
+4. Order 4: add the β_w terms to [κc²∂ₙΔu] and the [u_tttt] condition, and the matching twilight-zone corrections. Then check the convergence rate with the same exact solution.
+5. Regression tests for the order-2 and order-4 interface cases, then update the "Phase 1 status" in the doc.
+
+Damping jumps and implicit time stepping would come after that, as already laid out in the doc.
+
+
+
+********************************************************
 ***** Wed Dec 9, 2026
 
 ----------------- Multi domain deflation --------

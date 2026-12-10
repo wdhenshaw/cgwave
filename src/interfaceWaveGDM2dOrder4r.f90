@@ -66,6 +66,7 @@
               real dx1(0:2),dr1(0:2),dx2(0:2),dr2(0:2)
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
+              Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -536,6 +537,11 @@
        ! rpar(23) : maxFinalResidual : return value 
               relativeErrorTolerance = rpar(24)
               absoluteErrorTolerance = rpar(25)
+       ! linear term -betaw*u in each domain: the interface conditions include the [betaw] terms  *new* Dec 10, 2026
+              betaw1                 = rpar(26)
+              betaw2                 = rpar(27)
+              betawSq1=betaw1**2
+              betawSq2=betaw2**2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2

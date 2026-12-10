@@ -596,6 +596,25 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
         const Real kappa2 = kappa(domain2);    
         const Real c2     =    cd(domain2);
 
+    // ---- Damping: the interface conditions do not yet include the term [d]*u_t,I (see the section "Interface conditions
+    //      for non-dispersive materials with damping and the linear term" in cgWave.pdf). If d is the same on both sides
+    //      the current conditions are correct. With twilight-zone the current conditions are satisfied by the exact
+    //      solution (consistent). The [betaw] terms of the linear term are included (interfaceWave.bf90).
+    //      *new* Dec 10, 2026
+        if( forcingOption!=twilightZoneForcing )
+        {
+            const RealArray & dampd = dbase.get<RealArray>("dampd");
+            if( dampd(domain1)!=dampd(domain2) )
+            {
+                printF("CgWave::assignInterfaceBoundaryConditions:ERROR: damp jumps across the interface between\n"
+                              "  domain %d (damp=%g) and domain %d (damp=%g).\n"
+                              "  The interface conditions for a jump in damp are not implemented yet.\n"
+                              "  Use the same value of damp in both domains.\n",
+                              domain1,dampd(domain1),domain2,dampd(domain2));
+                OV_ABORT("ERROR");
+            }
+        }
+
         if( debug & 4 )
             printF("Assign interface values for (grid1,side1,dir1,c1,kappa1)=(%d,%d,%d,%9.3e,%9.3e) and (grid2,side2,dir2,c2,kappa2)=(%d,%d,%d,%9.3e,%9.3e)\n",
                         grid1,side1,dir1,c1,kappa1, grid2,side2,dir2,c2,kappa2 );
@@ -1046,7 +1065,9 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                     0., // return value averageInterfaceConvergenceRate
                     0.,  // return value maxFinalResidual
                     rtolForInterfaceIterations,
-                    atolForInterfaceIterations
+                    atolForInterfaceIterations,
+                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
+                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid2))   // rpar[27] : betaw2
                 };
         // work space: 
                 real *rwk=interface.rwk;
@@ -1196,7 +1217,9 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                     0., // return value averageInterfaceConvergenceRate
                     0.,  // return value maxFinalResidual
                     rtolForInterfaceIterations,
-                    atolForInterfaceIterations
+                    atolForInterfaceIterations,
+                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
+                    dbase.get<RealArray>("betaw")(cg.domainNumber(grid2))   // rpar[27] : betaw2
                 };
         // work space: 
                 real *rwk=interface.rwk;
@@ -1345,7 +1368,9 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
                 0., // return value averageInterfaceConvergenceRate
                 0.,  // return value maxFinalResidual
                 rtolForInterfaceIterations,
-                atolForInterfaceIterations
+                atolForInterfaceIterations,
+                dbase.get<RealArray>("betaw")(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
+                dbase.get<RealArray>("betaw")(cg.domainNumber(grid2))   // rpar[27] : betaw2
             };
       // work space: 
             real *rwk=interface.rwk;

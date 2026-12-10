@@ -9,9 +9,11 @@
 ! --------------------------------------------------------------------------
 #beginMacro eval3dJumpOrder2()
 
+ ! [ kappa w.n ] = 0,  [ c^2 Lap(w) - betaw w ] = 0  (linear term -betaw*w)  *new* Dec 10, 2026
+ wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
  f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -\
         (an1*w2x+an2*w2y+an3*w2z)*kappa2
- f(1) = w1Lap*c1**2 - w2Lap*c2**2
+ f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
 
  ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
 
@@ -23,9 +25,10 @@
    call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wexx )
    call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weyy )
    call ogderiv(ep, 0,0,0,2, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wezz )
+   call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
    weLap = wexx + weyy + wezz
    f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
-   f(1) = f(1) - ( weLap )*( c1**2 - c2**2 )
+   f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
  end if
 
 #endMacro
@@ -294,6 +297,8 @@
   a4h(3,2) = aLapSq1*c1**4
   a4h(3,1) =-bLapSq0*c2**4
   a4h(3,3) =-bLapSq1*c2**4
+
+  addBetawToMatrixOrder4(a4h(0,m2),a4h(1,m2),a4h(2,m2),a4h(3,m2))
 
   do m2=0,3
     do m1=0,3

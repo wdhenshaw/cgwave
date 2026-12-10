@@ -984,7 +984,7 @@
 ! ----------------------------------------------------------------------------
 !  MACRO: Eval jump conditions for Hz, 2D, 2nd-order
 !  [ kappa*w.n  ] = 0
-!  [ c^2*Lap(w) ] = 0
+!  [ c^2*Lap(w) - betaw*w ] = 0   (linear term -betaw*w: [c^2 Lap(w)] = [betaw] w_I )  *new* Dec 10, 2026
 ! ----------------------------------------------------------------------------
 
 
@@ -1045,6 +1045,14 @@
 ! Macro: Assign interface ghost values, DIM=2, ORDER=4, GRID=Rectangular
 ! 
 ! --------------------------------------------------------------------------
+! --------------------------------------------------------------------------
+! Macro: add the linear term (-betaw*w) contributions to the order-4 interface matrix  *new* Dec 10, 2026
+!   row 2:  [ kappa ( c^2 Lap(w).n - betaw w.n ) ]        -> row2 -= betaw*row0  (on each side)
+!   row 3:  [ c^4 LapSq(w) - 2 betaw c^2 Lap(w) + ... ]   -> row3 -= 2*betaw*row1
+!   Columns: 0=w1(-1), 1=w2(-1), 2=w1(-2), 3=w2(-2)  (even columns: side 1, odd columns: side 2)
+!   See evalMagneticFieldJumpOrder4.
+! --------------------------------------------------------------------------
+
 
 ! --------------------------------------------------------------------------
 ! Macro: Evaluate the jump conditions in 2D, order=4

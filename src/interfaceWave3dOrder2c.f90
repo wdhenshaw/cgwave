@@ -66,6 +66,7 @@
               real dx1(0:2),dr1(0:2),dx2(0:2),dr2(0:2)
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
+              Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -536,6 +537,11 @@
        ! rpar(23) : maxFinalResidual : return value 
               relativeErrorTolerance = rpar(24)
               absoluteErrorTolerance = rpar(25)
+       ! linear term -betaw*u in each domain: the interface conditions include the [betaw] terms  *new* Dec 10, 2026
+              betaw1                 = rpar(26)
+              betaw2                 = rpar(27)
+              betawSq1=betaw1**2
+              betawSq2=betaw2**2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2
@@ -1541,8 +1547,10 @@
                                                   t14 = aj2tz**2
                                                   w2zz = t1*ww2rr+2*aj2rz*aj2sz*ww2rs+t6*ww2ss+2*aj2rz*aj2tz*ww2rt+2*aj2sz*aj2tz*ww2st+t14*ww2tt+aj2rzz*ww2r+aj2szz*ww2s+aj2tzz*ww2t
                                               w2Lap = w2xx+ w2yy+ w2zz
+                      ! [ kappa w.n ] = 0,  [ c^2 Lap(w) - betaw w ] = 0  (linear term -betaw*w)  *new* Dec 10, 2026
+                                            wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                                             f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
-                                            f(1) = w1Lap*c1**2 - w2Lap*c2**2
+                                            f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
                       ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
                                             if( twilightZone.eq.1 )then
                                                 call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
@@ -1551,9 +1559,10 @@
                                                 call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wexx )
                                                 call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weyy )
                                                 call ogderiv(ep, 0,0,0,2, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wezz )
+                                                call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
                                                 weLap = wexx + weyy + wezz
                                                 f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
-                                                f(1) = f(1) - ( weLap )*( c1**2 - c2**2 )
+                                                f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
                                             end if
                                           rxx1(0,0,0)=aj1rxx
                                           rxx1(0,1,1)=aj1ryy

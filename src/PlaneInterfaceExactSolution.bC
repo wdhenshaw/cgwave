@@ -54,6 +54,9 @@ PlaneInterfaceExactSolution()
   // GDM parameters gdm0(0:3,m), gdm1(0:3,m) = [a0,a1,b0,b1] for polarization vector m (left,right)
   dbase.put<RealArray>("gdm0");
   dbase.put<RealArray>("gdm1");
+  // damping d and linear term betaw (non-dispersive only):  rho u_tt = kappa Delta(u) - rho d u_t - rho betaw u
+  LocalReal *dampd = dbase.put<LocalReal[2]>("damp");   dampd[0]=0.; dampd[1]=0.;
+  LocalReal *betaw = dbase.put<LocalReal[2]>("betaw");  betaw[0]=0.; betaw[1]=0.;
 
   // solution parameters:
   dbase.put<LocalComplex>("s");          // time dependence exp(s*t)
@@ -76,6 +79,23 @@ PlaneInterfaceExactSolution::
 {
 }
 
+
+// ===============================================================================
+/// \brief Set the damping and linear term coefficients (non-dispersive materials only).
+///      rho u_tt = kappa Delta(u) - rho d u_t - rho betaw u
+/// \param d0,betaw0 (input) : left domain (0)
+/// \param d1,betaw1 (input) : right domain (1)
+/// \note Call this before initialize.  *new* Dec 10, 2026
+// ===============================================================================
+int PlaneInterfaceExactSolution::
+setDampingAndLinearTerm( LocalReal d0, LocalReal betaw0, LocalReal d1, LocalReal betaw1 )
+{
+  LocalReal *dampd = dbase.get<LocalReal[2]>("damp");
+  LocalReal *betaw = dbase.get<LocalReal[2]>("betaw");
+  dampd[0]=d0; betaw[0]=betaw0;
+  dampd[1]=d1; betaw[1]=betaw1;
+  return 0;
+}
 
 // ===============================================================================
 /// \brief Initialize the plane material interface solution.
@@ -203,7 +223,34 @@ initialize( CompositeGrid & cg,
   LocalReal kRr,kRi;
   dmp2.evaluateComplexWaveNumber( c[1],sr,si, kRr,kRi, chir,chii,chiSumr,chiSumi );
   for( int m=0; m<npv[1]; m++ ){ chi1[m]=LocalComplex(chir[m],chii[m]); chiSum[1]+=chi1[m]; }
-  const LocalComplex kR(kRr,kRi);
+  LocalComplex kR(kRr,kRi);
+
+  // ---- Damping and linear term (non-dispersive only)  *new* Dec 10, 2026 ----
+  //   dispersion relation:  s^2 + d s + betaw + c^2 k.k = 0
+  const LocalReal *dampd = dbase.get<LocalReal[2]>("damp");
+  const LocalReal *betaw = dbase.get<LocalReal[2]>("betaw");
+  if( dampd[0]!=0. || dampd[1]!=0. || betaw[0]!=0. || betaw[1]!=0. )
+  {
+    if( npv[0]>0 || npv[1]>0 )
+    {
+      printF("PlaneInterfaceExactSolution::initialize:ERROR: damping and the linear term betaw are only supported for\n"
+             " non-dispersive materials.\n");
+      OV_ABORT("error");
+    }
+    // Left domain: choose the root s with the same sign of Im(s) as the undamped root (from above)
+    const LocalComplex disc = std::sqrt( LocalComplex(dampd[0]*dampd[0] - 4.*(betaw[0]+SQR(c[0]*kNorm)),0.) );
+    const LocalComplex sp = .5*(-dampd[0]+disc), sm = .5*(-dampd[0]-disc);
+    if( std::imag(sp)==0. && std::imag(sm)==0. )
+    {
+      printF("PlaneInterfaceExactSolution::initialize:ERROR: the incident wave is over-damped (d^2 >= 4(betaw+c^2k^2)):\n"
+             " d=%g, betaw=%g, c=%g, |k|=%g.\n",dampd[0],betaw[0],c[0],kNorm);
+      OV_ABORT("error");
+    }
+    s = (std::imag(sp)*std::imag(s) > 0.) ? sp : sm;
+    // Right domain:  c1^2 kR^2 = -( s^2 + d1 s + betaw1 )
+    const LocalComplex kRSq = -( s*s + dampd[1]*s + betaw[1] )/(c[1]*c[1]);
+    kR = std::sqrt( kRSq );
+  }
   // normal component of the transmitted wave vector (principal square root):
   const LocalComplex kRn = std::sqrt( kR*kR - ktanSq );
 
@@ -292,6 +339,9 @@ display() const
     printF(" domain %d: rho=%g kappa=%g c=%g alphaP=%g numberOfPolarizationVectors=%d chiSum=(%12.4e,%12.4e) eta=(%12.4e,%12.4e)\n",
            side,rho[side],kappa[side],c[side],alphaP[side],npv[side],
            std::real(chiSum[side]),std::imag(chiSum[side]),std::real(eta[side]),std::imag(eta[side]));
+  const LocalReal *dampd = dbase.get<LocalReal[2]>("damp");
+  const LocalReal *betaw = dbase.get<LocalReal[2]>("betaw");
+  printF(" damping d=[%g,%g], linear term betaw=[%g,%g]\n",dampd[0],dampd[1],betaw[0],betaw[1]);
   printF(" s=(%16.10e,%16.10e)\n",std::real(s),std::imag(s));
   printF(" k (incident)    =(%12.4e,%12.4e)(%12.4e,%12.4e)(%12.4e,%12.4e)\n",
          std::real(ki[0]),std::imag(ki[0]),std::real(ki[1]),std::imag(ki[1]),std::real(ki[2]),std::imag(ki[2]));
@@ -490,6 +540,8 @@ check()
   const ComplexVector & kr = dbase.get<ComplexVector>("kr");
   const ComplexVector & kt = dbase.get<ComplexVector>("kt");
   const ComplexVector & chiSum = dbase.get<ComplexVector>("chiSum");
+  const LocalReal *dampd = dbase.get<LocalReal[2]>("damp");
+  const LocalReal *betaw = dbase.get<LocalReal[2]>("betaw");
 
   printF("------------ PlaneInterfaceExactSolution::check ------------\n");
 
@@ -499,7 +551,7 @@ check()
 #define CHECK(name,err) { aString name_=(name); LocalReal err_=(err); maxErr=max(maxErr,err_); if( err_>tol ) numberOfFailures++; \
                           printF(" %-40s : relative error = %9.2e %s\n",(const char*)name_,err_,(err_>tol ? "**FAILED**" : "")); }
 
-  // --- dispersion relations: s^2 (1+chiSum) + c^2 k.k = 0 ---
+  // --- dispersion relations: s^2 (1+chiSum) + d s + betaw + c^2 k.k = 0 ---
   {
     const ComplexVector *kvs[3] = { &ki, &kr, &kt };
     const char *names[3] = {"dispersion relation: incident wave","dispersion relation: reflected wave",
@@ -508,8 +560,8 @@ check()
     {
       const int side = w<2 ? 0 : 1;
       const LocalComplex *kk = &(*kvs[w])[0];
-      LocalComplex a = s*s*(1.+chiSum[side]), b = c[side]*c[side]*cdot(kk,kk);
-      CHECK(names[w], std::abs(a+b)/(std::abs(a)+std::abs(b)) );
+      LocalComplex a = s*s*(1.+chiSum[side]) + dampd[side]*s + betaw[side], b = c[side]*c[side]*cdot(kk,kk);
+      CHECK(names[w], std::abs(a+b)/(std::abs(s*s)+std::abs(b)) );
     }
   }
 
@@ -573,8 +625,8 @@ check()
       lap += D2(uv[0],uv[1],uv[2],uv[3],uv[4]);
     }
 
-    // rho u_tt + rho alphaP P_tt - kappa Delta(u) = 0
-    LocalComplex res = rho[side]*uDDot + rho[side]*alphaP[side]*PDDot - kappa[side]*lap;
+    // rho u_tt + rho alphaP P_tt + rho d u_t + rho betaw u - kappa Delta(u) = 0
+    LocalComplex res = rho[side]*uDDot + rho[side]*alphaP[side]*PDDot + rho[side]*(dampd[side]*uDot + betaw[side]*u) - kappa[side]*lap;
     CHECK( sPrintF("PDE for u: domain %d",side), std::abs(res)/(std::abs(kappa[side]*lap)) );
 
     // the time derivative from evalComplex should match the finite difference approximation:
