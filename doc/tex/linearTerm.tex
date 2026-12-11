@@ -935,8 +935,19 @@ The errors on \texttt{twoNonBoxesInterface} (e1, e2) are the same.
 \end{tabular}
 \end{center}
 Both are fourth order. To $t=10$ (CFL$=0.9$, $d=[0,0]$, $[0,20]$, $[20,0]$, with and without upwinding) the errors stay below 4e-4 (factor 1) and 6e-5 (factor 2).
-For the sphere (\texttt{solidSphereInABox}, overset grid, with upwinding, CFL$=0.9$) the errors at $t=0.5$ on e3 and e4 are 6.2e-4, 4.0e-4 (option 0 and option 1, $d=0$) and 5.8e-4, 3.9e-4 (option 1, $d=[0,20]$).
-At $t=5$ on e3 the errors are 2.2e-4 (option 0, $d=0$) and 1.6e-4 (option 1, $d=[0,20]$), and 4 iterations instead of 1 makes no difference.
+
+\textbf{Sphere in a box, 3D} (\texttt{solidSphereInABox}, order 4, overset grid, trigonometric twilight zone, with upwinding, CFL$=0.9$):
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|} \hline
+  sphere interface              & e3, $t=0.5$ & e4, $t=0.5$ & e3, $t=5$ \\ \hline
+  option 0, $d=[0,0]$           & 6.20e-4     & 3.95e-4     & 2.20e-4   \\
+  option 1, $d=[0,0]$           & 6.23e-4     & 3.97e-4     &           \\
+  option 1, $d=[0,20]$          & 5.83e-4     & 3.87e-4     & 1.58e-4   \\ \hline
+\end{tabular}
+\end{center}
+Using 4 iterations instead of 1 makes no difference (1.58e-4 at $t=5$).
+This is the first grid with overset grids on the interface itself: the sphere is covered by three patches, so there are interpolation points on the interface.
+The iterations of the discrete conditions do not interpolate between passes, which would be needed to iterate properly. This should be looked at further in future work.
 
 \textbf{Long times and small time-steps.}
 \begin{itemize}
