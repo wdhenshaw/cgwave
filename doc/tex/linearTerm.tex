@@ -729,7 +729,7 @@ Phase 4 and could be done earlier).
 % ---------------------------------------------------------------------------------------------------
 \subsection{Plan: discrete (implicit-style) interface conditions for explicit time-stepping} \label{sec:linearTermExplicitInterfaceOption}
 
-(Plan, Dec 11, 2026. Steps 0, 1 and 2 are done, see below.) The interface conditions used with implicit time-stepping and the direct Helmholtz solver
+(Plan, Dec 11, 2026. All steps are done, the results follow each step.) The interface conditions used with implicit time-stepping and the direct Helmholtz solver
 (Section~\ref{sec:implicitInterfaces}) are $[u]=0$, $[\kappa\p_\nv u]=0$ and the interior scheme on both sides of the interface; at fourth order the
 second ghost line is extrapolated (order 5) and no compatibility conditions are used. The plan is to add these conditions as an option for explicit time-stepping
 with \texttt{orderInTime=2}, mainly to support a jump in $d$ at fourth order.
@@ -912,6 +912,43 @@ Regression tests: \texttt{checkWave}: \texttt{two[Non]Squares/BoxesOrder4DiscInt
   \item WaveHoltz with explicit time-stepping compared to the direct solver at fourth order: they now differ by the truncation error (Section~\ref{sec:linearTermWaveHoltz}),
         and should agree to the solver tolerance with option 1, since the interface equations are the same. This is the sharpest test.
 \end{itemize}
+
+\mni\textbf{Step 3 results (Dec 11, 2026).} Further runs with the discrete conditions at fourth order, in addition to those given for step 2.
+The plane-interface runs use $\rho=[1,2]$, $\kappa=[2,3]$, $\beta_w=0$, and the trigonometric twilight-zone runs use $\rho=[1,2]$, $\kappa=[1,3]$.
+
+\textbf{Plane interface, 3D} ($k_z=1$, CFL$=0.1$, $t=0.5$, no upwinding), \texttt{twoBoxesInterface}:
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|} \hline
+  option 1     & e1      & e2      & e4      \\ \hline
+  $d=[0,2]$    & 1.32e-2 & 5.24e-4 & 5.26e-5 \\
+  $d=[0,20]$   & 2.90e-2 & 2.98e-3 & 2.23e-4 \\ \hline
+\end{tabular}
+\end{center}
+The errors on \texttt{twoNonBoxesInterface} (e1, e2) are the same.
+
+\textbf{Curved interfaces, 3D} (trigonometric twilight zone). Two cylindrical shells with no overlap (\texttt{doc/codes/cylinderInterfaceGrid.cmd}), $t=0.2$, CFL$=0.1$, no upwinding:
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|} \hline
+  cylinder interface            & factor 1 & factor 2 & factor 4 \\ \hline
+  option 0, $d=[0,0]$           & 4.32e-4  & 2.88e-5  & 1.80e-6  \\
+  option 1, $d=[0,20]$          & 1.99e-4  & 1.31e-5  & 8.05e-7  \\ \hline
+\end{tabular}
+\end{center}
+Both are fourth order. To $t=10$ (CFL$=0.9$, $d=[0,0]$, $[0,20]$, $[20,0]$, with and without upwinding) the errors stay below 4e-4 (factor 1) and 6e-5 (factor 2).
+For the sphere (\texttt{solidSphereInABox}, overset grid, with upwinding, CFL$=0.9$) the errors at $t=0.5$ on e3 and e4 are 6.2e-4, 4.0e-4 (option 0 and option 1, $d=0$) and 5.8e-4, 3.9e-4 (option 1, $d=[0,20]$).
+At $t=5$ on e3 the errors are 2.2e-4 (option 0, $d=0$) and 1.6e-4 (option 1, $d=[0,20]$), and 4 iterations instead of 1 makes no difference.
+
+\textbf{Long times and small time-steps.}
+\begin{itemize}
+  \item Plane interface, \texttt{twoSquaresInterfacee2}, CFL$=0.9$: with option 1 the solutions are bounded to $t=100$ for $d=[0,0]$, $[0,20]$, $[0,50]$, $[20,0]$, $[5,1]$, with and without upwinding
+        (errors 0.02--0.33 without upwinding where the exact solution has not decayed below this; these are mostly from the second-order time-stepping). With option 0, $d=0$ and no upwinding the solution blows up (3.5e9).
+  \item Small time-step, CFL$=0.02$, $t=2$: errors 3.8e-3 ($d=[0,20]$) and 6.4e-3 ($d=[0,50]$).
+  \item Disk (\texttt{innerOuterFixede2}, overset grid), $t=40$, CFL$=0.9$: without upwinding the solutions blow up with both options (as expected for overset grids; the cause was not isolated). With upwinding and option 1 the errors are
+        4.5e-4, 9.0e-5 and 2.8e-4 for $d=[0,0]$, $[0,20]$ and $[20,0]$.
+\end{itemize}
+
+\textbf{Conclusion.} With option 1 a jump in the damping is supported at fourth order with \texttt{orderInTime=2}. Upwinding is needed on overset grids, as usual. Remaining limitations: strongly non-orthogonal grids at the interface (step 2),
+corners on non-orthogonal grids, GDM materials, and parallel. Option 0 remains the default.
 
 \mni\textbf{Risks.}
 \begin{itemize}
