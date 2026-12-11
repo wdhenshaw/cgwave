@@ -209,6 +209,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   dbase.put<int>("takeImplicitFirstStep") =0;     // 1 = For implicit time-stepping, use an implicit first step
   dbase.put<int>("takePeriodicFirstStep") =0;     // 1 = use a periodic first step for WaveHoltz
   dbase.put<int>("interfaceConditionsOption")=0;  // explicit time-stepping: 0=compatibility conditions, 1=discrete conditions *new* Dec 11, 2026
+  dbase.put<int>("interfaceIterations")=1;        // order 4 discrete interface conditions, curvilinear grids: number of iterations after the predictor *new* Dec 11, 2026
   dbase.put<int>("interfaceFirstStep") =0;        // 1 = interface conditions for the first step (um holds u_t) *new* Dec 10, 2026
 
   dbase.put<aString>("implicitSolverName")="unknown";
@@ -3200,6 +3201,10 @@ int CgWave::interactiveUpdate()
   textCommands[nt] = "interface conditions option";  textLabels[nt]=textCommands[nt];
   sPrintF(textStrings[nt], "%i (0=compatibility, 1=discrete)",interfaceConditionsOption);  nt++; 
 
+  int & interfaceIterations = dbase.get<int>("interfaceIterations");
+  textCommands[nt] = "interface iterations";  textLabels[nt]=textCommands[nt];
+  sPrintF(textStrings[nt], "%i (order 4 discrete interface conditions, curvilinear)",interfaceIterations);  nt++; 
+
   textCommands[nt] = "tPlot";  textLabels[nt]=textCommands[nt];
   sPrintF(textStrings[nt], "%g",tPlot);  nt++; 
 
@@ -3409,6 +3414,10 @@ int CgWave::interactiveUpdate()
     else if( dialog.getTextValue(answer,"interface conditions option","%i",interfaceConditionsOption) )
     {
       printF("Setting interfaceConditionsOption=%i (explicit time-stepping: 0=compatibility conditions, 1=discrete conditions)\n",interfaceConditionsOption);
+    }
+    else if( dialog.getTextValue(answer,"interface iterations","%i",interfaceIterations) )
+    {
+      printF("Setting interfaceIterations=%i (order 4 discrete interface conditions on curvilinear grids: iterations after the predictor step)\n",interfaceIterations);
     }
     else if( dialog.getTextValue(answer,"degreeInSpace","%i",degreeInSpace) )
     {

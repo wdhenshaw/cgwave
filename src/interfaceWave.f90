@@ -1227,6 +1227,22 @@
 ! ==============================================================================
             
 
+! --------------------------------------------------------------------------
+! Macro: Discrete interface conditions, ORDER=4, (interfaceConditionsOption=1)   *new* Dec 11, 2026
+!
+!   [ kappa u.n ] = 0                                                    (fourth-order)
+!   D2*( L1 u1 + f1 ) - D1*( L2 u2 + f2 ) - [d]*( u^{n+1}-u^n )/dt = 0   (fourth-order, see evalMagneticField2dJumpOrder2)
+!   (D+)^5 u(-2) = 0                                                     (extrapolate the second ghost line)
+!
+!  The ghost values should be extrapolated to order 5 before calling this macro. Since u(-2) = 5*u(-1) + (known values), adding du to
+!  u(-1) and 5*du to u(-2) keeps the extrapolation equation satisfied. This leaves two equations for du1, du2 at each point.
+!
+!  Curvilinear grids: the mixed derivatives use ghost values at the neighbouring points. The first pass uses the
+!  extrapolated values at the neighbours and serves as a predictor. This is followed by ipar(24) Jacobi passes.
+!  (If the grid is orthogonal at the interface, the first pass satisfies the equations)
+! --------------------------------------------------------------------------
+
+
 
 ! ==============================================================================
 ! Macro: get index bounds that include ghost points 

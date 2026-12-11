@@ -64,8 +64,9 @@ $npvd2=1; $alphaPd2=1.; @a0d2 = (); @a1d2=(); @b0d2=(); @b1d2=(); # domain 2 val
 @kappa = ();
 @a0 = (); @a1=(); @b0=(); @b1=(); # these must be null for GetOptions to work, defaults are given below
 #
+$interfaceIterations=1; # iterations for discrete interface conditions, order 4, curvilinear  *new* Dec 11, 2026
 $interfaceOption=0; # interface conditions, explicit time-stepping: 0=compatibility, 1=discrete  *new* Dec 11, 2026
-GetOptions( "interfaceOption=i"=>\$interfaceOption,"omega=f"=>\$omega,"x0=f{1,}"=>\@x0,"y0=f{1,}"=>\@y0,"z0=f{1,}"=>\@z0,"beta=f{1,}"=>\@beta,"numPeriods=i"=>\$numPeriods,\
+GetOptions( "interfaceOption=i"=>\$interfaceOption,"interfaceIterations=i"=>\$interfaceIterations,"omega=f"=>\$omega,"x0=f{1,}"=>\@x0,"y0=f{1,}"=>\@y0,"z0=f{1,}"=>\@z0,"beta=f{1,}"=>\@beta,"numPeriods=i"=>\$numPeriods,\
             "omegaSOR=f"=>\$omegaSOR,"tol=f"=>\$tol,"cfl=f"=>\$cfl,"tp=f"=>\$tp,"iMode=i"=>\$imode,"debugOges=i"=>\$debugOges,\
             "solver=s"=>\$solver,"kx=f"=>\$kx,"ky=f"=>\$ky,"kz=f"=>\$kz,"maxIterations=i"=>\$maxIterations,"matlab=s"=>\$matlab,\
             "go=s"=>\$go,"forcing=s"=>\$forcing,"bc=s"=>\$bc,"ts=s"=>\$ts,"orderInTime=i"=>\$orderInTime,\
@@ -184,6 +185,7 @@ debug $debug
 if( $damp[0] eq "" ){ $damp[0]=0.; }
 damp $damp[0]
 interface conditions option $interfaceOption
+interface iterations $interfaceIterations
 #
 # For multi-domain problems: 
 $cmd="#";

@@ -475,7 +475,9 @@ initializeInterfaces()
 
   int interfaceEquationsOption=1;
   int useImpedanceInterfaceProjection=1;
-  int numberOfIterationsForInterfaceBC=1;
+  // discrete interface conditions, order=4, curvilinear: number of Jacobi iterations after the predictor step  *new* Dec 11, 2026
+  const int & interfaceIterations = dbase.get<int>("interfaceIterations");
+  int numberOfIterationsForInterfaceBC = interfaceConditionsOption==1 ? interfaceIterations : 1;
   int materialInterfaceOption=1;
   int pxc=1;                              // offset for polarization components in the TZ solution
   int knownSolutionOption=0;
@@ -771,7 +773,7 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     const int orderInTime = orderOfAccuracyInTime==-1 ? orderOfAccuracy : orderOfAccuracyInTime;
     aString reason="";
     if( interfaceConditionsOption!=1 )       reason="this value (it should be 0 or 1)";
-    else if( orderOfAccuracy!=2 )            reason="orderOfAccuracy!=2 (not implemented yet)";
+    else if( orderOfAccuracy!=2 && orderOfAccuracy!=4 ) reason="this orderOfAccuracy (it should be 2 or 4)";
     else if( orderInTime!=2 )                reason="orderInTime!=2";
     else if( dispersionModel!=noDispersion ) reason="dispersive materials";
     else if( forcingOption==userForcing )    reason="user defined forcing";
@@ -854,8 +856,8 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
       {
         printF("CgWave::assignInterfaceBoundaryConditions:ERROR: damp jumps across the interface between\n"
                "  domain %d (damp=%g) and domain %d (damp=%g).\n"
-               "  The interface conditions for a jump in damp are only implemented for orderOfAccuracy=2 (not %d).\n"
-               "  Use orderOfAccuracy=2 or the same value of damp in both domains.\n",
+               "  The compatibility interface conditions for a jump in damp are only implemented for orderOfAccuracy=2 (not %d).\n"
+               "  Use orderInTime=2 with interface conditions option 1 (discrete conditions), orderOfAccuracy=2 or the same value of damp in both domains.\n",
                domain1,dampd(domain1),domain2,dampd(domain2),orderOfAccuracy);
         OV_ABORT("ERROR");
       }

@@ -69,7 +69,8 @@
               Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
               Real damp1,damp2,dampJump, wIt, weIt, weItt
               Real lapWt1,lapWt2,cSqL1,cSqL2,betawJump
-              integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing
+              integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing,numPasses,ipass
+              Real det
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -1338,6 +1339,137 @@
                                   end do
                                     j3=j3+1
                                   end do
+                            if( interfaceConditionsOption.eq.1 )then
+                ! --- discrete interface conditions *new* Dec 11, 2026
+                                  numPasses=1
+                                  do ipass=1,numPasses
+                                      j3=m3a
+                                      do i3=n3a,n3b
+                                      j2=m2a
+                                      do i2=n2a,n2b
+                                      j1=m1a
+                                      do i1=n1a,n1b
+                                      if( mask1(i1,i2,i3).gt.0 .and. mask2(j1,j2,j3).gt.0 )then
+                   ! --- normal, and matrix : a2(m,k) = coefficient of duk in equation m, (u(-1) -> u(-1) + du, u(-2) -> u(-2) + 5*du)
+                                        an1=an1Cartesian
+                                        an2=an2Cartesian
+                                          an3=an3Cartesian
+                      ! NOTE: the jacobian derivatives can be computed once for all components
+                      ! evalSecondDerivs3d(rsxy1,aj1,u1,i1,i2,i3,ex,uu1,u1)
+                      ! evalSecondDerivs3d(rsxy1,aj1,u1,i1,i2,i3,ey,vv1,v1)
+                                                ww1=u1(i1,i2,i3,hz) ! in the rectangular case just eval the solution
+                                                  w1x = (u1(i1-2,i2,i3,hz)-8.*u1(i1-1,i2,i3,hz)+8.*u1(i1+1,i2,i3,hz)-u1(i1+2,i2,i3,hz))/(12.*dx1(0))
+                                                  w1y = (u1(i1,i2-2,i3,hz)-8.*u1(i1,i2-1,i3,hz)+8.*u1(i1,i2+1,i3,hz)-u1(i1,i2+2,i3,hz))/(12.*dx1(1))
+                                                  w1z = (u1(i1,i2,i3-2,hz)-8.*u1(i1,i2,i3-1,hz)+8.*u1(i1,i2,i3+1,hz)-u1(i1,i2,i3+2,hz))/(12.*dx1(2))
+                                                  w1xx = (-u1(i1-2,i2,i3,hz)+16.*u1(i1-1,i2,i3,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1+1,i2,i3,hz)-u1(i1+2,i2,i3,hz))/(12.*dx1(0)**2)
+                                                  w1yy = (-u1(i1,i2-2,i3,hz)+16.*u1(i1,i2-1,i3,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1,i2+1,i3,hz)-u1(i1,i2+2,i3,hz))/(12.*dx1(1)**2)
+                                                  w1zz = (-u1(i1,i2,i3-2,hz)+16.*u1(i1,i2,i3-1,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1,i2,i3+1,hz)-u1(i1,i2,i3+2,hz))/(12.*dx1(2)**2)
+                                              w1Lap = w1xx+ w1yy+ w1zz
+                      ! NOTE: the jacobian derivatives can be computed once for all components
+                      ! evalSecondDerivs3d(rsxy2,aj2,u2,j1,j2,j3,ex,uu2,u2)
+                      ! evalSecondDerivs3d(rsxy2,aj2,u2,j1,j2,j3,ey,vv2,v2)
+                                                ww2=u2(j1,j2,j3,hz) ! in the rectangular case just eval the solution
+                                                  w2x = (u2(j1-2,j2,j3,hz)-8.*u2(j1-1,j2,j3,hz)+8.*u2(j1+1,j2,j3,hz)-u2(j1+2,j2,j3,hz))/(12.*dx2(0))
+                                                  w2y = (u2(j1,j2-2,j3,hz)-8.*u2(j1,j2-1,j3,hz)+8.*u2(j1,j2+1,j3,hz)-u2(j1,j2+2,j3,hz))/(12.*dx2(1))
+                                                  w2z = (u2(j1,j2,j3-2,hz)-8.*u2(j1,j2,j3-1,hz)+8.*u2(j1,j2,j3+1,hz)-u2(j1,j2,j3+2,hz))/(12.*dx2(2))
+                                                  w2xx = (-u2(j1-2,j2,j3,hz)+16.*u2(j1-1,j2,j3,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1+1,j2,j3,hz)-u2(j1+2,j2,j3,hz))/(12.*dx2(0)**2)
+                                                  w2yy = (-u2(j1,j2-2,j3,hz)+16.*u2(j1,j2-1,j3,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1,j2+1,j3,hz)-u2(j1,j2+2,j3,hz))/(12.*dx2(1)**2)
+                                                  w2zz = (-u2(j1,j2,j3-2,hz)+16.*u2(j1,j2,j3-1,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1,j2,j3+1,hz)-u2(j1,j2,j3+2,hz))/(12.*dx2(2)**2)
+                                              w2Lap = w2xx+ w2yy+ w2zz
+                      ! [ kappa w.n ] = 0,  [ c^2 Lap(w) - betaw w ] = 0  (linear term -betaw*w)  *new* Dec 10, 2026
+                                            wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
+                                            f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
+                                            f(1) = w1Lap*cSqL1 - w2Lap*cSqL2 - betawJump*wI   ! see evalMagneticField2dJumpOrder2
+                                            if( dampJump.ne.0. )then
+                                                  if( interfaceConditionsOption.eq.1 )then
+                                                      wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+                                                  else if( interfaceFirstStep.eq.1 )then
+                                                      wIt = 2.*( wI - u1n(i1,i2,i3,hz) )/dt - u1m(i1,i2,i3,hz)
+                                                  else if( interfaceFirstStep.eq.2 )then
+                                                      wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+                                                  else
+                                                      wIt = ( 3.*wI - 4.*u1n(i1,i2,i3,hz) + u1m(i1,i2,i3,hz) )/(2.*dt)
+                                                  end if
+                                                f(1) = f(1) - dampJump*wIt
+                                            end if
+                                            if( useInterfaceForcing.eq.1 )then
+                                                f(1) = f(1) + lapWt1*wk1(i1,i2,i3,1) - lapWt2*wk2(j1,j2,j3,1)  ! forcing (discrete conditions)
+                                            end if
+                      ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
+                                            if( twilightZone.eq.1 )then
+                                                call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
+                                                call ogderiv(ep, 0,0,1,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wey  )
+                                                call ogderiv(ep, 0,0,0,1, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wez  )
+                                                call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wexx )
+                                                call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weyy )
+                                                call ogderiv(ep, 0,0,0,2, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wezz )
+                                                call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
+                                                weLap = wexx + weyy + wezz
+                                                f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
+                                                f(1) = f(1) - ( weLap*( cSqL1 - cSqL2 ) - betawJump*weI )
+                                                if( dampJump.ne.0. )then
+                                                    call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weIt )
+                                                    f(1) = f(1) + dampJump*weIt
+                                                    if( interfaceConditionsOption.eq.1 )then
+                                                        call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weItt )
+                                                        f(1) = f(1) + (lapWt1-lapWt2)*weItt   ! forcing (discrete conditions)
+                                                    end if
+                                                end if
+                                            end if
+                                        a2(0,0)=-is*3.*dx141(axis1)*kappa1
+                                        a2(0,1)= js*3.*dx241(axis2)*kappa2
+                                        a2(1,0)= 11.*dx142(axis1)*cSqL1
+                                        a2(1,1)=-11.*dx242(axis2)*cSqL2
+                   ! solve for (du1,du2) = - a2^{-1} f  and save in the work space
+                                      det = a2(0,0)*a2(1,1)-a2(0,1)*a2(1,0)
+                                      wk1(i1-is1,i2-is2,i3-is3,hz) = -( a2(1,1)*f(0)-a2(0,1)*f(1) )/det
+                                      wk2(j1-js1,j2-js2,j3-js3,hz) = -( a2(0,0)*f(1)-a2(1,0)*f(0) )/det
+                                        end if
+                                          j1=j1+1
+                                        end do
+                                        j2=j2+1
+                                      end do
+                                        j3=j3+1
+                                      end do
+                  ! --- now update the ghost values ----
+                                      j3=m3a
+                                      do i3=n3a,n3b
+                                      j2=m2a
+                                      do i2=n2a,n2b
+                                      j1=m1a
+                                      do i1=n1a,n1b
+                                      if( mask1(i1,i2,i3).gt.0 .and. mask2(j1,j2,j3).gt.0 )then
+                                      u1(i1-  is1,i2-  is2,i3-  is3,hz)=u1(i1-  is1,i2-  is2,i3-  is3,hz) +    wk1(i1-is1,i2-is2,i3-is3,hz)
+                                      u1(i1-2*is1,i2-2*is2,i3-2*is3,hz)=u1(i1-2*is1,i2-2*is2,i3-2*is3,hz) + 5.*wk1(i1-is1,i2-is2,i3-is3,hz)
+                                      u2(j1-  js1,j2-  js2,j3-  js3,hz)=u2(j1-  js1,j2-  js2,j3-  js3,hz) +    wk2(j1-js1,j2-js2,j3-js3,hz)
+                                      u2(j1-2*js1,j2-2*js2,j3-2*js3,hz)=u2(j1-2*js1,j2-2*js2,j3-2*js3,hz) + 5.*wk2(j1-js1,j2-js2,j3-js3,hz)
+                                        end if
+                                          j1=j1+1
+                                        end do
+                                        j2=j2+1
+                                      end do
+                                        j3=j3+1
+                                      end do
+                                    if( parallel.eq.0 )then
+                                      axisp1=mod(axis1+1,nd)
+                                      axisp2=mod(axis1+2,nd)
+                                      if( boundaryCondition1(0,axisp1).lt.0 .or. boundaryCondition1(0,axisp2).lt.0 )then
+                    ! We assume this is done by the calling program
+                    ! write(*,'("periodicUpdate3d: finish me")')
+                    ! stop 
+                                      end if
+                                    end if
+                                    if( parallel.eq.0 )then
+                                      axisp1=mod(axis2+1,nd)
+                                      axisp2=mod(axis2+2,nd)
+                                      if( boundaryCondition2(0,axisp1).lt.0 .or. boundaryCondition2(0,axisp2).lt.0 )then
+                    ! We assume this is done by the calling program
+                    ! write(*,'("periodicUpdate3d: finish me")')
+                    ! stop 
+                                      end if
+                                    end if
+                                  end do ! end do ipass
+                            else
               ! if( debug.gt.1 )then
               !   printArray("After_extrap_ghost_u1:",u1,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b)  
               !   printArray("After_extrap_ghost_u2:",u2,md1a,md1b,md2a,md2b,md3a,md3b)  
@@ -1744,6 +1876,7 @@
                                         end if
                             else
                             end if
+                            end if ! end if interfaceConditionsOption
               ! periodic update
                             if( parallel.eq.0 )then
                               axisp1=mod(axis1+1,nd)

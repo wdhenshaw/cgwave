@@ -34,8 +34,9 @@ $npvd2=1; $alphaPd2=1.; @a0d2 = (); @a1d2=(); @b0d2=(); @b1d2=(); # domain 2 val
 @rho = ();
 @kappa = ();
 #
+$interfaceIterations=1; # iterations for discrete interface conditions, order 4, curvilinear  *new* Dec 11, 2026
 $interfaceOption=0; # interface conditions, explicit time-stepping: 0=compatibility, 1=discrete  *new* Dec 11, 2026
-GetOptions( "interfaceOption=i"=>\$interfaceOption,"tz=s"=>\$tz,"degreeInSpace=i"=>\$degreeInSpace, "degreeInTime=i"=>\$degreeInTime,"cfl=f"=>\$cfl,\
+GetOptions( "interfaceOption=i"=>\$interfaceOption,"interfaceIterations=i"=>\$interfaceIterations,"tz=s"=>\$tz,"degreeInSpace=i"=>\$degreeInSpace, "degreeInTime=i"=>\$degreeInTime,"cfl=f"=>\$cfl,\
             "x0=f"=>\$x0,"y0=f"=>\$y0,"z0=f"=>\$z0,"beta=f"=>\$beta,"debug=i"=>\$debug,"orderInTime=i"=>\$orderInTime,\
             "omegaSOR=f"=>\$omegaSOR,"tol=f"=>\$tol,"bc=s"=>\$bc,"tf=f"=>\$tf,"tp=f"=>\$tp,"ts=s"=>\$ts,"dtMax=f"=>\$dtMax,\
             "fx=f"=>\$fx,"fy=f"=>\$fy,"fz=f"=>\$fz,"ft=f"=>\$ft,"rectangular=s"=>\$rectangular,"nuc=i"=>\$nuc,"dm=s"=>\$dm,"numDomains=i"=>\$numDomains,\
@@ -113,6 +114,7 @@ dtMax $dtMax
 if( $damp[0] eq "" ){ $damp[0]=0.; }
 damp $damp[0]
 interface conditions option $interfaceOption
+interface iterations $interfaceIterations
 $cmd="#";
 if( $#damp>0 || $#betaw>=0 ){ for( $d=0; $d<$numDomains; $d++ ){ $dd = $d<=$#damp ? $damp[$d] : $damp[0]; $bw = $d<=$#betaw ? $betaw[$d] : ($#betaw>=0 ? $betaw[0] : 0.); $cmd .= "\n damp, betaw: $d $dd $bw (domain, damp,betaw)"; } }
 $cmd

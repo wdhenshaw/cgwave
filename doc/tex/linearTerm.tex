@@ -369,7 +369,7 @@ Until this is fixed, \texttt{advance} stops with an error if damping is used wit
 \noindent{\bf Interfaces with a jump in $\beta_w$ or $d$ (Dec 10, 2026).} The $[\beta_w]$ terms are included in the interface conditions at second and
 fourth order in two and three dimensions, rectangular and curvilinear, with the twilight-zone corrections
 (see ``Implementation of the $[\beta_w]$ terms'' in Section~\ref{sec:linearTermInterfaces}). The $[d]$ term is implemented at second order for
-explicit time-stepping; at fourth order \texttt{assignInterfaceBoundaryConditions} stops with an error if $d$ differs on the two sides, except with
+explicit time-stepping; at fourth order \texttt{assignInterfaceBoundaryConditions} stops with an error if $d$ differs on the two sides, except with the discrete conditions (Section~\ref{sec:linearTermExplicitInterfaceOption}) or
 twilight zone (see ``Status of B'' in Section~\ref{sec:linearTermImplicit}).
 The plane-interface exact solution now includes $\beta_w$ and $d$ (see ``Exact solution for testing'' in Section~\ref{sec:linearTermInterfaces}).
 
@@ -729,7 +729,7 @@ Phase 4 and could be done earlier).
 % ---------------------------------------------------------------------------------------------------
 \subsection{Plan: discrete (implicit-style) interface conditions for explicit time-stepping} \label{sec:linearTermExplicitInterfaceOption}
 
-(Plan, Dec 11, 2026. Steps 0 and 1 are done, see below.) The interface conditions used with implicit time-stepping and the direct Helmholtz solver
+(Plan, Dec 11, 2026. Steps 0, 1 and 2 are done, see below.) The interface conditions used with implicit time-stepping and the direct Helmholtz solver
 (Section~\ref{sec:implicitInterfaces}) are $[u]=0$, $[\kappa\p_\nv u]=0$ and the interior scheme on both sides of the interface; at fourth order the
 second ghost line is extrapolated (order 5) and no compatibility conditions are used. The plan is to add these conditions as an option for explicit time-stepping
 with \texttt{orderInTime=2}, mainly to support a jump in $d$ at fourth order.
@@ -820,7 +820,7 @@ The table gives the growth rate $\log(\rho)/\dt$ of the worst mode, where $\rho$
 \mni\textbf{Step 1 results (Dec 11, 2026): implemented at second order.} Use \texttt{interface conditions option 1} in a parameter file or
 \texttt{-interfaceOption=1} with \texttt{known.cmd}, \texttt{tz.cmd} and \texttt{gaussian.cmd}. In \texttt{interfaceWave.bf90} the two options use the same code
 with weights \texttt{lapWt1}, \texttt{lapWt2} $=D_2,D_1$ (or $1,1$ for option 0). The Helmholtz forcing on the interface is passed in the second component of
-the work arrays \texttt{wk1}, \texttt{wk2}. Other user-defined forcing, GDM materials, parallel and fourth order stop with an error.
+the work arrays \texttt{wk1}, \texttt{wk2}. Other user-defined forcing, GDM materials and parallel stop with an error.
 \begin{itemize}
   \item Polynomial twilight zone is exact for $d=[0,2]$ and $[20,0]$ in 2D and 3D, rectangular and curvilinear.
   \item Plane-interface solution: the errors are nearly the same as with option 0, e.g.\ $d=[0,20]$, $\beta_w=[0,20]$, CFL$=0.9$, $t=0.5$ on e2, e4, e8, e16:
@@ -848,6 +848,60 @@ Regression tests: \texttt{pwiOrder2DiscInterface}, \texttt{pwiOrder2rDiscInterfa
   \item Upwinding: the upwind dissipation changes the interface values on each side, so keep the averaging of the interface values, and extrapolate the extra ghost line as now.
   \item Allow a jump in $d$ at fourth order when option 1 is used.
 \end{itemize}
+
+\mni\textbf{Step 2 results (Dec 11, 2026): implemented at fourth order.} The macro \texttt{assignDiscreteInterfaceGhostOrder4} in \texttt{interfaceWave.bf90}
+is used for 2D and 3D, rectangular and curvilinear. The second ghost value is extrapolated (order 5), so $U(-2)=5U(-1)+\ldots$ and a $2\times2$ system remains at
+each point. On curvilinear grids the first pass, which uses extrapolated values at the neighbouring points, is the predictor, and it is followed by
+\texttt{interface iterations} Jacobi passes (default 1; \texttt{-interfaceIterations}). A jump in $d$ is now allowed at fourth order with \texttt{-interfaceOption=1}.
+
+\textbf{Cartesian and orthogonal grids.} Polynomial twilight zone (\texttt{degreeInTime=2}, \texttt{degreeInSpace=4}) is exact for $d=[0,2]$, $[20,0]$, $[0,50]$ in 2D and 3D. Plane-interface
+errors, $\beta_w=0$, CFL$=0.05$, $t=0.5$ (option 0 with the $[d]$ terms that were tried gave 1.24e-3, 6.04e-5, 5.84e-6 for $d=[0,2]$):
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|} \hline
+  \texttt{twoSquaresInterface}, option 1   & e2      & e4      & e8      \\ \hline
+  $d=[0,0]$                                & 6.42e-4 & 3.28e-5 & 3.95e-6 \\
+  $d=[0,2]$                                & 7.99e-4 & 2.97e-5 & 3.23e-6 \\
+  $d=[0,20]$                               & 2.65e-3 & 1.73e-4 & 8.96e-6 \\
+  $d=[20,0]$ (solution $\sim70$)           & 2.13    & 1.38e-1 & 9.88e-3 \\ \hline
+\end{tabular}
+\end{center}
+The computations with $d=[0,20]$, $[0,50]$ and $[20,0]$ that were unstable with the earlier $[d]$ terms are bounded: 2D to $t=10$ (CFL$=0.1$) and $t=20$ (CFL$=0.9$), and
+3D on e1 to $t=10$ (CFL$=0.9$, $k_z=1$), with and without upwinding. With $d=0$ in 3D on e1 (CFL$=0.9$, no upwinding, $t=10$) the present conditions blow up (error 6.4e5) while the error with the
+discrete conditions is 8.3e-2. On the disk grid \texttt{innerOuterFixede4} (trigonometric twilight zone, $t=5$, CFL$=0.9$, no upwinding) the errors are 1.2e-4 (option 0, $d=0$) and 2.6e-6 (option 1, $d=[0,2]$).
+
+\textbf{WaveHoltz.} Explicit time-stepping agrees with the direct solver at fourth order (Gaussian source centred on the interface, $\omega=5$, \texttt{-tol=1e-10}):
+\begin{center}\small
+\begin{tabular}{|l|l|c|} \hline
+  grid                                      & case                                & max rel. difference [Re,Im] \\ \hline
+  \texttt{twoSquaresInterfacee2.order4}     & option 0, $d=0$, $\beta_w=[0,20]$  & [6.4e-2, 9.2e-11] \\
+  \texttt{twoSquaresInterfacee2.order4}     & option 1, $d=0$, $\beta_w=[0,20]$  & [1.3e-10, 8.2e-11] \\
+  \texttt{twoSquaresInterfacee2.order4}     & option 1, $d=[0,1]$, $\beta_w=[0,20]$ & [2.6e-10, 2.4e-10] \\
+  \texttt{twoNonSquaresInterfacee2.order4}  & option 1, $d=[5,1]$, $\beta_w=0$   & [5.8e-10, 1.2e-9] \\
+  \texttt{innerOuterFixede4.order4}         & option 1, $d=[0,1]$, $\beta_w=[0,20]$ & [1.9e-10, 2.9e-10] \\ \hline
+\end{tabular}
+\end{center}
+(The source on the interface is the worst case for option 0 at fourth order, since its conditions do not include the forcing.)
+
+\textbf{Non-orthogonal grids.} Two squares sheared in the $y$-direction (\texttt{doc/codes/shearedInterfaceGrid.cmd}; shear $s$ is the slope of the grid lines that cross the interface: $s=0.5$ is $27^\circ$, $s=1$ is $45^\circ$).
+\begin{itemize}
+  \item The iterations make little difference to the errors for $s=0.5$ (plane interface, $d=[0,2]$, e1--e8: 4.8e-2, 3.6e-3, 2.8e-4, 2.8e-5). For $s=1$ at least one iteration is needed (without it the solution can blow up),
+        but more than one does not help.
+  \item WaveHoltz and the direct solver differ by 1e-3 ($s=0.5$, e2) whatever the number of iterations. This comes from the corners: when the sheared grid is made periodic
+        in $y$ the difference is 4e-5 with 1 iteration and 2e-10 with 12.
+  \item Stability (trigonometric twilight zone, e4, $t=5$, CFL$=0.9$), max errors, with $d=0$ for option 0 and $d=[0,2]$ for option 1:
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|c|} \hline
+             & option 0 & option 0, upwind & option 1 & option 1, upwind \\ \hline
+  $s=0.25$   & 7.8e-5   & 7.8e-5           & 8.8e-4   & 1.7e-5           \\
+  $s=0.5$    & unstable & unstable (stable at CFL$=0.4$) & unstable & 5.8e-5 \\
+  $s=1$      & unstable & unstable         & unstable & unstable         \\ \hline
+\end{tabular}
+\end{center}
+So upwinding is needed on sheared grids, the discrete conditions are more robust than the present ones, and neither can be used for $45^\circ$.
+
+Regression tests: \texttt{checkWave}: \texttt{two[Non]Squares/BoxesOrder4DiscInterfaceTZ}, \texttt{pwiOrder4DiscInterface}, \texttt{pwiOrder4cDiscInterface},
+\texttt{pwiBoxesOrder4DiscInterface}, \texttt{pwiNonBoxesOrder4DiscInterface}; \texttt{checkWaveHoltz}: \texttt{twoNonSquaresO4DampJumpExpDisc}.
 
 \mni\textbf{Step 3: tests.}
 \begin{itemize}

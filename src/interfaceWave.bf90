@@ -2246,6 +2246,149 @@ end if
 ! resetIndexBounds()  
 #Include "interfaceMacros3d.h"
 
+! --------------------------------------------------------------------------
+! Macro: Discrete interface conditions, ORDER=4, (interfaceConditionsOption=1)   *new* Dec 11, 2026
+!
+!   [ kappa u.n ] = 0                                                    (fourth-order)
+!   D2*( L1 u1 + f1 ) - D1*( L2 u2 + f2 ) - [d]*( u^{n+1}-u^n )/dt = 0   (fourth-order, see evalMagneticField2dJumpOrder2)
+!   (D+)^5 u(-2) = 0                                                     (extrapolate the second ghost line)
+!
+!  The ghost values should be extrapolated to order 5 before calling this macro. Since u(-2) = 5*u(-1) + (known values), adding du to
+!  u(-1) and 5*du to u(-2) keeps the extrapolation equation satisfied. This leaves two equations for du1, du2 at each point.
+!
+!  Curvilinear grids: the mixed derivatives use ghost values at the neighbouring points. The first pass uses the
+!  extrapolated values at the neighbours and serves as a predictor. This is followed by ipar(24) Jacobi passes.
+!  (If the grid is orthogonal at the interface, the first pass satisfies the equations)
+! --------------------------------------------------------------------------
+#beginMacro assignDiscreteInterfaceGhostOrder4(DIM,GRIDTYPE)
+
+ #perl $DIM=DIM; $GRIDTYPE="GRIDTYPE"; $ORDER=4;
+
+ #If #GRIDTYPE eq "rectangular"
+ numPasses=1
+ #Else
+ numPasses=1+ipar(24)  ! (nit may have been reset to 1)
+ #End
+
+ do ipass=1,numPasses
+
+  #If #DIM eq "2"
+  beginLoopsMask2d()
+  #Else
+  beginLoopsMask3d()
+  #End
+
+   ! --- normal, and matrix : a2(m,k) = coefficient of duk in equation m, (u(-1) -> u(-1) + du, u(-2) -> u(-2) + 5*du)
+   #If #GRIDTYPE eq "rectangular"
+    an1=an1Cartesian
+    an2=an2Cartesian
+    #If #DIM eq "3"
+     an3=an3Cartesian
+     evalInterfaceDerivatives3d()
+     eval3dJumpOrder2()
+    #Else
+     evalMagneticFieldInterfaceDerivatives2d()
+     evalMagneticField2dJumpOrder2()
+    #End
+
+    a2(0,0)=-is*3.*dx141(axis1)*kappa1
+    a2(0,1)= js*3.*dx241(axis2)*kappa2
+    a2(1,0)= 11.*dx142(axis1)*cSqL1
+    a2(1,1)=-11.*dx242(axis2)*cSqL2
+
+   #Else
+
+    an1=rsxy1(i1,i2,i3,axis1,0)   ! normal (an1,an2,an3)
+    an2=rsxy1(i1,i2,i3,axis1,1)
+    #If #DIM eq "2"
+     aNorm=max(epsx,sqrt(an1**2+an2**2))
+     an1=an1/aNorm
+     an2=an2/aNorm
+
+     opEvalJacobianDerivatives(rsxy1,i1,i2,i3,aj1,1)
+     opEvalJacobianDerivatives(rsxy2,j1,j2,j3,aj2,1)
+     evalMagneticFieldInterfaceDerivatives2d()
+     evalMagneticField2dJumpOrder2()
+
+     ! Laplacian of the normal coordinate
+     rxx1(0,0,0)=aj1rxx + aj1ryy
+     rxx1(1,0,0)=aj1sxx + aj1syy
+     rxx2(0,0,0)=aj2rxx + aj2ryy
+     rxx2(1,0,0)=aj2sxx + aj2syy
+
+     a2(0,0)=an1*rsxy1(i1,i2,i3,axis1,0)+an2*rsxy1(i1,i2,i3,axis1,1)
+     a2(0,1)=an1*rsxy2(j1,j2,j3,axis2,0)+an2*rsxy2(j1,j2,j3,axis2,1)
+     clap1=rsxy1(i1,i2,i3,axis1,0)**2+rsxy1(i1,i2,i3,axis1,1)**2
+     clap2=rsxy2(j1,j2,j3,axis2,0)**2+rsxy2(j1,j2,j3,axis2,1)**2
+    #Else
+     an3=rsxy1(i1,i2,i3,axis1,2)
+     aNorm=max(epsx,sqrt(an1**2+an2**2+an3**2))
+     an1=an1/aNorm
+     an2=an2/aNorm
+     an3=an3/aNorm
+
+     evalInterfaceDerivatives3d()
+     eval3dJumpOrder2()
+
+     rxx1(0,0,0)=aj1rxx + aj1ryy + aj1rzz
+     rxx1(1,0,0)=aj1sxx + aj1syy + aj1szz
+     rxx1(2,0,0)=aj1txx + aj1tyy + aj1tzz
+     rxx2(0,0,0)=aj2rxx + aj2ryy + aj2rzz
+     rxx2(1,0,0)=aj2sxx + aj2syy + aj2szz
+     rxx2(2,0,0)=aj2txx + aj2tyy + aj2tzz
+
+     a2(0,0)=an1*rsxy1(i1,i2,i3,axis1,0)+an2*rsxy1(i1,i2,i3,axis1,1)+an3*rsxy1(i1,i2,i3,axis1,2)
+     a2(0,1)=an1*rsxy2(j1,j2,j3,axis2,0)+an2*rsxy2(j1,j2,j3,axis2,1)+an3*rsxy2(j1,j2,j3,axis2,2)
+     clap1=rsxy1(i1,i2,i3,axis1,0)**2+rsxy1(i1,i2,i3,axis1,1)**2+rsxy1(i1,i2,i3,axis1,2)**2
+     clap2=rsxy2(j1,j2,j3,axis2,0)**2+rsxy2(j1,j2,j3,axis2,1)**2+rsxy2(j1,j2,j3,axis2,2)**2
+    #End
+
+    ! u.r : (-8 + 5)/12 = -1/4 (times is),   u.rr : (16-5)/12 = 11/12
+    clap1 = clap1*11./(12.*dr1(axis1)**2) - is*rxx1(axis1,0,0)/(4.*dr1(axis1))
+    clap2 = clap2*11./(12.*dr2(axis2)**2) - js*rxx2(axis2,0,0)/(4.*dr2(axis2))
+    a2(0,0)=-is*kappa1*a2(0,0)/(4.*dr1(axis1))
+    a2(0,1)= js*kappa2*a2(0,1)/(4.*dr2(axis2))
+    a2(1,0)= clap1*cSqL1
+    a2(1,1)=-clap2*cSqL2
+
+   #End
+
+   ! solve for (du1,du2) = - a2^{-1} f  and save in the work space
+   det = a2(0,0)*a2(1,1)-a2(0,1)*a2(1,0)
+   wk1(i1-is1,i2-is2,i3-is3,hz) = -( a2(1,1)*f(0)-a2(0,1)*f(1) )/det
+   wk2(j1-js1,j2-js2,j3-js3,hz) = -( a2(0,0)*f(1)-a2(1,0)*f(0) )/det
+
+  #If #DIM eq "2"
+  endLoopsMask2d()
+  #Else
+  endLoopsMask3d()
+  #End
+
+  ! --- now update the ghost values ----
+  #If #DIM eq "2"
+  beginLoopsMask2d()
+  #Else
+  beginLoopsMask3d()
+  #End
+   u1(i1-  is1,i2-  is2,i3-  is3,hz)=u1(i1-  is1,i2-  is2,i3-  is3,hz) +    wk1(i1-is1,i2-is2,i3-is3,hz)
+   u1(i1-2*is1,i2-2*is2,i3-2*is3,hz)=u1(i1-2*is1,i2-2*is2,i3-2*is3,hz) + 5.*wk1(i1-is1,i2-is2,i3-is3,hz)
+   u2(j1-  js1,j2-  js2,j3-  js3,hz)=u2(j1-  js1,j2-  js2,j3-  js3,hz) +    wk2(j1-js1,j2-js2,j3-js3,hz)
+   u2(j1-2*js1,j2-2*js2,j3-2*js3,hz)=u2(j1-2*js1,j2-2*js2,j3-2*js3,hz) + 5.*wk2(j1-js1,j2-js2,j3-js3,hz)
+  #If #DIM eq "2"
+  endLoopsMask2d()
+  periodicUpdate2d(u1,boundaryCondition1,gridIndexRange1,side1,axis1)
+  periodicUpdate2d(u2,boundaryCondition2,gridIndexRange2,side2,axis2)
+  #Else
+  endLoopsMask3d()
+  periodicUpdate3d(u1,boundaryCondition1,gridIndexRange1,side1,axis1)
+  periodicUpdate3d(u2,boundaryCondition2,gridIndexRange2,side2,axis2)
+  #End
+
+ end do ! end do ipass
+
+#endMacro
+
+
 
 ! ==============================================================================
 ! Macro: get index bounds that include ghost points 
@@ -2510,6 +2653,14 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
     ! initialization step: assign two ghost lines by extrapolation
     extrapolateGhost2dOrder4()
 
+    #If #MODEL eq "none"
+    if( interfaceConditionsOption.eq.1 )then
+      ! --- discrete interface conditions *new* Dec 11, 2026
+      assignDiscreteInterfaceGhostOrder4(2,rectangular)
+    else
+    #End
+
+
     if( debug.gt.1 )then
      printArray("After_extrap_ghost_u1:",u1,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b)  
      printArray("After_extrap_ghost_u2:",u2,md1a,md1b,md2a,md2b,md3a,md3b)  
@@ -2590,6 +2741,9 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
    !   fixupInterfaceEndValues(2,rectangular,u2,side2,axis2,axis2p1,axis2p2,boundaryCondition2,gridIndexRange2,dx2,dr2)
    ! end if
  
+    #If #MODEL eq "none"
+    end if ! end if interfaceConditionsOption
+    #End
    ! periodic update
    periodicUpdate2d(u1,boundaryCondition1,gridIndexRange1,side1,axis1)
    periodicUpdate2d(u2,boundaryCondition2,gridIndexRange2,side2,axis2)
@@ -2645,6 +2799,14 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
 
   
   extrapolateGhost2dOrder4()
+
+    #If #MODEL eq "none"
+    if( interfaceConditionsOption.eq.1 )then
+      ! --- discrete interface conditions *new* Dec 11, 2026
+      assignDiscreteInterfaceGhostOrder4(2,curvilinear)
+    else
+    #End
+
 
   if( avoidInterfaceIterations.eq.1 )then
 
@@ -2870,6 +3032,9 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
   ! **********************************************************
 
 
+    #If #MODEL eq "none"
+    end if ! end if interfaceConditionsOption
+    #End
   ! now make sure that div(u)=0 etc.
   if( .false. )then
 !*         beginLoops2d() ! =============== start loops =======================
@@ -3082,6 +3247,14 @@ end if
     ! initialization step: assign two ghost lines by extrapolation
     extrapolateGhost3dOrder4()
 
+    #If #MODEL eq "none"
+    if( interfaceConditionsOption.eq.1 )then
+      ! --- discrete interface conditions *new* Dec 11, 2026
+      assignDiscreteInterfaceGhostOrder4(3,rectangular)
+    else
+    #End
+
+
     ! if( debug.gt.1 )then
     !   printArray("After_extrap_ghost_u1:",u1,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b)  
     !   printArray("After_extrap_ghost_u2:",u2,md1a,md1b,md2a,md2b,md3a,md3b)  
@@ -3129,6 +3302,9 @@ end if
       #End
     end if
 
+    #If #MODEL eq "none"
+    end if ! end if interfaceConditionsOption
+    #End
     ! periodic update
     periodicUpdate3d(u1,boundaryCondition1,gridIndexRange1,side1,axis1)
     periodicUpdate3d(u2,boundaryCondition2,gridIndexRange2,side2,axis2)
@@ -3167,6 +3343,14 @@ end if
 
     ! initialization step: assign two ghost lines by extrapolation
     extrapolateGhost3dOrder4()
+
+    #If #MODEL eq "none"
+    if( interfaceConditionsOption.eq.1 )then
+      ! --- discrete interface conditions *new* Dec 11, 2026
+      assignDiscreteInterfaceGhostOrder4(3,curvilinear)
+    else
+    #End
+
 
     ! if( debug.gt.1 )then
     !   printArray("After_extrap_ghost_u1:",u1,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b)  
@@ -3215,6 +3399,9 @@ end if
       #End
     end if
 
+    #If #MODEL eq "none"
+    end if ! end if interfaceConditionsOption
+    #End
     ! periodic update
     periodicUpdate3d(u1,boundaryCondition1,gridIndexRange1,side1,axis1)
     periodicUpdate3d(u2,boundaryCondition2,gridIndexRange2,side2,axis2)
@@ -3331,7 +3518,8 @@ implicit none
       Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
       Real damp1,damp2,dampJump, wIt, weIt, weItt
       Real lapWt1,lapWt2,cSqL1,cSqL2,betawJump
-      integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing
+      integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing,numPasses,ipass
+      Real det
 
       real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
 

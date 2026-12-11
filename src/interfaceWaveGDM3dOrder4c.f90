@@ -69,7 +69,8 @@
               Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
               Real damp1,damp2,dampJump, wIt, weIt, weItt
               Real lapWt1,lapWt2,cSqL1,cSqL2,betawJump
-              integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing
+              integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing,numPasses,ipass
+              Real det
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
