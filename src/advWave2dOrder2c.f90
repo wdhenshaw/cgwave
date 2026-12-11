@@ -4865,6 +4865,7 @@ real uzzzzzz
                                           write(*,'("advWave>>>","update-dispersive_dim=2_order=2_gridType=curvilinear")')
                                       end if
                                   end if
+                 ! 2=4, 2=2 : the second-order scheme with the fourth-order Laplacian  *new* Dec 11, 2026
                                   fe=0.
                  ! -- first compute some coefficients ---
                                   beta=0.
@@ -4973,10 +4974,11 @@ real uzzzzzz
                                       rhsP = 0.
                                       pSum = 0.
                    ! write(*,'("Inside updateDispersive : addForcing=",i3," t=",1pe10.3," fe=",1pe10.2)') addForcing,t,fe
+                       ! --- second order in time: 2=2 (FD22) or 2=4 (FD42, fourth-order Laplacian *new* Dec 11, 2026) ---
                        ! write(*,*) 'Inside updateDispersive order=2'
                              ! INFO("FD22c-2D-dispersive-any-PV");
                              ! write(*,*) 'Inside updateDispersive curvilinear order=2'
-                                                          elap2 = ulaplacian22(i1,i2,i3,ec)
+                                                              elap2 = ulaplacian22(i1,i2,i3,ec)
                                               do iv=0,numberOfPolarizationVectors-1
                                                   rhspv(iv) = 2.*pv(iv)-pvm(iv) + .5*dt*( b1v(iv)*pvm(iv) -a1v(iv)*uvm ) + dtSq*( -b0v(iv)*pv(iv) + a0v(iv)*uv ) + fpv(iv)
                                                   rhsP = rhsP + betav(iv)*rhspv(iv)
@@ -5123,6 +5125,7 @@ real uzzzzzz
                                           write(*,'("advWave>>>","update-dispersive_dim=2_order=2_gridType=curvilinear")')
                                       end if
                                   end if
+                 ! 2=4, 2=2 : the second-order scheme with the fourth-order Laplacian  *new* Dec 11, 2026
                                   fe=0.
                  ! -- first compute some coefficients ---
                                   beta=0.
@@ -5231,10 +5234,11 @@ real uzzzzzz
                                       rhsP = 0.
                                       pSum = 0.
                    ! write(*,'("Inside updateDispersive : addForcing=",i3," t=",1pe10.3," fe=",1pe10.2)') addForcing,t,fe
+                       ! --- second order in time: 2=2 (FD22) or 2=4 (FD42, fourth-order Laplacian *new* Dec 11, 2026) ---
                        ! write(*,*) 'Inside updateDispersive order=2'
                              ! INFO("FD22c-2D-dispersive-any-PV");
                              ! write(*,*) 'Inside updateDispersive curvilinear order=2'
-                                                          elap2 = ulaplacian22(i1,i2,i3,ec)
+                                                              elap2 = ulaplacian22(i1,i2,i3,ec)
                                               do iv=0,numberOfPolarizationVectors-1
                                                   rhspv(iv) = 2.*pv(iv)-pvm(iv) + .5*dt*( b1v(iv)*pvm(iv) -a1v(iv)*uvm ) + dtSq*( -b0v(iv)*pv(iv) + a0v(iv)*uv ) + fpv(iv)
                                                   rhsP = rhsP + betav(iv)*rhspv(iv)

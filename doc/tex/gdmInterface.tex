@@ -91,6 +91,23 @@ In the code $Q_m$ is evaluated with the coefficients \texttt{c2PttLE}, \texttt{c
 of the file \texttt{interfaceAdeGdmOrder2.h} with \texttt{alpha=0}, and then $S$ is formed as above
 (macro \texttt{getGDMForcingOrder2}).
 
+\mni\textbf{Equivalent form: a virtual step to $t^{n+2}$ (Dec 11, 2026).} The formulas~\eqref{eq:gdmPtt2} are the same as those obtained by taking a virtual step of the
+centred second-order scheme from $t^{n+1}$ to $t^{n+2}$,
+\bas
+  & U^{n+2}-2U^{n+1}+U^n = \dt^2\big(L_E + \fu\big) - \alphaP\big(P^{n+2}-2P^{n+1}+P^n\big), \\
+  & P_m^{n+2}-2P_m^{n+1}+P_m^n + \dt^2\Big[ b_{1,m}\f{P_m^{n+2}-P_m^n}{2\dt} + b_{0,m}P_m^{n+1} \Big]
+       = \dt^2\Big[ a_{0,m}U^{n+1} + a_{1,m}\f{U^{n+2}-U^n}{2\dt} + f_{P,m} \Big],
+\eas
+and setting $\p_t^2P_m \approx (P_m^{n+2}-2P_m^{n+1}+P_m^n)/\dt^2$. (Solving this system for $\p_t^2P_m$ gives the coefficients
+\texttt{c2PttLE}, \ldots, \texttt{c2PttfP} in \texttt{interfaceAdeGdmOrder2.h}, e.g.\ \texttt{c2PttLE}$=a_1\dt/d_1$, $d_1=2+(\alphaP a_1+b_1)\dt$.)
+Thus the second-order condition $\jump{\p_t^2 u}=0$ is $\jump{(U^{n+2}-2U^{n+1}+U^n)/\dt^2}=0$, and since $U^{n+1}$ and $U^n$ are continuous this says that
+the interior scheme gives the same value $U^{n+2}$ on both sides of the interface. The second-order GDM conditions are therefore already the
+\textsl{discrete} interface conditions of Section~\ref{sec:linearTermExplicitInterfaceOption} (for the non-dispersive case these were added as \texttt{interface conditions option 1}),
+and no new option is needed for GDM at second order. The fourth-order conditions (with \texttt{orderInTime=4}) follow those used in cgmx, which also use a virtual prediction of $P$ to $t^{n+2}$, and these have
+worked well. They are compatibility conditions, and the terms that use the solution at the old time, e.g.\ $(L_E-L_{E,-})/\dt$, have a similar form to the damping terms
+that were found to be unstable (Section~\ref{sec:linearTermExplicitInterfaceOption}); no problem has been seen for GDM and this has not been tested further.
+Whether the discrete conditions would be better for GDM at fourth order could be looked at in the future.
+
 \mni\textbf{Fourth-order approximations.}
 The fourth-order scheme requires $S$ to fourth-order accuracy in~\eqref{eq:gdmJumpUtt}, and
 $\p_\nv S$, $c^2\Lap S$ and $\sum_m \p_t^4 P_m$ to second-order accuracy in~\eqref{eq:gdmJumpUttn}
@@ -351,3 +368,108 @@ $p$ in space, factor 1, $t=0.03$) and for trigonometric TZ ($t=0.5$) on grids wi
 plane wave hitting a planar material interface (Section~\ref{sec:dispersivePlaneInterface}) are given in
 Section~\ref{sec:planeInterfaceVerification}, for one and two polarization vectors, along with the corresponding
 non-dispersive results.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Plan: GDM with fourth order in space and second order in time (Dec 11, 2026)} \label{sec:gdmOrder42Plan}
+
+WaveHoltz normally uses second order in time, also with fourth order in space (\texttt{-orderInTime=2}). For GDM materials this combination is
+implemented for implicit time-stepping (including interfaces, where the implicit interface equations are used, Section~\ref{sec:gdmImplicit}),
+but not for explicit time-stepping: \texttt{advWave} stops (``FINISH DISPERSIVE FOR order=4 and orderInTime=2''), and the fourth-order GDM interface
+conditions of Section~\ref{sec:gdmInterfaceOrder4} are written for \texttt{orderInTime=4}. The plan is to add the explicit scheme, the first step and the interface
+conditions, and then use them with WaveHoltz.
+
+\mni\textbf{1. Interior scheme.} The scheme is the second-order scheme~\eqref{eq:gdmOrder2} with $\Lap_{4h}$ in place of $\Lap_{2h}$:
+\bse
+\label{eq:gdmOrder42}
+\ba
+  & \Dptmt U^n = c^2 \Lap_{4h} U^n - \alphaP\, \Dptmt P^n + \fu^n, \\
+  & \Dptmt P_m^n + b_{1,m} \Dzt P_m^n + b_{0,m} P_m^n = a_{0,m} U^n + a_{1,m} \Dzt U^n + f_{P,m}^n .
+\ea
+\ese
+The equations for $P_m$ have no spatial derivatives, so no ghost values or Laplacians of $P_m$ are needed (unlike the fourth-order scheme, which uses $\Lap_{4h}P_m$).
+In \texttt{updateDispersive} (\texttt{advWave.bf90}) use the second-order update with the fourth-order Laplacian (\texttt{elap4}) for \texttt{ORDER=4}, \texttt{ORDERINTIME=2},
+in 2D and 3D, rectangular and curvilinear; the TZ forcing is the second-order one evaluated at $t^n$. Remove the stop.
+
+\mni\textbf{2. First step.} Use the second-order Taylor first step~\eqref{eq:gdmFirstStep2} with $\Lap_{4h}u_0$ (choose the GDM first step from \texttt{orderInTime}
+rather than \texttt{orderOfAccuracy}). The local error $O(\dt^3)$ is consistent with second order in time. (The GDM first step does not support \texttt{damp}$\ne0$; keep that check.)
+
+\mni\textbf{3. Interface conditions: discrete conditions.} As shown in Section~\ref{sec:gdmPtt}, the second-order GDM condition~\eqref{eq:gdmJumpOrder2} is the statement that a virtual
+step of the interior scheme gives the same $U^{n+2}$ on both sides. The same holds for~\eqref{eq:gdmOrder42} with $\Lap_{4h}$. The fourth-order conditions are then
+\bse
+\label{eq:gdmInterfaceDiscrete42}
+\ba
+  & \jump{\kappa\, \nv\cdot\grad_{4h} U^{n+1} } = 0, \\
+  & \jump{ \beta\, c^2\Lap_{4h} U^{n+1} - \alphaP F_P + \fu } = 0, \\
+  & D_+^5 U_k(-2) = 0, \qquad k=1,2 \qquad\text{(extrapolation of the second ghost line along the normal)},
+\ea
+\ese
+with $\beta$ and $F_P$ from~\eqref{eq:gdmPtt2} (only point values of $U$ and $P_m$ at $t^{n+1}$, $t^n$ on the interface).
+These are the discrete conditions used for the non-dispersive equations with \texttt{interface conditions option 1}
+(Section~\ref{sec:linearTermExplicitInterfaceOption}), with the second row scaled by $\beta_k$ in place of $D_{3-k}$. No compatibility conditions or higher
+time derivatives of $P$ are needed. Implementation:
+\begin{itemize}
+  \item Extend the macro \texttt{assignDiscreteInterfaceGhostOrder4} (\texttt{interfaceWave.bf90}) to the GDM routines (\texttt{interfaceWaveGDM24r/24c/34r/34c}):
+        at each point evaluate $\beta_k$, $F_{P,k}$ with \texttt{getGDMForcingOrder2} (and the TZ forcings with \texttt{evalTZForcingGDM2d/3d}), evaluate the jumps with
+        \texttt{eval2dJumpGDMOrder2} / \texttt{eval3dJumpGDMOrder2} using fourth-order derivatives (\texttt{\$ORDER=4}), and use $\beta_k c_k^2$ in the second row of the
+        $2\times2$ matrix. One side may be non-dispersive ($\beta=1$, $F_P=0$).
+  \item On curvilinear grids use the same predictor and Jacobi passes as for the non-dispersive conditions (\texttt{interface iterations}).
+  \item Use these conditions for GDM whenever \texttt{orderOfAccuracy=4} and \texttt{orderInTime=2} (there are no compatibility conditions for this case);
+        keep the present conditions for \texttt{orderInTime=4}.
+  \item The interface values of $U$ are averaged as now; the $P_m$ on the interface are updated by the interior scheme on each side and need no conditions.
+  \item Damping: the virtual step~\eqref{eq:gdmPtt2} does not include \texttt{damp}. Either include the damping term in the virtual step, or stop with an error for GDM
+        with \texttt{damp}$\ne0$ (as for the first step) until this is done.
+\end{itemize}
+
+\mni\textbf{4. Normal-mode stability analysis (before the Fortran).} Extend \texttt{doc/codes/interfaceStability.py} with the polarization vectors (each grid point
+gets $P_m$ at two time levels; the update is pointwise) and check the conditions~\eqref{eq:gdmInterfaceDiscrete42} for GDM on one or both sides, $\Npv=1,2$,
+mild and stiff coefficients (e.g.\ $(a_0,a_1,b_0,b_1)=(1,0.1,1,0.1)$, $a_1$ up to 100, $b_0$ large), CFL up to $0.9$ and small $\dt$, in 2D and 3D. Continue only if stable.
+
+\mni\textbf{5. Tests.}
+\begin{itemize}
+  \item Polynomial twilight zone (degree 2 in time, 4 in space, \texttt{-orderInTime=2}) should be exact: GDM on one or both sides, $\Npv=1,2$, 2D and 3D, rectangular and curvilinear
+        (\texttt{twoSquares}, \texttt{twoNonSquares}, \texttt{twoBoxes}, \texttt{twoNonBoxes}), and single grids.
+  \item Trigonometric twilight zone: fourth order in space with a small time-step; comparison with \texttt{orderInTime=4} and with implicit time-stepping at small $\dt$.
+  \item The dispersive plane-interface exact solution (Section~\ref{sec:dispersivePlaneInterface}): convergence, and long times (to $t=100$) with and without upwinding,
+        CFL $0.9$ and $0.1$; the disk (\texttt{innerOuter}) with upwinding.
+  \item New regression tests (\texttt{checkWave}).
+\end{itemize}
+
+\mni\textbf{6. WaveHoltz.} The full-state iteration (option B, cgwh documentation) with explicit time-stepping at fourth order in space: the adjustments of the GDM coefficients
+for the time discretization are those of the second-order scheme (the time discretization is the same), so they should not change. Since the interior and interface equations
+are discrete, WaveHoltz should agree with the direct GDM solver at fourth order to the WaveHoltz tolerance; test with GDM on one or both sides of an interface, and
+add regression tests (\texttt{checkWaveHoltz}). The equivalent-medium iteration (option C) is an alternative that needs no GDM time-stepping.
+
+\mni\textbf{Order of work}: 1 and 2 (single grid, polynomial TZ exact), 4, 3, 5, 6.
+
+\mni\textbf{Status of steps 1, 2 and 4 (Dec 11, 2026).}
+
+\textsl{Steps 1 and 2 (interior scheme and first step).} \texttt{updateDispersive} uses the second-order update for \texttt{ORDERINTIME=2} with $\Lap_{4h}$ when \texttt{ORDER=4}
+(the stop was removed), and the GDM Taylor first step is fourth order only when \texttt{orderInTime=4} (otherwise second order).
+Polynomial twilight zone (degree 2 in time, 4 in space, \texttt{-orderInTime=2}) is exact ($3\times10^{-15}$ to $8\times10^{-15}$) on \texttt{square16}, \texttt{nonSquare16},
+\texttt{box1} and \texttt{nonBox1} (order 4), with the known first step and with the Taylor first step, and with $\Npv=2$.
+Trigonometric twilight zone on \texttt{nonSquare16,32,64.order4} ($(a_0,a_1,b_0,b_1)=(1,0.1,1,0.1)$, $t=0.5$):
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|} \hline
+                                        & \texttt{nonSquare16} & \texttt{nonSquare32} & \texttt{nonSquare64} \\ \hline
+  \texttt{orderInTime=2}, CFL$=0.05$    & 9.1e-4  & 3.3e-5  & 1.2e-6  \\
+  \texttt{orderInTime=2}, CFL$=0.9$     & 1.4e-3  & 5.7e-4  & 1.6e-4  \\
+  \texttt{orderInTime=4}, CFL$=0.9$     & 3.7e-4  & 8.8e-6  & 1.8e-7  \\ \hline
+\end{tabular}
+\end{center}
+With a small time-step the errors converge at (better than) fourth order; at CFL$=0.9$ the $O(\dt^2)$ error dominates.
+
+\textsl{Step 4 (normal-mode analysis).} The script \texttt{doc/codes/interfaceStabilityGDM.py} adds the polarization vectors to the analysis of
+Section~\ref{sec:linearTermExplicitInterfaceOption} (Cartesian grids, no upwinding). The second interface condition is imposed as ``the virtual step of the scheme gives the same
+$U^{n+2}$ on both sides'', which is equivalent to~\eqref{eq:gdmInterfaceDiscrete42}; for non-dispersive materials it reproduces the results for \texttt{interface conditions option 1}
+(stable, also for $d=[0,20]$). Results ($\rho=[1,2]$, $\kappa=[2,3]$ unless noted, CFL$=0.9,0.5,0.1,0.02$, $h=1/20$ in 2D, $1/10$ in 3D, also $h=1/40$):
+\begin{itemize}
+  \item Stable (spectral radius $\le1+10^{-7}$) in all cases with GDM in one or both domains: $(a_0,a_1,b_0,b_1)=(1,0.1,1,0.1)$; two polarization vectors with $\alphaP=0.5$;
+        $(1,100,1,100)$; $(1,50,1,50)$ with $\alphaP=5$; $(10^3,10,10^3,30)$; $(10^3,1,10^3,10)$ next to $(1,100,1,200)$; a Drude material $(1,0,0,1)$; $(1,0.1,1,100)$; $(100,0.1,100,0.1)$;
+        $(5,20,1,25)$ next to $\rho=0.1$; in 2D and 3D.
+  \item $(10^4,10,10^4,100)$ is unstable at CFL$\ge0.7$ ($\dt\sqrt{b_0}\ge1.5$) and stable at CFL$=0.5$. This is the time-step restriction of the explicit GDM scheme for stiff
+        materials: it is the same when the material is the same on both sides (no interface).
+  \item Note: the GDM coefficients must describe a passive material. For example $(1,10,1,0.1)$, $(1,100,1,0.1)$ and $(1,0.1,10^3,0.1)$ have growing modes in the PDE itself
+        (the largest real part of the roots of the dispersion relation $s^2+\lambda^2+s^2\alphaP\sum_m\chiHat_m(s)=0$ is 0.20, 0.23 and 0.49), and the computed growth rates agree with these,
+        independent of $\dt$ and also without an interface.
+\end{itemize}
+Conclusion: the discrete conditions~\eqref{eq:gdmInterfaceDiscrete42} are stable without upwinding; step 3 (the implementation in the GDM interface routines) can go ahead.

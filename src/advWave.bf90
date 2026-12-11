@@ -2653,10 +2653,7 @@ end if
     INFO("update-dispersive_dim=DIM _order=ORDER _gridType=GRIDTYPE");
   end if
 
-  #If #ORDER eq "4" && #ORDERINTIME eq "2"
-    write(*,'(" FINISH DISPERSIVE FOR order=4 and orderInTime=2")' )
-    stop 4242
-  #End
+  ! ORDER=4, ORDERINTIME=2 : the second-order scheme with the fourth-order Laplacian  *new* Dec 11, 2026
 
   fe=0.
   ! -- first compute some coefficients ---
@@ -2711,8 +2708,9 @@ end if
 
     ! write(*,'("Inside updateDispersive : addForcing=",i3," t=",1pe10.3," fe=",1pe10.2)') addForcing,t,fe
 
-    #If #ORDER eq "2"
+    #If #ORDERINTIME eq "2"
 
+        ! --- second order in time: ORDER=2 (FD22) or ORDER=4 (FD42, fourth-order Laplacian *new* Dec 11, 2026) ---
         ! write(*,*) 'Inside updateDispersive order=2'
 
         #If #DIM eq "2"
@@ -2721,7 +2719,11 @@ end if
               ! INFO("FD22r-2D-dispersive-Any-PV");
               ! write(*,*) 'Inside updateDispersive rectangular order=2'
 
-              elap2 = lap2d2(i1,i2,i3,ec)
+              #If #ORDER eq "2"
+                elap2 = lap2d2(i1,i2,i3,ec)
+              #Else
+                elap2 = lap2d4(i1,i2,i3,ec)
+              #End
 
             #Elif #GRIDTYPE eq "curvilinear"
 
@@ -2729,7 +2731,11 @@ end if
 
               ! write(*,*) 'Inside updateDispersive curvilinear order=2'
 
-              elap2 = ulaplacian22(i1,i2,i3,ec)
+              #If #ORDER eq "2"
+                elap2 = ulaplacian22(i1,i2,i3,ec)
+              #Else
+                elap2 = ulaplacian42(i1,i2,i3,ec)
+              #End
 
             #End
 
@@ -2739,13 +2745,21 @@ end if
 
               ! INFO("FD22r-3D-dispersive-Any-PV");
 
-              elap2 = lap3d2(i1,i2,i3,ec)
+              #If #ORDER eq "2"
+                elap2 = lap3d2(i1,i2,i3,ec)
+              #Else
+                elap2 = lap3d4(i1,i2,i3,ec)
+              #End
 
             #Elif #GRIDTYPE eq "curvilinear"
 
               ! INFO("FD22c-3D-dispersive-any-PV");
 
-              elap2 = ulaplacian23(i1,i2,i3,ec)
+              #If #ORDER eq "2"
+                elap2 = ulaplacian23(i1,i2,i3,ec)
+              #Else
+                elap2 = ulaplacian43(i1,i2,i3,ec)
+              #End
 
             #End
 

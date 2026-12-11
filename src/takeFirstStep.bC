@@ -548,7 +548,10 @@ takeFirstStep( int cur, real t )
           {
             OV_ABORT("takeFirstStep: GDM first step: FINISH ME for damp!=0");
           }
-          const bool fourthOrder = orderOfAccuracy==4;
+          // fourth-order Taylor series for orderInTime=4; second order for orderInTime=2 (also with fourth order in space)  *new* Dec 11, 2026
+          const int & orderOfAccuracyInTimeGDM = dbase.get<int>("orderOfAccuracyInTime");
+          const int orderInTimeGDM = orderOfAccuracyInTimeGDM==-1 ? orderOfAccuracy : orderOfAccuracyInTimeGDM;
+          const bool fourthOrder = orderOfAccuracy==4 && orderInTimeGDM==4;
 
           const Real alphaP = dmp.alphaP;
           // a0 and a1 are scaled by 1/alphaP (as in getGDMParameters with gdmParOption=1)

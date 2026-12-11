@@ -20,6 +20,8 @@ The main differences from the non-dispersive case are:
 \end{enumerate}
 Two forms of the WaveHoltz iteration are described: a \textsl{full-state} iteration that filters all of the state variables
 (Section~\ref{sec:gdmWaveHoltzFullState}), and a \textsl{reduced} iteration that only iterates on $u$ and $\p_t u$ (Section~\ref{sec:gdmWaveHoltzReduced}).
+A third approach (option C, Section~\ref{sec:gdmWaveHoltzEquivalent}) replaces each dispersive material by an equivalent non-dispersive material
+with a linear term and damping, at the given frequency, and does not need the polarization vectors at all.
 The full-state iteration will be implemented first.
 
 \mni\textbf{Status (Dec 5, 2026):} the direct Helmholtz solver for the dispersive problem is implemented and checked with the residual
@@ -167,6 +169,94 @@ The time-periodic solution is again a fixed point, since~\eqref{eq:gdmReducedLif
         and be consistent with the discrete first step, for the discrete time-periodic solution to be a fixed point.
   \item The convergence of the reduced iteration differs from that of the full-state iteration, since the lift does not preserve the
         time-dependent modes (Section~\ref{sec:gdmWaveHoltzConvergence}).
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Equivalent-medium WaveHoltz iteration (option C, plan Dec 11, 2026)} \label{sec:gdmWaveHoltzEquivalent}
+
+At a single frequency the dispersive material only enters the Helmholtz problem~\eqref{eq:gdmHelmholtz} through the constant $\epsHat(\omega)=\epsilon_r+i\epsilon_i$
+in each domain. The same Helmholtz problem is obtained from a \textsl{non-dispersive} wave equation with a domain dependent linear term and damping,
+which are now supported by cgWave (cgWave documentation, section ``A linear term and domain dependent damping''),
+\ba
+   \rho'\,\p_t^2 w = \kappa\,\Delta w - \rho' d'\,\p_t w - \rho'\beta_w\, w - \rho' f'(\xv)\cos(\omega t) . \label{eq:gdmEquivalentWave}
+\ea
+Its time-harmonic form (with the convention $e^{\sigma i\omega t}$, as in \texttt{CgWave::getHelmholtzCoefficients}) is
+\ba
+   \f{\kappa}{\rho'}\Delta\uHat + \big(\omega^2 - \beta_w - \sigma i\omega d'\big)\uHat = f' .
+\ea
+Dividing~\eqref{eq:gdmHelmholtzEqn} by a constant $s>0$ shows that the two problems are the same if, in each dispersive domain,
+\bse
+\label{eq:gdmEquivalentParameters}
+\ba
+  & \rho' = s\,\rho, \qquad \kappa~\text{unchanged} \qquad (\text{so } c'^2 = c^2/s), \\
+  & \beta_w = \omega^2\,\f{s-\epsilon_r}{s}, \qquad d' = -\sigma\,\omega\,\f{\epsilon_i}{s}, \qquad f' = \f{f}{s} .
+\ea
+\ese
+In non-dispersive domains nothing changes ($\epsHat=1$, $s=1$). The boundary conditions are unchanged, and since $\kappa$ is unchanged so are the interface
+conditions $\jumpI{w}=0$, $\jumpI{\kappa\,\p_n w}=0$. The free parameter $s$ is chosen so that $\beta_w\ge0$ and $d'\ge0$, e.g.\
+\ba
+   s = \max(\epsilon_r, 1) :\qquad
+   \epsilon_r\ge1:~ \rho'=\epsilon_r\rho,~\beta_w=0, \qquad
+   \epsilon_r<1:~ \rho'=\rho,~\beta_w=\omega^2(1-\epsilon_r) .
+\ea
+This also covers $\epsilon_r<0$ (e.g.\ a Drude metal below the plasma frequency). For a passive (lossy) material $\sigma\epsilon_i\le0$, so $d'\ge0$;
+for example with $\sigma=-1$, $a_{1,m}=0$ and $b_{1,m}>0$ gives $\epsilon_i>0$.
+
+\mni\textbf{The iteration.} WaveHoltz is then applied to~\eqref{eq:gdmEquivalentWave}, which is the complex non-dispersive WaveHoltz iteration with
+domain dependent $\rho$, $\beta_w$ and damping (implemented for explicit and implicit time-stepping, phases 3, 4 and 4b in the cgWave documentation).
+The adjustments for the time discretization are the existing ones for $\omega$, $\beta_w$ and the damping. The Helmholtz solution is the fixed point and is the
+solution of~\eqref{eq:gdmHelmholtz}.
+
+\mni\textbf{Advantages.}
+\begin{itemize}
+  \item No polarization vectors: two WaveHoltz unknowns per point, no GDM time-stepping, GDM first step, lift or adjustment of the GDM coefficients.
+  \item The interior and interface equations of the direct solver for~\eqref{eq:gdmHelmholtz} are those of the equivalent problem multiplied by constants in each domain.
+        With implicit time-stepping, or explicit time-stepping with the discrete interface conditions (\texttt{interface conditions option 1}), WaveHoltz and the direct GDM solver
+        should agree to the WaveHoltz tolerance, at second and fourth order in space.
+\end{itemize}
+
+\mni\textbf{Limitations and issues.}
+\begin{itemize}
+  \item One frequency at a time: $\epsHat$ depends on $\omega$, so several frequencies (\texttt{numberOfFrequencies}$>1$) would need different $\rho'$, $\beta_w$, $d'$ for each.
+  \item The time-dependent solution is not the physical GDM solution; it is only used for the iteration. The convergence rate differs from options A and B
+        (often faster, since $d'$ is usually not small).
+  \item For metals well below the plasma frequency $\beta_w$ can be large. This reduces the explicit time-step (by $1/\sqrt{1+\beta_w\dt^2/4}$) and may slow convergence;
+        implicit time-stepping avoids the time-step restriction.
+  \item The forcing must be scaled by $1/s$ in each dispersive domain.
+  \item Deflation: the eigenmodes of~\eqref{eq:gdmEquivalentWave} depend on $\omega$ (through $\rho'$, $\beta_w$, $d'$), so they would have to be computed for each frequency;
+        the eigenmodes of the GDM system itself do not depend on $\omega$ (see the remark on deflation below).
+\end{itemize}
+
+\mni\textbf{Implementation (to do).} Compute $\epsHat(\omega)$ in each domain (as for the direct solver), set $\rho'$, $\beta_w$, $d'$ from~\eqref{eq:gdmEquivalentParameters}
+before the WaveHoltz solve, scale the forcing, and solve with the non-dispersive WaveHoltz solver (restore the parameters afterwards). Test against the direct GDM solver,
+including interfaces between dispersive and non-dispersive materials, $\epsilon_r>1$, $0<\epsilon_r<1$ and $\epsilon_r<0$.
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Eigenmodes of the GDM equations for deflation (plan, Dec 11, 2026)} \label{sec:gdmEigenmodesFirstOrder}
+
+For the dispersive equations the eigenvalue problem for $w$ alone is nonlinear (rational) in the eigenvalue: a mode $\uHat(\xv)e^{\lambda t}$ requires
+$\big(c^2\Delta - \lambda^2\epsHat(\lambda)\big)\uHat = 0$, with $\epsHat(\lambda)=1+\sum_m\chiHat_m(\lambda)$. It can be turned into a standard (linear) eigenvalue problem
+by writing~\eqref{eq:gdmWaveForced} (without forcing) as a first-order system in time for the full state
+$\Yv=[\,w,~\p_t w,~P_1,~\p_t P_1,~\ldots,~P_{\Npv},~\p_t P_{\Npv}\,]^T$,
+\ba
+   \p_t\Yv = \mathcal{M}\,\Yv , \qquad \mathcal{M}\,\Yv_j = \lambda_j \Yv_j , \label{eq:gdmFirstOrderEig}
+\ea
+where $\mathcal{M}$ includes $c^2\Delta$ with the boundary and interface conditions. This is the usual companion linearization; the eigenvalues $\lambda_j$ are the roots
+of~\eqref{eq:gdmModeDispersionRelation} (for each eigenvalue of $c^2\Delta$ on a single domain).
+\begin{itemize}
+  \item The eigenvectors $\Yv_j$ are eigenvectors of the full-state WaveHoltz operator (option B), with eigenvalues $\beta(\lambda_j)$ (Section~\ref{sec:gdmWaveHoltzConvergence}),
+        so they are the right vectors for deflation. They do not depend on $\omega$, and one set of modes can be used for many frequencies.
+  \item With damping the problem is not self-adjoint: the eigenvalues are complex (in conjugate pairs) and the eigenvectors are not orthogonal. The present deflation
+        (Section~\ref{sec:deflationDirect}) assumes orthogonal eigenvectors. It would need the left eigenvectors (a bi-orthogonal projection), or the modes could be used as
+        the augmentation vectors in augmented GMRES (Section~\ref{sec:augmentedGMRES}), which does not require orthogonality.
+  \item The size of the problem is $2+2\Npv$ unknowns per grid point. Shift-and-invert is still affordable: since the equations for $P_m$ have no spatial derivatives
+        they can be eliminated at each point, and a solve with $\mathcal{M}-\sigma_s I$ reduces to a complex Helmholtz-type solve with $\epsHat(\sigma_s)$, of the same cost as the direct
+        GDM Helmholtz solver. In SLEPc this could be done with a shell matrix, or with the nonlinear (NEP) or polynomial (PEP) solvers applied to the rational form.
+  \item For exact deflation of the discrete iteration the eigenvectors should be those of the discrete propagator, and $\beta(\lambda)$ must be evaluated for the
+        time-stepping scheme (as is now done for the non-dispersive problem).
+  \item The same approach applies to non-dispersive problems with domain dependent damping $d$: the eigenvalue problem for $w$ is then quadratic in $\lambda$, and the
+        first-order system for $(w,\p_t w)$ gives a linear eigenvalue problem. It also applies to the equivalent-medium iteration (option C), but there the modes depend on $\omega$
+        and must be recomputed for each frequency, so for deflation over many frequencies option B (or A) with the GDM modes may be preferable.
 \end{itemize}
 
 % ---------------------------------------------------------------------------------------------------

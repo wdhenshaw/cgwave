@@ -973,6 +973,12 @@ corners on non-orthogonal grids, GDM materials, and parallel. Option 0 remains t
 \subsection{Later phases}
 
 \begin{itemize}
+ \item GDM with fourth order in space and second order in time (\texttt{orderInTime=2}), for WaveHoltz (explicit time-stepping): \texttt{advWave} stops for this case
+       (``FINISH DISPERSIVE FOR order=4 and orderInTime=2''). With it, the discrete interface conditions (option 1) could be extended to GDM at fourth order, so that
+       WaveHoltz and the direct solver agree (the second-order GDM conditions are already discrete, Section~\ref{sec:gdmInterface}).
+ \item GDM interfaces at fourth order in space and time: the present conditions follow cgmx and work; compare them with discrete conditions to see if these are better.
+ \item WaveHoltz for GDM materials with an equivalent non-dispersive medium (option C in the cgwh documentation, section ``WaveHoltz for the dispersive (GDM) equations''):
+       at one frequency each dispersive domain is replaced by $\rho'=s\rho$, $\beta_w$ and damping $d'$ from $\epsHat(\omega)$, so no polarization vectors are needed.
  \item Implicit time-stepping and WaveHoltz with implicit time-stepping: see Section~\ref{sec:linearTermImplicit} (phase 4);
        implicit time-stepping with \texttt{orderInTime=4} and $\beta_w$.
  \item Direct Helmholtz solver: see Section~\ref{sec:linearTermHelmholtz} (phase 2).

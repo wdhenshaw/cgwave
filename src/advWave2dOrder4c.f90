@@ -4867,8 +4867,7 @@ real uzzzzzz
                                           write(*,'("advWave>>>","update-dispersive_dim=2_order=4_gridType=curvilinear")')
                                       end if
                                   end if
-                                      write(*,'(" FINISH DISPERSIVE FOR order=4 and orderInTime=2")' )
-                                      stop 4242
+                 ! 4=4, 2=2 : the second-order scheme with the fourth-order Laplacian  *new* Dec 11, 2026
                                   fe=0.
                  ! -- first compute some coefficients ---
                                   beta=0.
@@ -4977,206 +4976,31 @@ real uzzzzzz
                                       rhsP = 0.
                                       pSum = 0.
                    ! write(*,'("Inside updateDispersive : addForcing=",i3," t=",1pe10.3," fe=",1pe10.2)') addForcing,t,fe
-                       ! write(*,*) 'Inside updateDispersive order=4'
-                             ! INFO("FD44c-2D-dispersive-any-PV");
-                             ! write(*,*) 'Inside updateDispersive 2D curvilinear order=4'
-                                                          elap4   = ulaplacian42(i1,i2,i3,ec)
-                                                          elap4m  = umlaplacian42(i1,i2,i3,ec)
-                                                          elapsq2 = vlaplacian22(i1,i2,i3,ec)
-                                                          elap2m  = umlaplacian22(i1,i2,i3,ec)
-                                                          do iv=0,numberOfPolarizationVectors-1
-                                                              pxxv(iv)  = plaplacian42(i1,i2,i3,m+iv)
-                                                              pxxvm(iv) = pmlaplacian42(i1,i2,i3,m+iv)
-                                                          end do
-                        ! Bug fixed, May 28, 2018 -- use 2D or 3D versions of ogderiv *wdh* 
-                                                      f1 = 0.
-                                                      f4 = 0.
-                                                      f5 = 0.
-                                                      fe00=0.
-                                                      do iv=0,numberOfPolarizationVectors-1
-                                                          f2v(iv) = 0.
-                                                          f3v(iv) = 0.
-                                                          f6v(iv) = 0.
-                                                          fp00v(iv)=0. 
-                             ! write(*,'(" (i1,i2,m)=(",i3,i3,i2,") f2,f3,f6=",3e16.8)') i1,i2,m,f2v(iv),f3v(iv),f6v(iv)
-                                                      end do
-                                                      if( addForcing.ne.0 )then
-                                 ! -- Bug fixed: do not eval z derivatives in 2D -- these are non-zero for trig TZ,  Nov 27, 2027 
-                                 ! --- Fix this in cgmx too I think 
-                                                                      call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0 )
-                                                                      call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0t )
-                                                                      call ogDeriv(ep, 2,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0tt )
-                                                                      call ogDeriv(ep, 3,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0ttt )
-                                                                      call ogDeriv(ep, 4,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0tttt )
-                                                                      call ogDeriv(ep, 0,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0xx )
-                                                                      call ogDeriv(ep, 0,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0yy )
-                                 ! OGDERIV2D( 0,0,0,2,i1,i2,i3,t, ec, e0zz  )
-                                                                      call ogDeriv(ep, 1,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0xxt )
-                                                                      call ogDeriv(ep, 1,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0yyt )
-                                 ! OGDERIV2D( 1,0,0,2,i1,i2,i3,t, ec, e0zzt )
-                                                                      call ogDeriv(ep, 2,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0xxtt )
-                                                                      call ogDeriv(ep, 2,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0yytt )
-                                 ! OGDERIV2D( 2,0,0,2,i1,i2,i3,t, ec, e0zztt)
-                                                                      call ogDeriv(ep, 0,4,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0xxxx )
-                                                                      call ogDeriv(ep, 0,2,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0xxyy )
-                                 ! OGDERIV2D( 0,2,0,2,i1,i2,i3,t, ec, e0xxzz)
-                                                                      call ogDeriv(ep, 0,0,4,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, ec,e0yyyy )
-                                 ! OGDERIV2D( 0,0,2,2,i1,i2,i3,t, ec, e0yyzz)
-                                 ! OGDERIV2D( 0,0,0,4,i1,i2,i3,t, ec, e0zzzz)
-                                 ! if( debug.gt.1 )then
-                                 !    write(*,'(" getGDMForcing44: (i2,i2)=(",i3,i3,") e0zz,e0zzt,e0zzzz=",10(1pe10.2))') i1,i2,e0zz,e0zzt,e0zzzz  
-                                 ! end if   
-                                                                  pSum0tt    = 0.0
-                                                                  pSum0ttt   = 0.0
-                                                                  pSum0tttt  = 0.0
-                                                                  pSum0xxtt  = 0.0
-                                                                  pSum0yytt  = 0.0
-                                                                  pSum0zztt  = 0.0
-                                                                  fp02z      = 0.0
-                                                                  do iv=0,numberOfPolarizationVectors-1
-                                                                      pce = pc + iv +1
-                                   ! *wdh* wdh : changed pc to pce - 2026 Nov 11 -- check cgmx !
-                                                                          call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0 )
-                                                                          call ogDeriv(ep, 1,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0t )
-                                                                          call ogDeriv(ep, 2,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0tt )
-                                                                          call ogDeriv(ep, 3,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0ttt )
-                                                                          call ogDeriv(ep, 4,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0tttt )
-                                                                          call ogDeriv(ep, 0,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0xx )
-                                                                          call ogDeriv(ep, 0,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0yy )
-                                   ! OGDERIV2D( 0,0,0,2,i1,i2,i3,t, pce, p0zz  )
-                                                                          call ogDeriv(ep, 1,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0xxt )
-                                                                          call ogDeriv(ep, 1,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0yyt )
-                                   ! OGDERIV2D( 1,0,0,2,i1,i2,i3,t, pce, p0zzt )
-                                                                          call ogDeriv(ep, 2,2,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0xxtt )
-                                                                          call ogDeriv(ep, 2,0,2,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,t, pce,p0yytt )
-                                   ! OGDERIV2D( 2,0,0,2,i1,i2,i3,t, pce, p0zztt)
-                                   ! Derivatives of OG individual p eqn forcing terms fp
-                                                                      fp00      = p0tt   + b1v(iv)*p0t   + b0v(iv)*p0   - a1v(iv)*e0t   - a0v(iv)*e0
-                                                                      fp10      = p0ttt  + b1v(iv)*p0tt  + b0v(iv)*p0t  - a1v(iv)*e0tt  - a0v(iv)*e0t
-                                                                      fp20      = p0tttt + b1v(iv)*p0ttt + b0v(iv)*p0tt - a1v(iv)*e0ttt - a0v(iv)*e0tt
-                                                                      fp02x     = p0xxtt + b1v(iv)*p0xxt + b0v(iv)*p0xx - a1v(iv)*e0xxt - a0v(iv)*e0xx
-                                                                      fp02y     = p0yytt + b1v(iv)*p0yyt + b0v(iv)*p0yy - a1v(iv)*e0yyt - a0v(iv)*e0yy
-                                                                      fp02      = fp02x  + fp02y + fp02z
-                                                                      fp00v(iv) = fp00
-                                   ! Building derivatives of full P summation terms
-                                                                      pSum0tt   = pSum0tt    + p0tt
-                                                                      pSum0ttt  = pSum0ttt   + p0ttt
-                                                                      pSum0tttt = pSum0tttt  + p0tttt
-                                                                      pSum0xxtt = pSum0xxtt  + p0xxtt
-                                                                      pSum0yytt = pSum0yytt  + p0yytt
-                                   ! Forcing on EACH individual p_ttt is (fp)_t - b1*fp :
-                                                                      f2v(iv) = fp10 - b1v(iv)*fp00
-                                   ! Forcing on EACH individual p eqn:
-                                                                      f3v(iv) = dtsq * (fp00 + (dtsq/12.) * fp20)
-                                   ! Forcing for EACH individual pxx equation at second order predictor is (xx derivative of fp)
-                                                                      f6v(iv) = dtsq * fp02
-                                                                  end do
-                                 ! Build derivatives of E eqn forcing term
-                                                                      fe00  = e0tt   + alphaP*pSum0tt   - csq*(e0xx   + e0yy    )
-                                                                      fe10  = e0ttt  + alphaP*pSum0ttt  - csq*(e0xxt  + e0yyt   )
-                                                                      fe20  = e0tttt + alphaP*pSum0tttt - csq*(e0xxtt + e0yytt  )
-                                                                      fe02x = e0xxtt + alphaP*pSum0xxtt - csq*(e0xxxx + e0xxyy  )
-                                                                      fe02y = e0yytt + alphaP*pSum0yytt - csq*(e0xxyy + e0yyyy  )
-                                                                      fe02  = fe02x  + fe02y       
-                                                                  fe    = fe00
-                                 ! write(*,'(" (i1,i2,m)=(",i3,i3,i2,") e0xxxx,e0xxyy=",2e16.8)') i1,i2,m,e0xxxx,e0xxyy
-                                 ! Forcing on Ettt = c^2 Etxx - alphaP Pttt is fet
-                                                                  f1 = fe10
-                                 ! Forcing on E equation is
-                                                                  f4 = dtsq * (fe00 + (dtsq/12.) * (fe20 + csq * fe02))
-                                 ! Forcing for Exx equation at second order predictor is (xx derivative of fe)
-                                                                  f5 = dtsq * fe02
-                                 ! write(*,'(" (i2,i2,m)=(",i3,i3,") fe,f1,f4,f5, fp00v,f2v,f3v,f6v=",10(1pe10.2))') i1,i2,fe,f1,f4,f5,fp00v(0),f2v(0),f3v(0),f6v(0)
-                                                      end if
-                                                rhsPxx = 0.
-                                                pxxSum = 0.
-                                                exxv  = elap4
-                                                exxvm = elap4m
-                        ! First we do the second order prediction on (i) E, (ii) Exx, (iii) Pxx, (iv) Individual pk
-                        ! NOTE: rather than take an initial 2nd-order step to fill in the first ghost, we just advance exx and pxx 
-                                                do iv=0,numberOfPolarizationVectors-1
-                                                    rhspv(iv) = 2.*pv(iv)-pvm(iv) + .5*dt*( b1v(iv)*pvm(iv) -a1v(iv)*uvm ) + dtSq*( -b0v(iv)*pv(iv) + a0v(iv)*uv ) + dtsq*fp00v(iv)
-                                                    rhsP = rhsP + betav(iv)*rhspv(iv)
-                                                    pSum = pSum + 2.*pv(iv) - pvm(iv)
-                          !write(*,'(" (i2,i2,m)=(",i3,i3,i2,") pv,pvm,rhspv,rhsP,pSum,fpv=",6e16.8)') i1,i2,m,pv(iv),pvm(iv),rhspv(iv),rhsP,pSum,fp00v(iv)
-                          !write(*,'(" (i2,i2,m)=(",i3,i3,i2,") uv,uvm,rhspv,rhsP,pSum,fpv=",6e16.8)') i1,i2,m,uv,uvm,a1v(iv),a0v(iv),b1v(iv),b0v(iv)
-                          !write(*,'(" (i2,i2,m)=(",i3,i3,i2,") first term=",1e16.8)') i1,i2,m,2.*pv(iv)-pvm(iv)
-                          !write(*,'(" (i2,i2,m)=(",i3,i3,i2,") two terms",2e16.8)') i1,i2,m,.5*dt*( b1v(iv)*pvm(iv) -a1v(iv)*uvm ),dtSq*( -b0v(iv)*pv(iv) + a0v(iv)*uv )
-                                                    rhspxxv(iv) = 2.*pxxv(iv)-pxxvm(iv) + .5*dt*( b1v(iv)*pxxvm(iv) -a1v(iv)*exxvm ) + dtSq*( -b0v(iv)*pxxv(iv) + a0v(iv)*exxv ) + f6v(iv)
-                                                    rhsPxx = rhsPxx + betav(iv)*rhspxxv(iv)
-                                                    pxxSum = pxxSum + 2.*pxxv(iv) - pxxvm(iv)
-                                                end do
-                                                rhsE   = 2.*uv   - uvm   + cdtsq*elap4   + alphaP*( pSum   - rhsP   ) + dtsq * fe00
-                                                rhsExx = 2.*exxv - exxvm + cdtsq*elapsq2 + alphaP*( pxxSum - rhsPxx ) + f5
-                                                uvn   = rhsE   / (1.+ alphaP*beta)
-                                                exxvn = rhsExx / (1.+ alphaP*beta)
-                        ! write(*,'(" (i2,i2,m)=(",i3,i3,i2,") rhsE,uvn,fe00=",3e16.8)') i1,i2,m,rhsE,uvn,fe00
-                        ! Update x derivative of P
-                                                Pxxn  = beta * exxvn + rhsPxx
-                        ! write(*,'(" (i2,i2,m)=(",i3,i3,i2,") exxvn,Pxxn=",2e16.8)') i1,i2,m,exxvn,Pxxn
-                        ! Now we predict individual pk (pvn) and their third time derivative to second order
-                                                PtttStar = 0
-                                                do iv=0,numberOfPolarizationVectors-1
-                                                    pvn(iv) = betav(iv)*( .5*dt*a1v(iv)*uvn + rhspv(iv) )
-                          ! Now update PtttStar for correction terms and use in Ettt
-                                                    ptttStarv(iv) = b1tttv(iv)*(pvn(iv)-pvm(iv))/(2.*dt) + b0tttv(iv)*pv(iv) + a0tttv(iv)*uv + a1tttv(iv)*(uvn-uvm)/(2.*dt) + a2tttv(iv)*(uvn-2*uv+uvm)/dtsq + f2v(iv)
-                                                    PtttStar = PtttStar + ptttStarv(iv)
-                          ! write(*,'(" (i2,i2,m)=(",i3,i3,i2,") pvm,pv,pvn,uvm,uv,uvn=",6e16.8)') i1,i2,m,pvm(iv),pv(iv),pvn(iv),uvm,uv,uvn
-                          ! write(*,'(" (i2,i2,m)=(",i3,i3,i2,") uvn-uvm, uvn-2*uv+uvm=",2e16.8)') i1,i2,m,uvn-uvm,uvn-2*uv+uvm
-                          ! write(*,'(" (i2,i2,m)=(",i3,i3,i2,") 1diff,2diff,3diff,f2v(iv)=",4e16.8)') i1,i2,m,(pvn(iv)-pvm(iv))/(2.*dt),(uvn-uvm)/(2.*dt),(uvn-2*uv+uvm)/dtsq,f2v(iv)   
-                          ! write(*,'(" (i2,i2,m)=(",i3,i3,i2,") pvn(iv),ptttStarv,dtsq=",3e16.8)') i1,i2,m,pvn(iv),ptttStarv(iv),dtsq
-                                                end do
-                        ! write(*,'(" (i2,i2)=(",i3,i3,") PtttStar,f2v=",7e16.8)') i1,i2,PtttStar,f2v(0)
-                        ! Second Order Updates Complete, now we construct necessary terms
-                        ! LapPtt using prediction
-                                                QxxStar = (Pxxn  - pxxSum)/dtsq
-                                                EtxxStar    = (exxvn -  exxvm)/(2.*dt)
-                                                EtttStar    = csq*EtxxStar - alphaP*PtttStar + f1
-                        ! write(*,'(" (i2,i2)=(",i3,i3,") QxxStar,exxvn,Pxxn,EtxxStar,PtttStar,EtttStar,f1=",7e16.8)') i1,i2,QxxStar,exxvn,Pxxn,EtxxStar,PtttStar,EtttStar,f1
-                                                rhsP4 = 0
-                                                LHSuv = 0
-                                                do iv=0,numberOfPolarizationVectors-1
-                          ! Coeff for pk(n+1) for  LHS of invidiual p equation
-                                                    LHSpv(iv) = 1+ b1v(iv)*dt/2.  + b0v(iv)*dtsq/12.
-                          ! Build coeff for uv for left hand side of full P equation
-                                                    LHSuv     = LHSuv + ((-a1v(iv)*dt/2.  -a0v(iv)*dtsq/12.)/LHSpv(iv))
-                          ! LHS for pk for pk equation
-                                                    rhspv(iv) = ((2.*pv(iv)-pvm(iv))+ b1v(iv)*dt*pvm(iv)/(2.)- dtsq*b0v(iv)*pv(iv)+ dtsq*a0v(iv)*uv- a1v(iv)*(dt/2.)*uvm- a1v(iv)*(dt**4/12.)*( EtttStar )+ b1v(iv)*(dt**4/12.)*( ptttStarv(iv) )+ (dtsq/12.)*( -b0v(iv)*(0. -2.*pv(iv)+pvm(iv)) + a0v(iv)*(0. -2.*uv+uvm) )+ f3v(iv))
-                          ! write(*,'(" (i1,i2,m)=(",i3,i3,i2,") LHSpv,rhspv=",2e16.8)') i1,i2,m,LHSpv(iv),rhspv(iv)
-                                                    rhsP4 = rhsP4 + ( rhspv(iv) )/LHSpv(iv)
-                                                end do
-                        ! We have now built the equation for P
-                                                A(1,1) = LHSuv
-                                                A(1,2) = 1.
-                                                b(1) = rhsP4
-                        ! Now we build the equation for E in terms of E and P
-                                                A(2,1) = 1.        ! coeff of E^{n+1}
-                                                A(2,2) = alphaP    ! coeff of P^{n+1}
-                        ! Note that Psum - rhsP here is same as for second order code
-                        !  (but using 4th order accurate version of p to compute them)
-                                                b(2) = (2.*uv-uvm)+csq*dtsq*elap4+alphaP*( Psum )+csq**2*dt**4*elapsq2/(12.)-csq*dt**4*alphaP*QxxStar/(12.)+ f4
-                        ! write(*,'(" (i1,i2,m)=(",i3,i3,i2,") b2,f4=",2e16.8)') i1,i2,m,b(2),f4
-                                                deti = 1./(A(1,1)*A(2,2) - A(1,2)*A(2,1))
-                                                y(1) = deti *( A(2,2) * b(1) - A(1,2) * b(2))
-                                                y(2) = deti *(-A(2,1) * b(1) + A(1,1) * b(2))
-                        ! write(*,'(" (i1,i2,m)=(",i3,i3,i2,") b1,b2,y1,y2,deti=",5e16.8)') i1,i2,m,b(1),b(2),y(1),y(2),deti
-                        ! Update E^{n+1}
-                                                un(i1,i2,i3,ec) = y(1)
-                                                uvn             = y(1)
-                        ! Update pk using new E^{n+1} = uvn
-                                                do iv=0,numberOfPolarizationVectors-1
-                                                    rhspv(iv) = rhspv(iv) + (a1v(iv) * dt/(2.) + a0v(iv)*dtsq/(12.))*uvn
-                                                    pn(i1,i2,i3,m+iv)  = (1/LHSpv(iv)) * rhspv(iv)
-                          ! write(*,'("advOpt: i1,i2=",2i3," f,fe,fp,pn=",4e12.4)') i1,i2,f(i1,i2,i3,ec),fe,fp,pn(i1,i2,i3,m+iv)
-                                                end do
-                                              if( forcingOption.eq.twilightZoneForcing )then
+                       ! --- second order in time: 4=2 (FD22) or 4=4 (FD42, fourth-order Laplacian *new* Dec 11, 2026) ---
+                       ! write(*,*) 'Inside updateDispersive order=2'
+                             ! INFO("FD22c-2D-dispersive-any-PV");
+                             ! write(*,*) 'Inside updateDispersive curvilinear order=2'
+                                                              elap2 = ulaplacian42(i1,i2,i3,ec)
+                                              do iv=0,numberOfPolarizationVectors-1
+                                                  rhspv(iv) = 2.*pv(iv)-pvm(iv) + .5*dt*( b1v(iv)*pvm(iv) -a1v(iv)*uvm ) + dtSq*( -b0v(iv)*pv(iv) + a0v(iv)*uv ) + fpv(iv)
+                                                  rhsP = rhsP + betav(iv)*rhspv(iv)
+                                                  pSum = pSum + 2.*pv(iv) - pvm(iv)
+                         !write(*,'(" (i2,i2,m)=(",i3,i3,i2,") two terms",2e16.8)') i1,i2,m,.5*dt*( b1v(iv)*pvm(iv) -a1v(iv)*uvm),dtSq*( -b0v(iv)*pv(iv) + a0v(iv)*uv )
+                                              end do
+                                              rhsE = (2.*uv-uvm) + csq*dtsq*elap2 + alphaP*( pSum - rhsP ) + fe
+                                              uvn = rhsE / (1.+ alphaP*beta)
+                                              un(i1,i2,i3,ec) = uvn
+                                              do iv=0,numberOfPolarizationVectors-1
+                                                  pn(i1,i2,i3,m+iv)  = betav(iv)*( .5*dt*a1v(iv)*uvn + rhspv(iv) )
+                                              end do
+                                              if( debug.gt.1 .and. forcingOption.eq.twilightZoneForcing )then
                                                   iv=0 
                                                   pce = pc+iv + 1 ! tz component starts at "1" since P follows u
                                                           call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tn, ec,e0 )
                                                           call ogDeriv(ep, 0,0,0,0, xy(i1,i2,i3,0),xy(i1,i2,i3,1),0.,tn, pce,p0 )
                                                   write(*,'(" (i1,i2,i3)=(",i3,i3,i3,") tn=",1pe10.2," un=",1pe10.2," pvn=",1pe10.2," uerr=",1pe9.2," perr=",1pe9.2)') i1,i2,i3,tn,un(i1,i2,i3,ec),pn(i1,i2,i3,iv),un(i1,i2,i3,ec)-e0,pn(i1,i2,i3,iv)-p0
                                               end if
-                       ! End of fourth order code
+                       ! End of second order code
                    ! End of fourth order code
                                   end do !m=0,nd-1
                                           end if
@@ -5389,6 +5213,7 @@ real uzzzzzz
                                           write(*,'("advWave>>>","update-dispersive_dim=2_order=4_gridType=curvilinear")')
                                       end if
                                   end if
+                 ! 4=4, 4=2 : the second-order scheme with the fourth-order Laplacian  *new* Dec 11, 2026
                                   fe=0.
                  ! -- first compute some coefficients ---
                                   beta=0.
