@@ -67,6 +67,8 @@
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
               Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
+              Real damp1,damp2,dampJump, wIt, weIt
+              integer interfaceFirstStep
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -497,6 +499,7 @@
               internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
        ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
               useJacobiUpdate           = ipar(40)
+              interfaceFirstStep        = ipar(41)  ! 1 = first time-step: u1m holds u_t (not u(t-dt))  *new* Dec 10, 2026
               useImpedanceInterfaceProjection=1 ! always do this 
               setDivergenceAtInterfaces=0       ! should not be used anymore
               useNonlinearModel=0
@@ -542,6 +545,11 @@
               betaw2                 = rpar(27)
               betawSq1=betaw1**2
               betawSq2=betaw2**2
+       ! damping in each domain: the second-order interface conditions include [d]*u_t,I  *new* Dec 10, 2026
+       ! (a jump in the damping is not supported at fourth-order, see assignInterfaceBoundaryConditions.bC)
+              damp1                  = rpar(28)
+              damp2                  = rpar(29)
+              dampJump               = damp1-damp2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2
@@ -1395,6 +1403,16 @@
                                               wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                                               f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
                                               f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+                                              if( dampJump.ne.0. )then
+                                                    if( interfaceFirstStep.eq.1 )then
+                                                        wIt = 2.*( wI - u1n(i1,i2,i3,hz) )/dt - u1m(i1,i2,i3,hz)
+                                                    else if( interfaceFirstStep.eq.2 )then
+                                                        wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+                                                    else
+                                                        wIt = ( 3.*wI - 4.*u1n(i1,i2,i3,hz) + u1m(i1,i2,i3,hz) )/(2.*dt)
+                                                    end if
+                                                  f(1) = f(1) - dampJump*wIt
+                                              end if
                        ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
                                               if( twilightZone.eq.1 )then
                                                   call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
@@ -1407,6 +1425,10 @@
                                                   weLap = wexx + weyy + wezz
                                                   f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
                                                   f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
+                                                  if( dampJump.ne.0. )then
+                                                      call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weIt )
+                                                      f(1) = f(1) + dampJump*weIt
+                                                  end if
                                               end if
                       ! if( debug.gt.1 )then
                       !   write(debugFile,'(" 23r: (i1,i2,i3)=",3i3," w1x,w1y,w1z,w1lap=",4(1pe10.2)," f=",2(1pe10.2))') i1,i2,i3,w1x,w1y,w1z,w1lap,f(0),f(1)

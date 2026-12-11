@@ -480,6 +480,7 @@ initializeInterfaces()
   int pxc=1;                              // offset for polarization components in the TZ solution
   int knownSolutionOption=0;
   int bcOrderOfAccuracy = orderOfAccuracy;
+  const int & interfaceFirstStep = dbase.get<int>("interfaceFirstStep");
 
 
   int ipar[]={ //
@@ -517,7 +518,10 @@ initializeInterfaces()
     numParallelGhost,                // ipar[37]
     internalGhostBC,                 // ipar[38]
     0,                               // ipar[39] : unused (was useUnifiedInterfaceMacros)
-    useJacobiUpdate                  // ipar[40]
+    useJacobiUpdate,                 // ipar[40]
+    interfaceFirstStep,              // ipar[41] : 1 = first time-step (um holds u_t, not u(t-dt)) *new* Dec 10, 2026
+    0,                               // ipar[42] : unused
+    0                                // ipar[43] : return value numberOfIterations (*fixed* Dec 10, 2026: was out of bounds)
   };
                   
 //wdh const real & rtolForInterfaceIterations = dbase.get<real>("rtolForInterfaceIterations");
@@ -555,7 +559,9 @@ initializeInterfaces()
   rtolForInterfaceIterations,
   atolForInterfaceIterations,
   betawOpt(cg.domainNumber(grid1)),  // rpar[26] : betaw1, linear term  *new* Dec 10, 2026
-  betawOpt(cg.domainNumber(grid2))   // rpar[27] : betaw2
+  betawOpt(cg.domainNumber(grid2)),  // rpar[27] : betaw2
+  getDampingCoefficient(cg.domainNumber(grid1)),  // rpar[28] : damp1, damping  *new* Dec 10, 2026
+  getDampingCoefficient(cg.domainNumber(grid2))   // rpar[29] : damp2
 };
 #endMacro
 // =============== end assignOptParameters() ==============
@@ -795,6 +801,12 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     OV_GET_SERIAL_ARRAY(Real,u1n,u1nLocal);    
     OV_GET_SERIAL_ARRAY(Real,u2n,u2nLocal);        
 
+    // solution at the previous time (used for the damping terms in the interface conditions) *new* Dec 10, 2026
+    realArray & u1m = um[grid1];
+    realArray & u2m = um[grid2];
+    OV_GET_SERIAL_ARRAY(Real,u1m,u1mLocal);    
+    OV_GET_SERIAL_ARRAY(Real,u2m,u2mLocal);        
+
     // ---- assign ghost values using the interface conditions ----
     //   [ c^2 Lap(u) ] = 0 
     //   [ kappa u.n ] = 0 
@@ -806,21 +818,21 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     const Real kappa2 = kappa(domain2);    
     const Real c2     =    cd(domain2);
 
-    // ---- Damping: the interface conditions do not yet include the term [d]*u_t,I (see the section "Interface conditions
-    //      for non-dispersive materials with damping and the linear term" in cgWave.pdf). If d is the same on both sides
-    //      the current conditions are correct. With twilight-zone the current conditions are satisfied by the exact
-    //      solution (consistent). The [betaw] terms of the linear term are included (interfaceWave.bf90).
+    // ---- The interface conditions include the jump [betaw]*u_I and, at second-order, [d]*u_t,I (interfaceWave.bf90).
+    //      At fourth-order the terms for a jump in the damping d are not included: the terms that were tried were unstable (see
+    //      the section "Interface conditions for non-dispersive materials with damping and the linear term" in cgWave.pdf).
+    //      With twilight-zone the fourth-order conditions without these terms are satisfied by the exact solution.
     //      *new* Dec 10, 2026
-    if( forcingOption!=twilightZoneForcing )
+    if( orderOfAccuracy>2 && forcingOption!=twilightZoneForcing )
     {
       const RealArray & dampd = dbase.get<RealArray>("dampd");
       if( dampd(domain1)!=dampd(domain2) )
       {
         printF("CgWave::assignInterfaceBoundaryConditions:ERROR: damp jumps across the interface between\n"
                "  domain %d (damp=%g) and domain %d (damp=%g).\n"
-               "  The interface conditions for a jump in damp are not implemented yet.\n"
-               "  Use the same value of damp in both domains.\n",
-               domain1,dampd(domain1),domain2,dampd(domain2));
+               "  The interface conditions for a jump in damp are only implemented for orderOfAccuracy=2 (not %d).\n"
+               "  Use orderOfAccuracy=2 or the same value of damp in both domains.\n",
+               domain1,dampd(domain1),domain2,dampd(domain2),orderOfAccuracy);
         OV_ABORT("ERROR");
       }
     }
@@ -1131,16 +1143,14 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
 
     real *u1p=u1Local.getDataPointer();
     real *u1np=u1nLocal.getDataPointer();
-    //real *u1mp=u1mLocal.getDataPointer();
-    Real *u1mp=u1np; // fix me 
+    real *u1mp=u1mLocal.getDataPointer();  // *fixed* Dec 10, 2026 (was u1np)
     real *prsxy1=isRectangular1 ? ptemp : mg1.inverseVertexDerivative().getLocalArray().getDataPointer();
     real *pxy1= centerNeeded ? mg1.center().getLocalArray().getDataPointer() : ptemp; 
     int *mask1p=mask1Local.getDataPointer();
 
     real *u2p=u2Local.getDataPointer();
     real *u2np=u2nLocal.getDataPointer();
-    //real *u2mp=u2mLocal.getDataPointer();
-    Real *u2mp=u1np; // fix me 
+    real *u2mp=u2mLocal.getDataPointer();  // *fixed* Dec 10, 2026 (was u1np)
     real *prsxy2=isRectangular2 ? ptemp : mg2.inverseVertexDerivative().getLocalArray().getDataPointer();
     real *pxy2= centerNeeded ? mg2.center().getLocalArray().getDataPointer() : ptemp; 
     int *mask2p=mask2Local.getDataPointer();

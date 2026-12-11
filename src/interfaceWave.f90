@@ -981,10 +981,17 @@
 ! -------------------------------------------------------------------------------------
 ! #Include "nonlinearInterfaceMacros24r.h"
 
+! --------------------------------------------------------------------------------------------
+! Macro: time derivative of the interface value for the damping term [d]*u_t,I  *new* Dec 10, 2026
+!   second-order one-sided: u_t,I = (3 u^{n+1} - 4 u^n + u^{n-1})/(2 dt)
+!   first step, interfaceFirstStep=1 : u_t,I = 2*(u^1 - u^0)/dt - u_t(0)  (u1m holds u_t(0))
+!   first step, interfaceFirstStep=2 : u_t,I = (u^1 - u^0)/dt             (u_t(0) not available)
+! --------------------------------------------------------------------------------------------
+
 ! ----------------------------------------------------------------------------
 !  MACRO: Eval jump conditions for Hz, 2D, 2nd-order
 !  [ kappa*w.n  ] = 0
-!  [ c^2*Lap(w) - betaw*w ] = 0   (linear term -betaw*w: [c^2 Lap(w)] = [betaw] w_I )  *new* Dec 10, 2026
+!  [ c^2*Lap(w) - betaw*w - d*w_t ] = 0   (linear term -betaw*w and damping d: [c^2 Lap(w)] = [betaw] w_I + [d] (w_t)_I )  *new* Dec 10, 2026
 ! ----------------------------------------------------------------------------
 
 

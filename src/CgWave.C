@@ -208,6 +208,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   dbase.put<TimeSteppingMethodEnum>("timeSteppingMethod")=explicitTimeStepping;
   dbase.put<int>("takeImplicitFirstStep") =0;     // 1 = For implicit time-stepping, use an implicit first step
   dbase.put<int>("takePeriodicFirstStep") =0;     // 1 = use a periodic first step for WaveHoltz
+  dbase.put<int>("interfaceFirstStep") =0;        // 1 = interface conditions for the first step (um holds u_t) *new* Dec 10, 2026
 
   dbase.put<aString>("implicitSolverName")="unknown";
 

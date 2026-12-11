@@ -43,6 +43,7 @@ takeFirstStep( int cur, real t )
     const int & solveHelmholtz              = dbase.get<int>("solveHelmholtz");
     const ForcingOptionEnum & forcingOption = dbase.get<ForcingOptionEnum>("forcingOption");
     const int & takeImplicitFirstStep         = dbase.get<int>("takeImplicitFirstStep");
+    int & interfaceFirstStep                  = dbase.get<int>("interfaceFirstStep");
     const TimeSteppingMethodEnum & timeSteppingMethod = dbase.get<TimeSteppingMethodEnum>("timeSteppingMethod");
 
     bool takeFirstStepImplicit = timeSteppingMethod==implicitTimeStepping &&  takeImplicitFirstStep; 
@@ -798,7 +799,9 @@ takeFirstStep( int cur, real t )
 
     bool assignInterfaceValues=1;
     bool assignInterfaceGhostValues=1;
+    interfaceFirstStep=1;  // first step for the interface conditions, u[prev] holds u_t(0)  *new* Dec 10, 2026
     assignInterfaceBoundaryConditions( cur, t+dt, dt, assignInterfaceValues,  assignInterfaceGhostValues );     
+    interfaceFirstStep=0;
     
 
     if( debug & 8 )
@@ -876,6 +879,7 @@ takeFirstStepHelmholtz( int cur, real t )
     const int & filterTimeDerivative      = dbase.get<int>("filterTimeDerivative");
     const int & takeImplicitFirstStep     = dbase.get<int>("takeImplicitFirstStep");
     const int & takePeriodicFirstStep     = dbase.get<int>("takePeriodicFirstStep");
+    int & interfaceFirstStep              = dbase.get<int>("interfaceFirstStep");
     const RealArray & betaw               = dbase.get<RealArray>("betaw");  // linear term coefficient in each domain
     const int & useSuperGrid              = dbase.get<int>("useSuperGrid");
     const int & numWaveHoltzPolarizationVectors = dbase.get<int>("numWaveHoltzPolarizationVectors"); // >0 : GDM full-state WaveHoltz
@@ -1304,7 +1308,9 @@ takeFirstStepHelmholtz( int cur, real t )
     // assign interface values -- check me -- Tues DEc 1, 2026
         bool assignInterfaceValues=1;
         bool assignInterfaceGhostValues=1;
+        interfaceFirstStep=2;  // first step for the interface conditions, u_t(0) not available  *new* Dec 10, 2026
         assignInterfaceBoundaryConditions( cur, t+dt, dt, assignInterfaceValues,  assignInterfaceGhostValues );  
+        interfaceFirstStep=0;
 
     }
     else

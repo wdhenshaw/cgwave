@@ -67,6 +67,8 @@
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
               Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
+              Real damp1,damp2,dampJump, wIt, weIt
+              integer interfaceFirstStep
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -497,6 +499,7 @@
               internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
        ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
               useJacobiUpdate           = ipar(40)
+              interfaceFirstStep        = ipar(41)  ! 1 = first time-step: u1m holds u_t (not u(t-dt))  *new* Dec 10, 2026
               useImpedanceInterfaceProjection=1 ! always do this 
               setDivergenceAtInterfaces=0       ! should not be used anymore
               useNonlinearModel=0
@@ -542,6 +545,11 @@
               betaw2                 = rpar(27)
               betawSq1=betaw1**2
               betawSq2=betaw2**2
+       ! damping in each domain: the second-order interface conditions include [d]*u_t,I  *new* Dec 10, 2026
+       ! (a jump in the damping is not supported at fourth-order, see assignInterfaceBoundaryConditions.bC)
+              damp1                  = rpar(28)
+              damp2                  = rpar(29)
+              dampJump               = damp1-damp2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2

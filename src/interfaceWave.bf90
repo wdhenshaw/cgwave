@@ -883,10 +883,26 @@ end if
 #Include "gdmInterfaceMacros.h"
 ! #Include "nonlinearInterfaceMacros24r.h"
 
+! --------------------------------------------------------------------------------------------
+! Macro: time derivative of the interface value for the damping term [d]*u_t,I  *new* Dec 10, 2026
+!   second-order one-sided: u_t,I = (3 u^{n+1} - 4 u^n + u^{n-1})/(2 dt)
+!   first step, interfaceFirstStep=1 : u_t,I = 2*(u^1 - u^0)/dt - u_t(0)  (u1m holds u_t(0))
+!   first step, interfaceFirstStep=2 : u_t,I = (u^1 - u^0)/dt             (u_t(0) not available)
+! --------------------------------------------------------------------------------------------
+#beginMacro getInterfaceTimeDerivative()
+ if( interfaceFirstStep.eq.1 )then
+   wIt = 2.*( wI - u1n(i1,i2,i3,hz) )/dt - u1m(i1,i2,i3,hz)
+ else if( interfaceFirstStep.eq.2 )then
+   wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+ else
+   wIt = ( 3.*wI - 4.*u1n(i1,i2,i3,hz) + u1m(i1,i2,i3,hz) )/(2.*dt)
+ end if
+#endMacro
+
 ! ----------------------------------------------------------------------------
 !  MACRO: Eval jump conditions for Hz, 2D, 2nd-order
 !  [ kappa*w.n  ] = 0
-!  [ c^2*Lap(w) - betaw*w ] = 0   (linear term -betaw*w: [c^2 Lap(w)] = [betaw] w_I )  *new* Dec 10, 2026
+!  [ c^2*Lap(w) - betaw*w - d*w_t ] = 0   (linear term -betaw*w and damping d: [c^2 Lap(w)] = [betaw] w_I + [d] (w_t)_I )  *new* Dec 10, 2026
 ! ----------------------------------------------------------------------------
 #beginMacro evalMagneticField2dJumpOrder2()
 
@@ -894,6 +910,10 @@ end if
  f(0) = (an1*w1x+an2*w1y)*kappa1 -\
         (an1*w2x+an2*w2y)*kappa2
  f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+ if( dampJump.ne.0. )then
+   getInterfaceTimeDerivative()
+   f(1) = f(1) - dampJump*wIt
+ end if
 
  if( twilightZone.eq.1 )then
    call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wex  )
@@ -904,6 +924,10 @@ end if
    weLap = wexx + weyy
    f(0) = f(0) - (an1*wex+an2*wey)*( kappa1 - kappa2 )
    f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
+   if( dampJump.ne.0. )then
+     call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, weIt )
+     f(1) = f(1) + dampJump*weIt
+   end if
  end if
 #endMacro
 
@@ -3286,6 +3310,8 @@ implicit none
 
       Real rho1,kappa1,rho2,kappa2
       Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
+      Real damp1,damp2,dampJump, wIt, weIt
+      integer interfaceFirstStep
 
       real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
 
@@ -3746,6 +3772,7 @@ implicit none
       internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
       ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
       useJacobiUpdate           = ipar(40)
+      interfaceFirstStep        = ipar(41)  ! 1 = first time-step: u1m holds u_t (not u(t-dt))  *new* Dec 10, 2026
 
       useImpedanceInterfaceProjection=1 ! always do this 
       setDivergenceAtInterfaces=0       ! should not be used anymore
@@ -3801,6 +3828,11 @@ implicit none
       betaw2                 = rpar(27)
       betawSq1=betaw1**2
       betawSq2=betaw2**2
+      ! damping in each domain: the second-order interface conditions include [d]*u_t,I  *new* Dec 10, 2026
+      ! (a jump in the damping is not supported at fourth-order, see assignInterfaceBoundaryConditions.bC)
+      damp1                  = rpar(28)
+      damp2                  = rpar(29)
+      dampJump               = damp1-damp2
 
       ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
       ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol

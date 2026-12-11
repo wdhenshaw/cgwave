@@ -121,17 +121,29 @@ with $L^2 = c^4\Delta^2 - 2\beta_w c^2\Delta + \beta_w^2$. The conditions $[\p_t
        + c^2\Delta f - \beta_w f - d\,\p_t f + \p_t^2 f \,] = 0 . \label{eq:ltJumpC3}
 \end{align}
 In~\eqref{eq:ltJumpC1} and~\eqref{eq:ltJumpC2} the jumps of products have been simplified using the continuity of $u$, $\p_t u$, $q$ and $\p_t q$
-(e.g.\ $[\beta_w u] = [\beta_w]u_I$, $[d\,\kappa\p_\nv\p_t u]=[d]\,\p_t q_I$). In~\eqref{eq:ltJumpC3} the terms $\beta_w c^2\Delta u$ and
-$d\,c^2\Delta\p_t u$ cannot be simplified in this way since $c^2\Delta u$ is not continuous; they are evaluated on each side.
+(e.g.\ $[\beta_w u] = [\beta_w]u_I$, $[d\,\kappa\p_\nv\p_t u]=[d]\,\p_t q_I$). In~\eqref{eq:ltJumpC3} the term $\beta_w c^2\Delta u$
+cannot be simplified in this way since $c^2\Delta u$ is not continuous; it is evaluated on each side.
 For $\beta_w=d=0$ the conditions reduce to the present ones: $[c^2\Delta u]=-[f]$, $[\kappa c^2\p_\nv\Delta u]=-[\kappa\p_\nv f]$,
 $[c^4\Delta^2 u + c^2\Delta f + \p_t^2 f]=0$.
+
+\mni\textbf{Simplifying the damping terms in~\eqref{eq:ltJumpC3}.} Since $L\,\p_t u = \p_t^3u + d\,\p_t^2u - \p_t f$, with $\p_t^2u$ and
+$\p_t^3u$ continuous, condition~\eqref{eq:ltJumpC3} can be written as
+\begin{align}
+   [L^2 u] = 2[d]\,\p_t^3 u_I + [d^2]\,\p_t^2 u_I - [L f + d\,\p_t f + \p_t^2 f] . \label{eq:ltJumpC3b}
+\end{align}
+The higher time derivatives are now removed with the PDE on side 1 (either side could be used), $\p_t^3u_I = L_1\p_t u - d_1\p_t^2u_I + \p_tf_1$
+and then $\p_t^2u_I=L_1u - d_1\p_tu+f_1$. Since $[d^2]-2d_1[d]=-[d]^2$ this gives
+\begin{align}
+   [L^2 u] = 2[d]\,L_1\p_t u - [d]^2\,( L_1 u - d_1\,\p_t u ) + 2[d]\,\p_t f_1 - [d]^2 f_1 - [L f + d\,\p_t f + \p_t^2 f], \label{eq:ltJumpC3c}
+\end{align}
+which has only first time derivatives. All the damping terms are zero if $d$ is the same on both sides.
 
 \mni\textbf{Previous implementation.} Before Dec 10, 2026 the non-dispersive interface routines (\texttt{interfaceWave.bf90}) used, at second order,
 $[\kappa\,\nv\cdot\grad_{2h} U]=0$ and $[c^2\Delta_{2h}U]=0$ to determine one ghost line on each side, and at fourth order
 $[\kappa\,\nv\cdot\grad_{4h}U]=0$, $[c^2\Delta_{4h}U]=0$, $[\kappa c^2\,\nv\cdot\grad_{2h}\Delta_{2h}U]=0$ and $[c^4\Delta_{2h}^2U]=0$
 to determine two ghost lines (plus twilight-zone corrections). When $\beta_w$ or $d$ jump across the interface the right-hand sides
 in~\eqref{eq:ltJumpC1}--\eqref{eq:ltJumpC3} are missing, an $O(1)$ inconsistency in the compatibility conditions, at second order as well as fourth
-order. (The $[\beta_w]$ terms have now been added, see ``Implementation of the $[\beta_w]$ terms'' below; the $[d]$ terms are not implemented.) If $\beta_w$ and $d$ are the same on both sides the current conditions are correct when $f$ is continuous
+order. (The $[\beta_w]$ terms have now been added, see ``Implementation of the $[\beta_w]$ terms'' below; the $[d]$ term has been added at second order for explicit time-stepping, see B in Section~\ref{sec:linearTermImplicit}.) If $\beta_w$ and $d$ are the same on both sides the current conditions are correct when $f$ is continuous
 across the interface: \eqref{eq:ltJumpC1} gives $[c^2\Delta u]=-[f]$ (and so $[c^2\Delta\p_t u]=-[\p_t f]$), and~\eqref{eq:ltJumpC3} reduces to
 $[c^4\Delta^2 u + c^2\Delta f + \beta_w f + d\,\p_t f + \p_t^2 f]=0$, which differs from the $\beta_w=d=0$ condition only by the forcing terms
 $\beta_w[f]+d[\p_t f]$. (With twilight-zone forcing the corrections are evaluated with the exact solution and remain consistent.)
@@ -150,8 +162,7 @@ solution is needed to check them (see below).
 \end{align*}
 where, for explicit time-stepping, the interface values $U_I^{n+1}$ are known (they are assigned before the ghost values) and
 $(\p_t U)_I^{n+1} \approx (3U_I^{n+1}-4U_I^n+U_I^{n-1})/(2\dt)$ (second order; the same value on both sides). The new terms only change the
-right-hand side (they are data computed from known interface values and do not feed back into the update, so they do not affect the
-stability of the explicit scheme); the $2\times2$ matrix is unchanged. For implicit time-stepping see below.
+right-hand side (they are data computed from known interface values); the $2\times2$ matrix is unchanged. For implicit time-stepping see below.
 
 \mni\textbf{Discrete conditions, fourth order.} The unknowns are $U_k(-1)$, $U_k(-2)$, $k=1,2$:
 \begin{align*}
@@ -169,7 +180,8 @@ stability of the explicit scheme); the $2\times2$ matrix is unchanged. For impli
   \item The damping terms need $\p_t U$, $\p_t q$ and, in~\eqref{eq:ltJumpC3}, $c^2\Delta\p_t u$ at the new time. Since damping is not supported
         with fourth order in space and time, these are only needed for fourth order in space with \texttt{orderInTime=2}. For explicit
         time-stepping $\p_t U_I$ and $\p_t q_I$ can be computed from known values at $t^{n+1}$, $t^n$, $t^{n-1}$ as at second order;
-        $c^2\Delta\p_t u$ would introduce the new ghost values (with a factor $3/(2\dt)$) into the matrix. If $d$ is the same on both sides
+        $c^2\Delta\p_t u$ would introduce the new ghost values (with a factor $3/(2\dt)$) into the matrix. (This was tried and was found to be unstable,
+        see ``Status of B'' in Section~\ref{sec:linearTermImplicit}.) If $d$ is the same on both sides
         the damping terms cancel in all three conditions (see the current implementation above) and nothing changes.
   \item The matrix for rectangular grids is formed once per call; for curvilinear grids at each point (as for GDM, by perturbation if convenient).
 \end{itemize}
@@ -244,8 +256,8 @@ on \texttt{twoNonSquaresInterface} and \texttt{twoNonBoxesInterface} (the same g
 the digits shown. The rows marked ``old'' were computed with the previous interface conditions (with the check that stops the code temporarily
 turned off). With the previous conditions and a jump in $\beta_w$, the second-order scheme still converges at second order (an $O(1)$ error in
 the compatibility condition $[c^2\Delta_{2h}U]=\ldots$ only changes the ghost values by $O(h^2)$), but the fourth-order scheme drops to second order;
-with the $[\beta_w]$ terms the fourth-order scheme is fourth-order accurate. When $d$ jumps (not implemented) the second-order scheme degrades
-to below second order. Trigonometric twilight-zone runs with $\beta_w=[1,20]$ (\texttt{twoSquaresInterface}, \texttt{twoNonSquaresInterface},
+with the $[\beta_w]$ terms the fourth-order scheme is fourth-order accurate. When $d$ jumps, the second-order scheme without the $[d]$ term degrades
+to below second order; with the term the errors are second order. Trigonometric twilight-zone runs with $\beta_w=[1,20]$ (\texttt{twoSquaresInterface}, \texttt{twoNonSquaresInterface},
 $t=0.2$) also converge at the expected rates: order 2: $3.74\times10^{-2}$, $9.20\times10^{-3}$, $2.29\times10^{-3}$ (e1, e2, e4); order 4:
 $6.10\times10^{-3}$, $2.77\times10^{-4}$, $9.67\times10^{-6}$.
 {
@@ -258,7 +270,8 @@ $6.10\times10^{-3}$, $2.77\times10^{-4}$, $9.67\times10^{-6}$.
  2D order 2, $\beta_w=[0,20]$ (old)              & 2.06e-2  & 4.50e-3  & 1.12e-3  & 2.87e-4  \\
  2D order 2, $\beta_w=[0,20]$                    & 2.16e-2  & 4.50e-3  & 1.12e-3  & 2.80e-4  \\
  2D order 2, $d=[2,2]$                           & 1.23e-2  & 2.41e-3  & 6.04e-4  & 1.52e-4  \\
- 2D order 2, $d=[0,2]$ (old, not implemented)    & 2.34e-2  & 5.24e-3  & 1.55e-3  & 5.07e-4  \\ \hline
+ 2D order 2, $d=[0,2]$ (old)                     & 2.34e-2  & 5.24e-3  & 1.55e-3  & 5.07e-4  \\
+ 2D order 2, $d=[0,2]$                           & 1.80e-2  & 4.25e-3  & 1.04e-3  & 2.60e-4  \\ \hline
  2D order 4, $\beta_w=d=0$                       & 1.21e-3  & 9.22e-5  & 6.41e-6  &          \\
  2D order 4, $\beta_w=[20,20]$                   & 1.61e-3  & 1.12e-4  & 7.03e-6  &          \\
  2D order 4, $\beta_w=[0,20]$ (old)              & 4.59e-3  & 1.34e-3  & 3.76e-4  &          \\
@@ -355,16 +368,16 @@ Until this is fixed, \texttt{advance} stops with an error if damping is used wit
 
 \noindent{\bf Interfaces with a jump in $\beta_w$ or $d$ (Dec 10, 2026).} The $[\beta_w]$ terms are included in the interface conditions at second and
 fourth order in two and three dimensions, rectangular and curvilinear, with the twilight-zone corrections
-(see ``Implementation of the $[\beta_w]$ terms'' in Section~\ref{sec:linearTermInterfaces}). The $[d]$ terms are not implemented:
-\texttt{assignInterfaceBoundaryConditions} stops with an error if $d$ differs on the two sides of an interface (twilight-zone runs are allowed since the
-current conditions are consistent with the twilight-zone corrections; the same $d$ on both sides is correct).
+(see ``Implementation of the $[\beta_w]$ terms'' in Section~\ref{sec:linearTermInterfaces}). The $[d]$ term is implemented at second order for
+explicit time-stepping; at fourth order \texttt{assignInterfaceBoundaryConditions} stops with an error if $d$ differs on the two sides, except with
+twilight zone (see ``Status of B'' in Section~\ref{sec:linearTermImplicit}).
 The plane-interface exact solution now includes $\beta_w$ and $d$ (see ``Exact solution for testing'' in Section~\ref{sec:linearTermInterfaces}).
 
 Regression tests (\texttt{checkWave/testsWave}): \texttt{twoSquaresOrder4BetawTrig} (trigonometric twilight zone with $\beta_w=[1,20]$, tests the
 twilight-zone corrections), and the plane-interface solution with $\beta_w=[0,20]$: \texttt{pwiOrder2BetawJump} (22c), \texttt{pwiOrder4BetawJump} (24r),
 \texttt{pwiOrder4cBetawJump} (24c), \texttt{pwiBoxesOrder4BetawJump} (34r), \texttt{pwiNonBoxesOrder4BetawJump} (34c).
 
-\noindent{\bf Remaining in phase 1.} The $[d]$ interface terms (or keep the error stop).
+\noindent{\bf Remaining in phase 1.} The $[d]$ interface terms at fourth order (Section~\ref{sec:linearTermExplicitInterfaceOption}); those at second order were added later.
 
 % ---------------------------------------------------------------------------------------------------
 \subsection{Phase 2: the direct Helmholtz solver (Dec 10, 2026)} \label{sec:linearTermHelmholtz}
@@ -599,7 +612,7 @@ and complex iterations, orders 2 and 4.
 
 \textbf{Phase 4b status (Dec 10, 2026).} No changes were needed for $\beta_w$ (the checks in \texttt{advance} already allowed WaveHoltz with
 implicit time-stepping and \texttt{orderInTime=2}); the check that stopped domain dependent damping with WaveHoltz was removed (explicit
-time-stepping with a jump in the damping across an interface still stops in \texttt{assignInterfaceBoundaryConditions}).
+time-stepping with a jump in the damping across an interface then stopped in \texttt{assignInterfaceBoundaryConditions}; now only at fourth order).
 \texttt{gaussian.cmd} now takes one damping value per domain (\texttt{-damp=0 1}). Max relative difference between WaveHoltz (implicit, CFL$=1000$)
 and the direct solution, Gaussian source, $\omega=5$, \texttt{-tol=1e-10}, $\beta_w=[0,20]$:
 \begin{center}\small
@@ -680,8 +693,119 @@ is unchanged. Regression test: \texttt{square32DampExpComplexTaylor} (\texttt{ch
         (with the current conditions the second-order errors degrade, Table~\ref{tab:ltPlaneInterfaceJumps}).
 \end{itemize}
 
+\mni\textbf{Status of B (Dec 11, 2026): second order implemented; fourth order not supported.}
+
+\textbf{Second order.} The condition is $[c^2\Delta_{2h}U]=[\beta_w]U_I+[d]\,D_tU_I$ with
+\begin{align*}
+   D_t U_I^{n+1} = \f{3U_I^{n+1}-4U_I^n+U_I^{n-1}}{2\dt}, \qquad\text{first step:}\quad D_t U_I^1 = \f{2(U_I^1-U_I^0)}{\dt} - \p_tU_I^0 .
+\end{align*}
+(In the WaveHoltz first step, when $\p_tU^0$ is not available at the interface, $D_tU_I^1=(U_I^1-U_I^0)/\dt$.) This only uses interface values and the matrix does not change.
+The errors for the plane-interface solution are second order (Table~\ref{tab:ltPlaneInterfaceJumps}). With $d=[0,20]$ (\texttt{twoSquaresInterface},
+CFL$=0.5$, $t=0.5$) the errors are $4.11\times10^{-2}$, $1.05\times10^{-2}$, $2.64\times10^{-3}$ (e2, e4, e8).
+In 2D (\texttt{e2}, rectangular and curvilinear) the solutions for $d=[0,20]$, $[0,50]$ and $[20,0]$ were bounded to $t=10$ for CFL$=0.9$ and $0.1$. In 3D on the coarse
+\texttt{e1} grids with CFL$=0.1$ the errors grow from $t=1$ to $t=5$ ($0.25$ to $0.53$ for $d=[0,20]$, $0.22$ to $0.81$ for $d=[0,50]$); longer times have not been run.
+Regression tests (\texttt{checkWave}): \texttt{pwiOrder2DampJump} (22c), \texttt{pwiOrder2rDampJump} (22r), \texttt{pwiBoxesOrder2DampJump} (32r),
+\texttt{pwiNonBoxesOrder2DampJump} (32c).
+
+\textbf{Fourth order (tried, not kept).} The damping terms in~\eqref{eq:ltJumpC1}, \eqref{eq:ltJumpC2} and~\eqref{eq:ltJumpC3c} were implemented with second-order
+one-sided time differences, the terms $\p_tq$ and $L_k\p_tu$ being evaluated on one side $k$ (the new ghost values then change the matrix). Polynomial twilight zone
+was exact and for $d=[0,2]$ the plane-interface errors were close to fourth order. However, the conditions are unstable for larger jumps in $d$:
+\begin{itemize}
+  \item In 2D (\texttt{twoSquaresInterfacee2}, $d=[0,20]$) the solution blows up for CFL$\le0.1$, and the growth is worse for smaller $\dt$. Upwind dissipation does not
+        cure this, nor does using the side with the larger damping. Without the $2[d]L_k\p_tu$ term in~\eqref{eq:ltJumpC3c} the computations
+        were stable.
+  \item In 3D (\texttt{e1} grids, $d=[0,20]$) the solution blows up even without the $2[d]L_k\p_tu$ term.
+  \item A likely reason (not proven): $\p_tq$ and $L_k\p_tu$ are time differences, with a factor $1/\dt$, of quantities that involve the ghost values at
+        previous times. This is a recursion in time for the ghost values which can amplify errors. The second-order condition does not have this feedback.
+  \item Twilight zone does not show the problem: the polynomial solutions are exact and the runs are short.
+\end{itemize}
+A jump in $d$ at fourth order therefore stops with an error. A different approach is planned in Section~\ref{sec:linearTermExplicitInterfaceOption}.
+
+\mni\textbf{Other fixes.} \texttt{interfaceWave} was passed $U^n$ in place of $U^{n-1}$, and the return value \texttt{ipar(43)} was out of bounds.
+
 \mni\textbf{Suggested order}: A (small, and shows whether the first-step damping term matters), Phase 4, Phase 4b, B (B is independent of
 Phase 4 and could be done earlier).
+
+% ---------------------------------------------------------------------------------------------------
+\subsection{Plan: discrete (implicit-style) interface conditions for explicit time-stepping} \label{sec:linearTermExplicitInterfaceOption}
+
+(Plan, Dec 11, 2026. Not implemented or tested.) The interface conditions used with implicit time-stepping and the direct Helmholtz solver
+(Section~\ref{sec:implicitInterfaces}) are $[u]=0$, $[\kappa\p_\nv u]=0$ and the interior scheme on both sides of the interface; at fourth order the
+second ghost line is extrapolated (order 5) and no compatibility conditions are used. The plan is to add these conditions as an option for explicit time-stepping
+with \texttt{orderInTime=2}, mainly to support a jump in $d$ at fourth order.
+
+\mni\textbf{The conditions.} Let $D_k = 1+d_k\dt/2$. The explicit scheme at an interface point on side $k$, for the \emph{next} step, is
+\begin{align*}
+  D_k\,U_I^{n+2} = 2U_I^{n+1} - (2-D_k)\,U_I^{n} + \dt^2\big( L_{k,h}U_k^{n+1} + f_k^{n+1}\big), \qquad k=1,2 ,
+\end{align*}
+where the ghost values in $L_{k,h}U_k^{n+1}$ are to be found at the end of the present step. The two sides must give the same $U_I^{n+2}$. Dividing by $D_k$, taking the jump, and
+using $[1/D]=-[d]\,\dt/(2D_1D_2)$ the interface conditions become
+\begin{align}
+  & [\kappa\,\nv\cdot\grad_h U^{n+1}] = 0, \label{eq:ltDiscC0} \\
+  & D_2\big(L_{1,h}U_1^{n+1} + f_1^{n+1}\big) - D_1\big(L_{2,h}U_2^{n+1} + f_2^{n+1}\big) = [d]\,\f{U_I^{n+1}-U_I^n}{\dt} . \label{eq:ltDiscC1}
+\end{align}
+At fourth order, add $D_{+}^5 U_k(-2)=0$, $k=1,2$ (extrapolation along the normal grid line). Some properties:
+\begin{itemize}
+  \item \eqref{eq:ltDiscC1} is the same as $[L_hU^{n+1}+f^{n+1}]=[d]D_{0t}U_I^{n+1}$ with $U_I^{n+2}$ eliminated. The backward difference and the factors $D_k$ combine so that
+        this is second order in time. (Using $[c^2\Delta_h U]=[\beta_w]U_I+[d](U_I^{n+1}-U_I^n)/\dt$ with a backward difference alone would be first order.)
+  \item Only interface values at two time levels are needed: no ghost values at old times, so no feedback from time differences of ghost values.
+        The first step needs no special case.
+  \item For $d_1=d_2$ the condition is $[L_hU+f]=0$, independent of $\dt$. For any $d$ the matrix depends on $\dt$ only through $D_k$, and is
+        constant in time.
+  \item The scheme then gives the same $U_I^{n+2}$ on both sides (no upwinding) and the averaging of the interface values has no effect.
+  \item The forcing must be included: for a jump in $d$, the forcing does not cancel even if $f$ is continuous, $(D_2-D_1)f=-\half[d]\dt f$.
+  \item At second order with $d=0$ the conditions are the present ones.
+\end{itemize}
+
+\mni\textbf{Step 0: normal-mode stability test (before changing the solver).} A small script (Python) for the 2D two-domain problem with Cartesian grids,
+Fourier mode $e^{ik_yy}$ in $y$, fourth order in space and second order in time: form the matrix that advances $(U^n,U^{n-1})$ by one step, including the solution for the
+ghost values, and compute the spectral radius as a function of CFL, $k_y$, $h$, $\rho$, $\kappa$, $\beta_w$ and $d$. Compare
+\begin{enumerate}
+  \item[(a)] the present conditions with $[d]=0$, to see the known weak instability at fourth order without upwinding;
+  \item[(b)] the unstable fourth-order $[d]$ terms: a check of the script, it should show the instability seen with cgWave;
+  \item[(c)] the discrete conditions~\eqref{eq:ltDiscC0}--\eqref{eq:ltDiscC1}, with extrapolation of order 4, 5 and 6;
+  \item[(d)] a fall-back: the present fourth-order conditions with~\eqref{eq:ltDiscC1} in place of the second condition, and no $[d]$ terms in the last two. The missing terms are $O(1)$ errors in
+             those conditions and change the ghost values by $O(h^3)$, so the accuracy may be reduced.
+\end{enumerate}
+\emph{Decision}: continue if (c) is stable for CFL up to about $0.9$ (with upwinding if needed) and for $d\dt$ up to $O(1)$; otherwise consider (d).
+
+\mni\textbf{Step 1: second order.}
+\begin{itemize}
+  \item New option \texttt{interfaceConditionsOption} (0=compatibility conditions, the default; 1=discrete conditions), set in the parameter file and in
+        \texttt{known.cmd}, \texttt{tz.cmd} and \texttt{gaussian.cmd}, and passed to \texttt{interfaceWave} in \texttt{ipar(42)}.
+        It requires explicit time-stepping, no dispersion and \texttt{orderInTime=2}; otherwise stop with an error.
+  \item \texttt{interfaceWave.bf90}, \texttt{interfaceMacros3d.h}: the order-2 jump evaluations use~\eqref{eq:ltDiscC1}. Matrix: in the second row multiply side 1 by $D_2$ and side 2 by $D_1$.
+  \item Twilight zone: add $D_2f_1-D_1f_2$ with $f_k=\p_t^2u_e-L_ku_e+d_k\p_tu_e$. Other forcings: pass the forcing at the interface to the routine.
+  \item Checks: polynomial TZ exact, and the plane-interface errors compared with option 0.
+\end{itemize}
+
+\mni\textbf{Step 2: fourth order.}
+\begin{itemize}
+  \item 2D and 3D rectangular, orthogonal curvilinear: eliminate the second ghost values with the extrapolation; a $2\times2$ system remains at each point.
+        (New macros; the present $4\times4$ systems are not changed.)
+  \item Non-orthogonal curvilinear: the cross-derivatives couple neighbouring ghost values. First use the same second-order predictor
+        as now to give these values (no iterations); check the accuracy, and iterate only if needed.
+  \item Upwinding: the upwind dissipation changes the interface values on each side, so keep the averaging of the interface values, and extrapolate the extra ghost line as now.
+  \item Allow a jump in $d$ at fourth order when option 1 is used.
+\end{itemize}
+
+\mni\textbf{Step 3: tests.}
+\begin{itemize}
+  \item Polynomial TZ (\texttt{degreeInTime=2}, \texttt{degreeInSpace=4}): should be exact, 2D and 3D, rectangular and curvilinear.
+  \item Plane-interface solution with $d=[0,2]$, $[0,20]$, $[0,50]$, $[20,0]$, $\beta_w=[0,20]$ (in 3D with $k_z=1$): convergence, small $\dt$ (CFL 0.1, 0.02), and long times,
+        with and without upwinding. These are the cases that showed the instability. Also \texttt{innerOuter} (disk) grids.
+  \item Errors for $[d]=0$ compared with option 0, since extrapolation replaces the compatibility conditions.
+  \item WaveHoltz with explicit time-stepping compared to the direct solver at fourth order: they now differ by the truncation error (Section~\ref{sec:linearTermWaveHoltz}),
+        and should agree to the solver tolerance with option 1, since the interface equations are the same. This is the sharpest test.
+\end{itemize}
+
+\mni\textbf{Risks.}
+\begin{itemize}
+  \item Stability with the extrapolated second ghost line is the main unknown (step 0).
+  \item The errors near the interface may be larger than with the compatibility conditions.
+  \item \texttt{orderInTime=4} is not included: that scheme uses $\Delta_{2h}^2U$, for which the error from the extrapolated ghost value is $O(h)$, and it does not support damping.
+        The compatibility conditions are kept in that case.
+\end{itemize}
 
 % ---------------------------------------------------------------------------------------------------
 \subsection{Later phases}

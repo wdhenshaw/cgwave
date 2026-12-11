@@ -14,6 +14,10 @@
  f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -\
         (an1*w2x+an2*w2y+an3*w2z)*kappa2
  f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+ if( dampJump.ne.0. )then
+   getInterfaceTimeDerivative()   ! damping term [d]*u_t,I  *new* Dec 10, 2026
+   f(1) = f(1) - dampJump*wIt
+ end if
 
  ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
 
@@ -29,6 +33,10 @@
    weLap = wexx + weyy + wezz
    f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
    f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
+   if( dampJump.ne.0. )then
+     call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weIt )
+     f(1) = f(1) + dampJump*weIt
+   end if
  end if
 
 #endMacro
