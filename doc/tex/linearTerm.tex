@@ -769,6 +769,44 @@ ghost values, and compute the spectral radius as a function of CFL, $k_y$, $h$, 
 \end{enumerate}
 \emph{Decision}: continue if (c) is stable for CFL up to about $0.9$ (with upwinding if needed) and for $d\dt$ up to $O(1)$; otherwise consider (d).
 
+\mni\textbf{Step 0 results (Dec 11, 2026): the discrete conditions with extrapolation of order 5 are stable and fourth-order accurate.}
+The scripts are \texttt{doc/codes/interfaceStability.py}, \texttt{interfaceStabilityScan.py} and \texttt{interfaceStabilityAccuracy.py}. They use Cartesian grids with the same
+spacing on both sides, order 4 in space, \texttt{orderInTime=2} and \emph{no upwinding}. The present conditions are modelled as implemented (including the second-order predictor).
+The table gives the growth rate $\log(\rho)/\dt$ of the worst mode, where $\rho$ is the spectral radius (0 means $\rho-1<10^{-7}$), for $\rho=[1,2]$, $\kappa=[2,3]$.
+\begin{center}\small
+\begin{tabular}{|l|c|c|c|c|c|c|} \hline
+                                     & \multicolumn{3}{c|}{2D, $h=1/20$}  & \multicolumn{3}{c|}{3D, $h=1/10$} \\
+  conditions                         & $d$       & cfl 0.9 & cfl 0.1      & $d$      & cfl 0.5 & cfl 0.1 \\ \hline
+  present                            & $[0,0]$   & 0.41    & 0.27         &          &         &         \\
+  present + all $[d]$ terms          & $[0,20]$  & 0       & 26           & $[0,20]$ & 17      & 22      \\
+  present + $[d]$ terms, only $\p_tq$ & $[0,20]$ & 0.03    & 0.01         & $[0,20]$ & 75      & 400     \\
+  present + $[d]$ terms, no $\p_tq$  & $[0,20]$  & 0.06    & 407          & $[0,20]$ & 113     & 102     \\
+  (d) present + \eqref{eq:ltDiscC1}  & $[0,20]$  & 0.03    & 0.02         & $[0,20]$ & 0.31    & 0.47    \\ \hline
+  (c) discrete, extrap. order 4, 5   & $[0,0]$, $[0,20]$, $[0,50]$, $[20,0]$ & 0 & 0 & same     & 0       & 0       \\
+  (c) discrete, extrap. order 6      & $[0,0]$ -- $[20,0]$ & 13--23  & 0  & same     & 0       & 0       \\ \hline
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item The script reproduces the instabilities seen with cgWave: e.g.\ for the third $[d]$ case in 2D it gives a growth of $e^{407}\approx10^{177}$ by $t=1$ (cgWave: $10^{179}$),
+        $e^{75}$ in 3D for $\p_tq$ only, and it gives the known weak instability of the present conditions with $d=0$.
+  \item The discrete conditions are stable, also for $d=0$ where the present conditions are weakly unstable.
+  \item In 120 random cases ($\rho$ and $\kappa$ ratios from $10^{-2}$ to $10^2$, $d$ up to $500$, $\beta_w$ up to 200, 2D and 3D) order 5 was stable in all cases with CFL$\le0.9$;
+        two cases with CFL$=1$ were unstable. Order 6 is not stable at CFL$=0.9$.
+  \item Accuracy: max error in the lowest eigenvalues of the two-domain problem ($k_y=\pi$, $\dt\propto h^2$), for $h=1/10,1/20,1/40,1/80$:
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{|l|l|c|c|c|c|c|} \hline
+  $d$       & conditions                & $h=1/10$ & $1/20$ & $1/40$ & $1/80$ & rate \\ \hline
+  $[0,0]$   & present                   & 8.6e-2 & 5.5e-3 & 3.1e-4 & 1.8e-5 & 4.1 \\
+  $[0,0]$   & discrete, order 5         & 2.8e-2 & 2.2e-3 & 1.6e-4 & 1.1e-5 & 3.9 \\
+  $[0,0]$   & discrete, order 4         & 2.3e-2 & 1.5e-3 & 2.4e-4 & 4.0e-5 & 2.6 \\ \hline
+  $[0,20]$  & present, no $[d]$ terms   & 3.0e-1 & 9.6e-2 & 3.1e-2 & 1.1e-2 & 1.5 \\
+  $[0,20]$  & present, all $[d]$ terms (unstable) & 2.7e-1 & 1.1e-2 & 6.4e-4 & 4.5e-5 & 3.9 \\
+  $[0,20]$  & discrete, order 5         & 1.3e-1 & 1.1e-2 & 7.6e-4 & 5.0e-5 & 3.9 \\ \hline
+\end{tabular}
+\end{center}
+\textbf{Conclusion}: use the discrete conditions with extrapolation of order 5. Not yet included in the analysis: upwinding, curvilinear (non-orthogonal) grids, different grid spacings, and corners.
+
 \mni\textbf{Step 1: second order.}
 \begin{itemize}
   \item New option \texttt{interfaceConditionsOption} (0=compatibility conditions, the default; 1=discrete conditions), set in the parameter file and in
