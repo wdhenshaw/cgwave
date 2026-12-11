@@ -13,10 +13,13 @@
  wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
  f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -\
         (an1*w2x+an2*w2y+an3*w2z)*kappa2
- f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+ f(1) = w1Lap*cSqL1 - w2Lap*cSqL2 - betawJump*wI   ! see evalMagneticField2dJumpOrder2
  if( dampJump.ne.0. )then
    getInterfaceTimeDerivative()   ! damping term [d]*u_t,I  *new* Dec 10, 2026
    f(1) = f(1) - dampJump*wIt
+ end if
+ if( useInterfaceForcing.eq.1 )then
+   f(1) = f(1) + lapWt1*wk1(i1,i2,i3,1) - lapWt2*wk2(j1,j2,j3,1)  ! forcing (discrete conditions)
  end if
 
  ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
@@ -32,10 +35,14 @@
    call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
    weLap = wexx + weyy + wezz
    f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
-   f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
+   f(1) = f(1) - ( weLap*( cSqL1 - cSqL2 ) - betawJump*weI )
    if( dampJump.ne.0. )then
      call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weIt )
      f(1) = f(1) + dampJump*weIt
+     if( interfaceConditionsOption.eq.1 )then
+       call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weItt )
+       f(1) = f(1) + (lapWt1-lapWt2)*weItt   ! forcing (discrete conditions)
+     end if
    end if
  end if
 
@@ -111,8 +118,8 @@
     a2(0,0)=-is*kappa1*(an1*rsxy1(i1,i2,i3,axis1,0)+an2*rsxy1(i1,i2,i3,axis1,1)+an3*rsxy1(i1,i2,i3,axis1,2))/(2.*dr1(axis1))
     a2(0,1)= js*kappa2*(an1*rsxy2(j1,j2,j3,axis2,0)+an2*rsxy2(j1,j2,j3,axis2,1)+an3*rsxy2(j1,j2,j3,axis2,2))/(2.*dr2(axis2))
 
-    a2(1,0)= clap1*c1**2
-    a2(1,1)=-clap2*c2**2
+    a2(1,0)= clap1*cSqL1
+    a2(1,1)=-clap2*cSqL2
 
     q(0) = u1(i1-is1,i2-is2,i3-is3,hz)
     q(1) = u2(j1-js1,j2-js2,j3-js3,hz)
@@ -180,8 +187,8 @@
   ! -- Form the matrix (constant for rectangular grids) --
   a2h(0,0)=-is*kappa1*(1./(2.*dx1(axis1)))   ! coeff of u1(-1) in [kappa*u.n]=0
   a2h(0,1)= js*kappa2*(1./(2.*dx2(axis2)))   ! coeff of u2(-1) in [kappa*u.n]=0
-  a2h(1,0)=   1.*c1**2/(dx1(axis1)**2 )      ! coeff of u1(-1) in [c^2*Lap(u)]=0
-  a2h(1,1)=  -1.*c2**2/(dx2(axis2)**2 )      ! coeff of u2(-1) in [c^2*Lap(u)]=0
+  a2h(1,0)=   1.*cSqL1/(dx1(axis1)**2 )      ! coeff of u1(-1) in [c^2*Lap(u)]=0
+  a2h(1,1)=  -1.*cSqL2/(dx2(axis2)**2 )      ! coeff of u2(-1) in [c^2*Lap(u)]=0
   do m2=0,1
     do m1=0,1
       a2hf(m1,m2)=a2h(m1,m2)  ! holds factored version

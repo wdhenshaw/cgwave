@@ -140,6 +140,8 @@ outputHeader()
       fPrintF(file," domain %d: rho=%9.3e, kappa=%9.3e, c= %9.3e, damp=%9.3e, betaw=%9.3e, name=[%s]\n",domain,rho(domain),kappa(domain),cd(domain),
               dbase.get<RealArray>("dampd")(domain),dbase.get<RealArray>("betaw")(domain),(const char*)cg.getDomainName(domain));
     }
+    if( dbase.get<int>("gridHasMaterialInterfaces") )
+      fPrintF(file," interfaceConditionsOption=%d (explicit time-stepping: 0=compatibility conditions, 1=discrete conditions)\n",dbase.get<int>("interfaceConditionsOption"));
     fPrintF(file," orderOfAccuracy=%i, orderOfAccuracyInTime=%d \n",
         orderOfAccuracy, (orderOfAccuracyInTime==-1 ? orderOfAccuracy : orderOfAccuracyInTime) );
 

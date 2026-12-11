@@ -986,8 +986,17 @@
 !   second-order one-sided: u_t,I = (3 u^{n+1} - 4 u^n + u^{n-1})/(2 dt)
 !   first step, interfaceFirstStep=1 : u_t,I = 2*(u^1 - u^0)/dt - u_t(0)  (u1m holds u_t(0))
 !   first step, interfaceFirstStep=2 : u_t,I = (u^1 - u^0)/dt             (u_t(0) not available)
+!   interfaceConditionsOption=1 (discrete conditions) : (u^{n+1} - u^n)/dt on all steps  (see discreteConditions below)
 ! --------------------------------------------------------------------------------------------
 
+! ----------------------------------------------------------------------------
+!  interfaceConditionsOption=0 : compatibility conditions,  [ c^2*Lap(w) - betaw*w - d*w_t ] = 0
+!  interfaceConditionsOption=1 : discrete conditions *new* Dec 11, 2026, the interior scheme gives the same value at the next time-step
+!     on both sides of the interface (see the section "Plan: discrete (implicit-style) interface conditions..." in cgWave.pdf):
+!         D2*( L1 w1 + f1 ) - D1*( L2 w2 + f2 ) - [d]*( w^{n+1}-w^n )/dt = 0,   Dk=1+dk*dt/2,  Lk=ck^2*Lap - betawk
+!  These are both evaluated using   lapWt1=D2, lapWt2=D1 (option=1)   or  lapWt1=lapWt2=1 (option=0)
+!         cSqL1=lapWt1*c1^2, cSqL2=lapWt2*c2^2, betawJump=lapWt1*betaw1-lapWt2*betaw2
+! ----------------------------------------------------------------------------
 ! ----------------------------------------------------------------------------
 !  MACRO: Eval jump conditions for Hz, 2D, 2nd-order
 !  [ kappa*w.n  ] = 0

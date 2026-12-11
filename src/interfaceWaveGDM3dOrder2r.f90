@@ -67,8 +67,9 @@
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
               Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
-              Real damp1,damp2,dampJump, wIt, weIt
-              integer interfaceFirstStep
+              Real damp1,damp2,dampJump, wIt, weIt, weItt
+              Real lapWt1,lapWt2,cSqL1,cSqL2,betawJump
+              integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -497,9 +498,10 @@
               knownSolutionOption       = ipar(36)
               numParallelGhost          = ipar(37)
               internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
-       ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
               useJacobiUpdate           = ipar(40)
               interfaceFirstStep        = ipar(41)  ! 1 = first time-step: u1m holds u_t (not u(t-dt))  *new* Dec 10, 2026
+              interfaceConditionsOption = ipar(42)  ! 0 = compatibility conditions, 1 = discrete conditions  *new* Dec 11, 2026
+              useInterfaceForcing       = ipar(39)  ! 1 = wk1(.,.,.,1), wk2(.,.,.,1) hold the forcing on the interface  *new* Dec 11, 2026
               useImpedanceInterfaceProjection=1 ! always do this 
               setDivergenceAtInterfaces=0       ! should not be used anymore
               useNonlinearModel=0
@@ -550,6 +552,16 @@
               damp1                  = rpar(28)
               damp2                  = rpar(29)
               dampJump               = damp1-damp2
+       ! weights for the discrete conditions (interfaceConditionsOption=1)  *new* Dec 11, 2026
+              lapWt1=1.
+              lapWt2=1.
+              if( interfaceConditionsOption.eq.1 )then
+                  lapWt1 = 1. + .5*damp2*dt
+                  lapWt2 = 1. + .5*damp1*dt
+              end if
+              cSqL1     = lapWt1*c1**2
+              cSqL2     = lapWt2*c2**2
+              betawJump = lapWt1*betaw1 - lapWt2*betaw2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2

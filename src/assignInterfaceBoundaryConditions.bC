@@ -517,10 +517,10 @@ initializeInterfaces()
     knownSolutionOption,             // ipar[36]
     numParallelGhost,                // ipar[37]
     internalGhostBC,                 // ipar[38]
-    0,                               // ipar[39] : unused (was useUnifiedInterfaceMacros)
+    useInterfaceForcing,             // ipar[39] : 1 = v1,v2 (component 1) hold the forcing on the interface *new* Dec 11, 2026
     useJacobiUpdate,                 // ipar[40]
     interfaceFirstStep,              // ipar[41] : 1 = first time-step (um holds u_t, not u(t-dt)) *new* Dec 10, 2026
-    0,                               // ipar[42] : unused
+    interfaceConditionsOption,       // ipar[42] : 0 = compatibility conditions, 1=discrete conditions *new* Dec 11, 2026
     0                                // ipar[43] : return value numberOfIterations (*fixed* Dec 10, 2026: was out of bounds)
   };
                   
@@ -762,6 +762,30 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
   const RealArray & kappa           = dbase.get<RealArray>("kappa"); // bulk modulus
   const RealArray & cd              = dbase.get<RealArray>("cd");    // speed of sound in the domain  
 
+  // --- Discrete interface conditions: the interior scheme gives the same interface values on both sides at the next time-step.
+  //     See the section on discrete (implicit-style) interface conditions for explicit time-stepping in cgWave.pdf  *new* Dec 11, 2026
+  const int & interfaceConditionsOption = dbase.get<int>("interfaceConditionsOption");
+  if( interfaceConditionsOption!=0 )
+  {
+    const int & orderOfAccuracyInTime = dbase.get<int>("orderOfAccuracyInTime");
+    const int orderInTime = orderOfAccuracyInTime==-1 ? orderOfAccuracy : orderOfAccuracyInTime;
+    aString reason="";
+    if( interfaceConditionsOption!=1 )       reason="this value (it should be 0 or 1)";
+    else if( orderOfAccuracy!=2 )            reason="orderOfAccuracy!=2 (not implemented yet)";
+    else if( orderInTime!=2 )                reason="orderInTime!=2";
+    else if( dispersionModel!=noDispersion ) reason="dispersive materials";
+    else if( forcingOption==userForcing )    reason="user defined forcing";
+    if( reason!="" )
+    {
+      printF("CgWave::assignInterfaceBoundaryConditions:ERROR: interfaceConditionsOption=%d is not available for %s.\n",
+             interfaceConditionsOption,(const char*)reason);
+      OV_ABORT("ERROR");
+    }
+    #ifdef USE_PPP
+      OV_ABORT("assignInterfaceBoundaryConditions: interfaceConditionsOption=1 : finish me for parallel");
+    #endif
+  }
+
   Index Iv[3], &I1=Iv[0], &I2=Iv[1], &I3=Iv[2];
   Index Jv[3], &J1=Jv[0], &J2=Jv[1], &J3=Jv[2];
 
@@ -823,7 +847,7 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     //      the section "Interface conditions for non-dispersive materials with damping and the linear term" in cgWave.pdf).
     //      With twilight-zone the fourth-order conditions without these terms are satisfied by the exact solution.
     //      *new* Dec 10, 2026
-    if( orderOfAccuracy>2 && forcingOption!=twilightZoneForcing )
+    if( orderOfAccuracy>2 && interfaceConditionsOption==0 && forcingOption!=twilightZoneForcing )
     {
       const RealArray & dampd = dbase.get<RealArray>("dampd");
       if( dampd(domain1)!=dampd(domain2) )
@@ -1195,6 +1219,33 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
       #endif
     }
 
+
+    // --- Discrete interface conditions: evaluate the forcing on the interface at the new time t. This is saved in component 1 of v1 and v2.
+    //     The forcing is only needed if the damping jumps or the forcing jumps. Twilight-zone forcing is evaluated in interfaceWave.
+    //     The Helmholtz forcing in domain k is f_k = -SUM f(x,freq)*cos(omega(freq)*t)  (see advWave.bf90)   *new* Dec 11, 2026
+    int useInterfaceForcing=0;
+    if( interfaceConditionsOption==1 && assignInterfaceGhostValues && addForcing && forcingOption==helmholtzForcing )
+    {
+      useInterfaceForcing=1;
+      realCompositeGridFunction & f    = dbase.get<realCompositeGridFunction>("f");
+      const int & numberOfFrequencies  = dbase.get<int>("numberOfFrequencies");
+      const RealArray & frequencyArray = dbase.get<RealArray>("frequencyArray");
+      OV_GET_SERIAL_ARRAY(Real,f[grid1],f1Local);
+      OV_GET_SERIAL_ARRAY(Real,f[grid2],f2Local);
+
+      v1.redim(u1Local.dimension(0),u1Local.dimension(1),u1Local.dimension(2),2);
+      v2.redim(u2Local.dimension(0),u2Local.dimension(1),u2Local.dimension(2),2);
+      v1p=v1.getDataPointer();
+      v2p=v2.getDataPointer();
+      v1(I1,I2,I3,1)=0.;
+      v2(J1,J2,J3,1)=0.;
+      for( int freq=0; freq<numberOfFrequencies; freq++ )
+      {
+        const Real coswt = cos(frequencyArray(freq)*t);
+        v1(I1,I2,I3,1) -= coswt*f1Local(I1,I2,I3,freq);
+        v2(J1,J2,J3,1) -= coswt*f2Local(J1,J2,J3,freq);
+      }
+    }
 
     // if( debug & 16 )
     //   printF("\n &&& assignInterface: call assignOptInterface &&&\n\n");

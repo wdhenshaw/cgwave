@@ -67,8 +67,9 @@
               real dr1a(0:2), dr2a(0:2)
               Real rho1,kappa1,rho2,kappa2
               Real betaw1,betaw2,betawSq1,betawSq2, wI, weI, betawm
-              Real damp1,damp2,dampJump, wIt, weIt
-              integer interfaceFirstStep
+              Real damp1,damp2,dampJump, wIt, weIt, weItt
+              Real lapWt1,lapWt2,cSqL1,cSqL2,betawJump
+              integer interfaceFirstStep,interfaceConditionsOption,useInterfaceForcing
               real dxxx1by2i, dxxx2by2i, dxx1by12i, dxx2by12i
               real t,ep,dt,eps1,mu1,c1,eps2,mu2,c2,epsmu1,epsmu2,eta1,eta2,eta1i,eta2i
               real cSq1,cSq2,dtSq
@@ -497,9 +498,10 @@
               knownSolutionOption       = ipar(36)
               numParallelGhost          = ipar(37)
               internalGhostBC           = ipar(38)  ! bc value for internal parallel boundaries 
-       ! ipar(39) : unused (was useUnifiedInterfaceMacros, removed Nov 28, 2026)
               useJacobiUpdate           = ipar(40)
               interfaceFirstStep        = ipar(41)  ! 1 = first time-step: u1m holds u_t (not u(t-dt))  *new* Dec 10, 2026
+              interfaceConditionsOption = ipar(42)  ! 0 = compatibility conditions, 1 = discrete conditions  *new* Dec 11, 2026
+              useInterfaceForcing       = ipar(39)  ! 1 = wk1(.,.,.,1), wk2(.,.,.,1) hold the forcing on the interface  *new* Dec 11, 2026
               useImpedanceInterfaceProjection=1 ! always do this 
               setDivergenceAtInterfaces=0       ! should not be used anymore
               useNonlinearModel=0
@@ -550,6 +552,16 @@
               damp1                  = rpar(28)
               damp2                  = rpar(29)
               dampJump               = damp1-damp2
+       ! weights for the discrete conditions (interfaceConditionsOption=1)  *new* Dec 11, 2026
+              lapWt1=1.
+              lapWt2=1.
+              if( interfaceConditionsOption.eq.1 )then
+                  lapWt1 = 1. + .5*damp2*dt
+                  lapWt2 = 1. + .5*damp1*dt
+              end if
+              cSqL1     = lapWt1*c1**2
+              cSqL2     = lapWt2*c2**2
+              betawJump = lapWt1*betaw1 - lapWt2*betaw2
        ! absoluteErrorTolerance=1.e-10  ! fix me -- need a relative tol
        ! absoluteErrorTolerance=1.e-15  ! fix me -- need a relative tol
               cSq1=c1**2
@@ -1538,9 +1550,11 @@
                                                 w2Lap = w2xx+ w2yy
                                               wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
                                               f(0) = (an1*w1x+an2*w1y)*kappa1 -(an1*w2x+an2*w2y)*kappa2
-                                              f(1) = w1Lap*c1**2 - w2Lap*c2**2 - (betaw1-betaw2)*wI
+                                              f(1) = w1Lap*cSqL1 - w2Lap*cSqL2 - betawJump*wI
                                               if( dampJump.ne.0. )then
-                                                    if( interfaceFirstStep.eq.1 )then
+                                                    if( interfaceConditionsOption.eq.1 )then
+                                                        wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+                                                    else if( interfaceFirstStep.eq.1 )then
                                                         wIt = 2.*( wI - u1n(i1,i2,i3,hz) )/dt - u1m(i1,i2,i3,hz)
                                                     else if( interfaceFirstStep.eq.2 )then
                                                         wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
@@ -1548,6 +1562,9 @@
                                                         wIt = ( 3.*wI - 4.*u1n(i1,i2,i3,hz) + u1m(i1,i2,i3,hz) )/(2.*dt)
                                                     end if
                                                   f(1) = f(1) - dampJump*wIt
+                                              end if
+                                              if( useInterfaceForcing.eq.1 )then
+                                                  f(1) = f(1) + lapWt1*wk1(i1,i2,i3,1) - lapWt2*wk2(j1,j2,j3,1)  ! forcing (discrete conditions)
                                               end if
                                               if( twilightZone.eq.1 )then
                                                   call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wex  )
@@ -1557,10 +1574,15 @@
                                                   call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, weI )
                                                   weLap = wexx + weyy
                                                   f(0) = f(0) - (an1*wex+an2*wey)*( kappa1 - kappa2 )
-                                                  f(1) = f(1) - ( weLap*( c1**2 - c2**2 ) - (betaw1-betaw2)*weI )
+                                                  f(1) = f(1) - ( weLap*( cSqL1 - cSqL2 ) - betawJump*weI )
                                                   if( dampJump.ne.0. )then
                                                       call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, weIt )
                                                       f(1) = f(1) + dampJump*weIt
+                                                      if( interfaceConditionsOption.eq.1 )then
+                             ! discrete conditions: add the forcing D2*f1 - D1*f2 = (D2-D1)*u_tt + [d]*u_t - (D2*L1 - D1*L2)u
+                                                          call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, weItt )
+                                                          f(1) = f(1) + (lapWt1-lapWt2)*weItt
+                                                      end if
                                                   end if
                                               end if
                       ! coeff of u(-1) from lap = u.xx + u.yy
@@ -1578,8 +1600,8 @@
                                             clap2=(rsxy2(j1,j2,j3,axis2,0)**2+rsxy2(j1,j2,j3,axis2,1)**2)/(dr2(axis2)**2) -js*(rxx2(axis2,0,0)+rxx2(axis2,1,1))/(2.*dr2(axis2))     
                                             a2(0,0)=-is*kappa1*(an1*rsxy1(i1,i2,i3,axis1,0)+an2*rsxy1(i1,i2,i3,axis1,1))/(2.*dr1(axis1))
                                             a2(0,1)= js*kappa2*(an1*rsxy2(j1,j2,j3,axis2,0)+an2*rsxy2(j1,j2,j3,axis2,1))/(2.*dr2(axis2))
-                                            a2(1,0)= clap1*c1**2
-                                            a2(1,1)=-clap2*c2**2
+                                            a2(1,0)= clap1*cSqL1
+                                            a2(1,1)=-clap2*cSqL2
                                             q(0) = u1(i1-is1,i2-is2,i3,hz)
                                             q(1) = u2(j1-js1,j2-js2,j3,hz)
                       ! write(*,'(" (i1,i2)=",2i3," an1,an2= ",2(1pe10.2)," q(0:1)=",2(1pe8.1)," clap1,clap2=",2(1pe10.2))') i1,i2,an1,an2,q(0),q(1),cLap1,cLap2

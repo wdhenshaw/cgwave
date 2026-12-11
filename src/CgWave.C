@@ -208,6 +208,7 @@ CgWave( CompositeGrid & cgIn, GenericGraphicsInterface & giIn ) : cg(cgIn), gi(g
   dbase.put<TimeSteppingMethodEnum>("timeSteppingMethod")=explicitTimeStepping;
   dbase.put<int>("takeImplicitFirstStep") =0;     // 1 = For implicit time-stepping, use an implicit first step
   dbase.put<int>("takePeriodicFirstStep") =0;     // 1 = use a periodic first step for WaveHoltz
+  dbase.put<int>("interfaceConditionsOption")=0;  // explicit time-stepping: 0=compatibility conditions, 1=discrete conditions *new* Dec 11, 2026
   dbase.put<int>("interfaceFirstStep") =0;        // 1 = interface conditions for the first step (um holds u_t) *new* Dec 10, 2026
 
   dbase.put<aString>("implicitSolverName")="unknown";
@@ -3195,6 +3196,10 @@ int CgWave::interactiveUpdate()
   textCommands[nt] = "trig frequencies";  textLabels[nt]=textCommands[nt];
   sPrintF(textStrings[nt], "%g, %g, %g, %g (fx,fy,fz,ft)",trigFreq(0),trigFreq(1),trigFreq(2),trigFreq(3));  nt++; 
 
+  int & interfaceConditionsOption = dbase.get<int>("interfaceConditionsOption");
+  textCommands[nt] = "interface conditions option";  textLabels[nt]=textCommands[nt];
+  sPrintF(textStrings[nt], "%i (0=compatibility, 1=discrete)",interfaceConditionsOption);  nt++; 
+
   textCommands[nt] = "tPlot";  textLabels[nt]=textCommands[nt];
   sPrintF(textStrings[nt], "%g",tPlot);  nt++; 
 
@@ -3401,6 +3406,10 @@ int CgWave::interactiveUpdate()
       printF("Setting orderOfAccuracyInTime=%i (-1 means use same as order in space)\n",orderOfAccuracyInTime);
     }
 
+    else if( dialog.getTextValue(answer,"interface conditions option","%i",interfaceConditionsOption) )
+    {
+      printF("Setting interfaceConditionsOption=%i (explicit time-stepping: 0=compatibility conditions, 1=discrete conditions)\n",interfaceConditionsOption);
+    }
     else if( dialog.getTextValue(answer,"degreeInSpace","%i",degreeInSpace) )
     {
       printF("Setting degreeInSpace=%i\n",degreeInSpace);
