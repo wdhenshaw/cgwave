@@ -526,6 +526,6 @@ direct GDM solver in $u$ (and $P$), Gaussian source, $\omega=5$, GDM 1-1, \textt
   3D, \texttt{two[Non]BoxesInterfacee1.order4} (\texttt{-tol=1e-14}) & & 8.3e-9 \\ \hline
 \end{tabular}
 \end{center}
-(For the disk the GDM parameters are given with \texttt{-domain1=outerDomain -domain2=innerDomain}; with the default domain names the code stops with a
-segmentation fault in \texttt{getNumberOfPolarizationVectors} since no GDM parameters are defined for the domains -- this should be checked and give an error message.)
+(For the disk the GDM parameters are given with \texttt{-domain1=outerDomain -domain2=innerDomain}; with the default domain names no GDM parameters are defined for the domains;
+this caused a segmentation fault and now stops with an error message that lists the domain names, \texttt{getDomainDispersiveMaterialParameters}.)
 Regression tests (\texttt{checkWaveHoltz}): \texttt{twoSquaresGDMExpSrcIface} (order 2) and \texttt{twoNonSquaresGDMO4ExpSrcIface} (order 4), with the source on the interface.

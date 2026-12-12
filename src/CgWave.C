@@ -691,7 +691,21 @@ DispersiveMaterialParameters &
 CgWave::getDomainDispersiveMaterialParameters( const int domain )
 {
   assert( domain>=0 && domain<cg.numberOfDomains() ); 
-  return  dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters")[domain];
+  std::vector<DispersiveMaterialParameters> & dmpVector =
+      dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters");
+  if( dmpVector.size()<cg.numberOfDomains() )
+  {
+    // The dispersive material parameters have not been set for any domain (e.g. the GDM domain name did not match
+    // a domain of the grid)  *new* Dec 11, 2026
+    printF("CgWave::getDomainDispersiveMaterialParameters:ERROR: a dispersion model is used but no dispersive material\n"
+           "  parameters have been set. Set the GDM parameters with `GDM domain name:' using one of the domain names (or `all').\n"
+           "  Here are the domain names of the grid:\n");
+    for( int d=0; d<cg.numberOfDomains(); d++ )
+      printF("    domain=%2d : %s\n",d,(const char*)cg.getDomainName(d));
+    printF("  (with gaussian.cmd use, e.g., -domain1=outerDomain -domain2=innerDomain)\n");
+    OV_ABORT("ERROR");
+  }
+  return dmpVector[domain];
 }
 
 // =====================================================================================
@@ -771,7 +785,7 @@ CgWave::getDispersiveMaterialParameters( const int grid )
 {
   assert( grid>=0 && grid<cg.numberOfComponentGrids() );
   const int domain = cg.domainNumber(grid);  // this grid lives on this domain 
-  return  dbase.get<std::vector<DispersiveMaterialParameters> >("dispersiveMaterialParameters")[domain];
+  return getDomainDispersiveMaterialParameters(domain);  // checks that the parameters have been set *new* Dec 11, 2026
 }
 
 // ----------------------------------------------------------------------------------------------
