@@ -483,6 +483,13 @@ initializeInterfaces()
   int knownSolutionOption=0;
   int bcOrderOfAccuracy = orderOfAccuracy;
   const int & interfaceFirstStep = dbase.get<int>("interfaceFirstStep");
+  // GDM interfaces with orderOfAccuracy=4 and orderInTime=2 always use the discrete conditions (there are no compatibility conditions
+  // for this case); otherwise use the option given  *new* Dec 11, 2026
+  const int & orderOfAccuracyInTimeIC = dbase.get<int>("orderOfAccuracyInTime");
+  const int orderInTimeIC = orderOfAccuracyInTimeIC==-1 ? orderOfAccuracy : orderOfAccuracyInTimeIC;
+  const int interfaceConditionsOptionThis =
+     ( (dispersionModel1!=noDispersion || dispersionModel2!=noDispersion) && orderOfAccuracy==4 && orderInTimeIC==2 ) ? 1 :
+        dbase.get<int>("interfaceConditionsOption");
 
 
   int ipar[]={ //
@@ -522,7 +529,7 @@ initializeInterfaces()
     useInterfaceForcing,             // ipar[39] : 1 = v1,v2 (component 1) hold the forcing on the interface *new* Dec 11, 2026
     useJacobiUpdate,                 // ipar[40]
     interfaceFirstStep,              // ipar[41] : 1 = first time-step (um holds u_t, not u(t-dt)) *new* Dec 10, 2026
-    interfaceConditionsOption,       // ipar[42] : 0 = compatibility conditions, 1=discrete conditions *new* Dec 11, 2026
+    interfaceConditionsOptionThis,   // ipar[42] : 0 = compatibility conditions, 1=discrete conditions *new* Dec 11, 2026
     0                                // ipar[43] : return value numberOfIterations (*fixed* Dec 10, 2026: was out of bounds)
   };
                   
@@ -775,7 +782,6 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
     if( interfaceConditionsOption!=1 )       reason="this value (it should be 0 or 1)";
     else if( orderOfAccuracy!=2 && orderOfAccuracy!=4 ) reason="this orderOfAccuracy (it should be 2 or 4)";
     else if( orderInTime!=2 )                reason="orderInTime!=2";
-    else if( dispersionModel!=noDispersion ) reason="dispersive materials";
     else if( forcingOption==userForcing )    reason="user defined forcing";
     if( reason!="" )
     {

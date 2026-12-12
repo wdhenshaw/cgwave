@@ -1341,6 +1341,455 @@
                                   end do
                                     j3=j3+1
                                   end do
+                            if( interfaceConditionsOption.eq.1 )then
+                ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
+                                  numPasses=1+ipar(24)  ! (nit may have been reset to 1)
+                                  do ipass=1,numPasses
+                                      j3=m3a
+                                      do i3=n3a,n3b
+                                      j2=m2a
+                                      do i2=n2a,n2b
+                                      j1=m1a
+                                      do i1=n1a,n1b
+                                      if( mask1(i1,i2,i3).gt.0 .and. mask2(j1,j2,j3).gt.0 )then
+                   ! --- normal, and matrix : a2(m,k) = coefficient of duk in equation m, (u(-1) -> u(-1) + du, u(-2) -> u(-2) + 5*du)
+                                        an1=rsxy1(i1,i2,i3,axis1,0)   ! normal (an1,an2,an3)
+                                        an2=rsxy1(i1,i2,i3,axis1,1)
+                                          an3=rsxy1(i1,i2,i3,axis1,2)
+                                          aNorm=max(epsx,sqrt(an1**2+an2**2+an3**2))
+                                          an1=an1/aNorm
+                                          an2=an2/aNorm
+                                          an3=an3/aNorm
+                      ! NOTE: the jacobian derivatives can be computed once for all components
+                       ! this next call will define the jacobian and its derivatives (parameteric and spatial)
+                                              aj1rx = rsxy1(i1,i2,i3,0,0)
+                                              aj1rxr = (rsxy1(i1-2,i2,i3,0,0)-8.*rsxy1(i1-1,i2,i3,0,0)+8.*rsxy1(i1+1,i2,i3,0,0)-rsxy1(i1+2,i2,i3,0,0))/(12.*dr1(0))
+                                              aj1rxs = (rsxy1(i1,i2-2,i3,0,0)-8.*rsxy1(i1,i2-1,i3,0,0)+8.*rsxy1(i1,i2+1,i3,0,0)-rsxy1(i1,i2+2,i3,0,0))/(12.*dr1(1))
+                                              aj1rxt = (rsxy1(i1,i2,i3-2,0,0)-8.*rsxy1(i1,i2,i3-1,0,0)+8.*rsxy1(i1,i2,i3+1,0,0)-rsxy1(i1,i2,i3+2,0,0))/(12.*dr1(2))
+                                              aj1sx = rsxy1(i1,i2,i3,1,0)
+                                              aj1sxr = (rsxy1(i1-2,i2,i3,1,0)-8.*rsxy1(i1-1,i2,i3,1,0)+8.*rsxy1(i1+1,i2,i3,1,0)-rsxy1(i1+2,i2,i3,1,0))/(12.*dr1(0))
+                                              aj1sxs = (rsxy1(i1,i2-2,i3,1,0)-8.*rsxy1(i1,i2-1,i3,1,0)+8.*rsxy1(i1,i2+1,i3,1,0)-rsxy1(i1,i2+2,i3,1,0))/(12.*dr1(1))
+                                              aj1sxt = (rsxy1(i1,i2,i3-2,1,0)-8.*rsxy1(i1,i2,i3-1,1,0)+8.*rsxy1(i1,i2,i3+1,1,0)-rsxy1(i1,i2,i3+2,1,0))/(12.*dr1(2))
+                                              aj1tx = rsxy1(i1,i2,i3,2,0)
+                                              aj1txr = (rsxy1(i1-2,i2,i3,2,0)-8.*rsxy1(i1-1,i2,i3,2,0)+8.*rsxy1(i1+1,i2,i3,2,0)-rsxy1(i1+2,i2,i3,2,0))/(12.*dr1(0))
+                                              aj1txs = (rsxy1(i1,i2-2,i3,2,0)-8.*rsxy1(i1,i2-1,i3,2,0)+8.*rsxy1(i1,i2+1,i3,2,0)-rsxy1(i1,i2+2,i3,2,0))/(12.*dr1(1))
+                                              aj1txt = (rsxy1(i1,i2,i3-2,2,0)-8.*rsxy1(i1,i2,i3-1,2,0)+8.*rsxy1(i1,i2,i3+1,2,0)-rsxy1(i1,i2,i3+2,2,0))/(12.*dr1(2))
+                                              aj1ry = rsxy1(i1,i2,i3,0,1)
+                                              aj1ryr = (rsxy1(i1-2,i2,i3,0,1)-8.*rsxy1(i1-1,i2,i3,0,1)+8.*rsxy1(i1+1,i2,i3,0,1)-rsxy1(i1+2,i2,i3,0,1))/(12.*dr1(0))
+                                              aj1rys = (rsxy1(i1,i2-2,i3,0,1)-8.*rsxy1(i1,i2-1,i3,0,1)+8.*rsxy1(i1,i2+1,i3,0,1)-rsxy1(i1,i2+2,i3,0,1))/(12.*dr1(1))
+                                              aj1ryt = (rsxy1(i1,i2,i3-2,0,1)-8.*rsxy1(i1,i2,i3-1,0,1)+8.*rsxy1(i1,i2,i3+1,0,1)-rsxy1(i1,i2,i3+2,0,1))/(12.*dr1(2))
+                                              aj1sy = rsxy1(i1,i2,i3,1,1)
+                                              aj1syr = (rsxy1(i1-2,i2,i3,1,1)-8.*rsxy1(i1-1,i2,i3,1,1)+8.*rsxy1(i1+1,i2,i3,1,1)-rsxy1(i1+2,i2,i3,1,1))/(12.*dr1(0))
+                                              aj1sys = (rsxy1(i1,i2-2,i3,1,1)-8.*rsxy1(i1,i2-1,i3,1,1)+8.*rsxy1(i1,i2+1,i3,1,1)-rsxy1(i1,i2+2,i3,1,1))/(12.*dr1(1))
+                                              aj1syt = (rsxy1(i1,i2,i3-2,1,1)-8.*rsxy1(i1,i2,i3-1,1,1)+8.*rsxy1(i1,i2,i3+1,1,1)-rsxy1(i1,i2,i3+2,1,1))/(12.*dr1(2))
+                                              aj1ty = rsxy1(i1,i2,i3,2,1)
+                                              aj1tyr = (rsxy1(i1-2,i2,i3,2,1)-8.*rsxy1(i1-1,i2,i3,2,1)+8.*rsxy1(i1+1,i2,i3,2,1)-rsxy1(i1+2,i2,i3,2,1))/(12.*dr1(0))
+                                              aj1tys = (rsxy1(i1,i2-2,i3,2,1)-8.*rsxy1(i1,i2-1,i3,2,1)+8.*rsxy1(i1,i2+1,i3,2,1)-rsxy1(i1,i2+2,i3,2,1))/(12.*dr1(1))
+                                              aj1tyt = (rsxy1(i1,i2,i3-2,2,1)-8.*rsxy1(i1,i2,i3-1,2,1)+8.*rsxy1(i1,i2,i3+1,2,1)-rsxy1(i1,i2,i3+2,2,1))/(12.*dr1(2))
+                                              aj1rz = rsxy1(i1,i2,i3,0,2)
+                                              aj1rzr = (rsxy1(i1-2,i2,i3,0,2)-8.*rsxy1(i1-1,i2,i3,0,2)+8.*rsxy1(i1+1,i2,i3,0,2)-rsxy1(i1+2,i2,i3,0,2))/(12.*dr1(0))
+                                              aj1rzs = (rsxy1(i1,i2-2,i3,0,2)-8.*rsxy1(i1,i2-1,i3,0,2)+8.*rsxy1(i1,i2+1,i3,0,2)-rsxy1(i1,i2+2,i3,0,2))/(12.*dr1(1))
+                                              aj1rzt = (rsxy1(i1,i2,i3-2,0,2)-8.*rsxy1(i1,i2,i3-1,0,2)+8.*rsxy1(i1,i2,i3+1,0,2)-rsxy1(i1,i2,i3+2,0,2))/(12.*dr1(2))
+                                              aj1sz = rsxy1(i1,i2,i3,1,2)
+                                              aj1szr = (rsxy1(i1-2,i2,i3,1,2)-8.*rsxy1(i1-1,i2,i3,1,2)+8.*rsxy1(i1+1,i2,i3,1,2)-rsxy1(i1+2,i2,i3,1,2))/(12.*dr1(0))
+                                              aj1szs = (rsxy1(i1,i2-2,i3,1,2)-8.*rsxy1(i1,i2-1,i3,1,2)+8.*rsxy1(i1,i2+1,i3,1,2)-rsxy1(i1,i2+2,i3,1,2))/(12.*dr1(1))
+                                              aj1szt = (rsxy1(i1,i2,i3-2,1,2)-8.*rsxy1(i1,i2,i3-1,1,2)+8.*rsxy1(i1,i2,i3+1,1,2)-rsxy1(i1,i2,i3+2,1,2))/(12.*dr1(2))
+                                              aj1tz = rsxy1(i1,i2,i3,2,2)
+                                              aj1tzr = (rsxy1(i1-2,i2,i3,2,2)-8.*rsxy1(i1-1,i2,i3,2,2)+8.*rsxy1(i1+1,i2,i3,2,2)-rsxy1(i1+2,i2,i3,2,2))/(12.*dr1(0))
+                                              aj1tzs = (rsxy1(i1,i2-2,i3,2,2)-8.*rsxy1(i1,i2-1,i3,2,2)+8.*rsxy1(i1,i2+1,i3,2,2)-rsxy1(i1,i2+2,i3,2,2))/(12.*dr1(1))
+                                              aj1tzt = (rsxy1(i1,i2,i3-2,2,2)-8.*rsxy1(i1,i2,i3-1,2,2)+8.*rsxy1(i1,i2,i3+1,2,2)-rsxy1(i1,i2,i3+2,2,2))/(12.*dr1(2))
+                                              aj1rxx = aj1rx*aj1rxr+aj1sx*aj1rxs+aj1tx*aj1rxt
+                                              aj1rxy = aj1ry*aj1rxr+aj1sy*aj1rxs+aj1ty*aj1rxt
+                                              aj1rxz = aj1rz*aj1rxr+aj1sz*aj1rxs+aj1tz*aj1rxt
+                                              aj1sxx = aj1rx*aj1sxr+aj1sx*aj1sxs+aj1tx*aj1sxt
+                                              aj1sxy = aj1ry*aj1sxr+aj1sy*aj1sxs+aj1ty*aj1sxt
+                                              aj1sxz = aj1rz*aj1sxr+aj1sz*aj1sxs+aj1tz*aj1sxt
+                                              aj1txx = aj1rx*aj1txr+aj1sx*aj1txs+aj1tx*aj1txt
+                                              aj1txy = aj1ry*aj1txr+aj1sy*aj1txs+aj1ty*aj1txt
+                                              aj1txz = aj1rz*aj1txr+aj1sz*aj1txs+aj1tz*aj1txt
+                                              aj1ryx = aj1rx*aj1ryr+aj1sx*aj1rys+aj1tx*aj1ryt
+                                              aj1ryy = aj1ry*aj1ryr+aj1sy*aj1rys+aj1ty*aj1ryt
+                                              aj1ryz = aj1rz*aj1ryr+aj1sz*aj1rys+aj1tz*aj1ryt
+                                              aj1syx = aj1rx*aj1syr+aj1sx*aj1sys+aj1tx*aj1syt
+                                              aj1syy = aj1ry*aj1syr+aj1sy*aj1sys+aj1ty*aj1syt
+                                              aj1syz = aj1rz*aj1syr+aj1sz*aj1sys+aj1tz*aj1syt
+                                              aj1tyx = aj1rx*aj1tyr+aj1sx*aj1tys+aj1tx*aj1tyt
+                                              aj1tyy = aj1ry*aj1tyr+aj1sy*aj1tys+aj1ty*aj1tyt
+                                              aj1tyz = aj1rz*aj1tyr+aj1sz*aj1tys+aj1tz*aj1tyt
+                                              aj1rzx = aj1rx*aj1rzr+aj1sx*aj1rzs+aj1tx*aj1rzt
+                                              aj1rzy = aj1ry*aj1rzr+aj1sy*aj1rzs+aj1ty*aj1rzt
+                                              aj1rzz = aj1rz*aj1rzr+aj1sz*aj1rzs+aj1tz*aj1rzt
+                                              aj1szx = aj1rx*aj1szr+aj1sx*aj1szs+aj1tx*aj1szt
+                                              aj1szy = aj1ry*aj1szr+aj1sy*aj1szs+aj1ty*aj1szt
+                                              aj1szz = aj1rz*aj1szr+aj1sz*aj1szs+aj1tz*aj1szt
+                                              aj1tzx = aj1rx*aj1tzr+aj1sx*aj1tzs+aj1tx*aj1tzt
+                                              aj1tzy = aj1ry*aj1tzr+aj1sy*aj1tzs+aj1ty*aj1tzt
+                                              aj1tzz = aj1rz*aj1tzr+aj1sz*aj1tzs+aj1tz*aj1tzt
+                      ! evalSecondDerivs3d(rsxy1,aj1,u1,i1,i2,i3,ex,uu1,u1)
+                      ! evalSecondDerivs3d(rsxy1,aj1,u1,i1,i2,i3,ey,vv1,v1)
+                                                ww1 = u1(i1,i2,i3,hz)
+                                                ww1r = (u1(i1-2,i2,i3,hz)-8.*u1(i1-1,i2,i3,hz)+8.*u1(i1+1,i2,i3,hz)-u1(i1+2,i2,i3,hz))/(12.*dr1(0))
+                                                ww1s = (u1(i1,i2-2,i3,hz)-8.*u1(i1,i2-1,i3,hz)+8.*u1(i1,i2+1,i3,hz)-u1(i1,i2+2,i3,hz))/(12.*dr1(1))
+                                                ww1t = (u1(i1,i2,i3-2,hz)-8.*u1(i1,i2,i3-1,hz)+8.*u1(i1,i2,i3+1,hz)-u1(i1,i2,i3+2,hz))/(12.*dr1(2))
+                                                ww1rr = (-u1(i1-2,i2,i3,hz)+16.*u1(i1-1,i2,i3,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1+1,i2,i3,hz)-u1(i1+2,i2,i3,hz))/(12.*dr1(0)**2)
+                                                ww1rs = ((u1(i1-2,i2-2,i3,hz)-8.*u1(i1-2,i2-1,i3,hz)+8.*u1(i1-2,i2+1,i3,hz)-u1(i1-2,i2+2,i3,hz))/(12.*dr1(1))-8.*(u1(i1-1,i2-2,i3,hz)-8.*u1(i1-1,i2-1,i3,hz)+8.*u1(i1-1,i2+1,i3,hz)-u1(i1-1,i2+2,i3,hz))/(12.*dr1(1))+8.*(u1(i1+1,i2-2,i3,hz)-8.*u1(i1+1,i2-1,i3,hz)+8.*u1(i1+1,i2+1,i3,hz)-u1(i1+1,i2+2,i3,hz))/(12.*dr1(1))-(u1(i1+2,i2-2,i3,hz)-8.*u1(i1+2,i2-1,i3,hz)+8.*u1(i1+2,i2+1,i3,hz)-u1(i1+2,i2+2,i3,hz))/(12.*dr1(1)))/(12.*dr1(0))
+                                                ww1ss = (-u1(i1,i2-2,i3,hz)+16.*u1(i1,i2-1,i3,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1,i2+1,i3,hz)-u1(i1,i2+2,i3,hz))/(12.*dr1(1)**2)
+                                                ww1rt = ((u1(i1-2,i2,i3-2,hz)-8.*u1(i1-2,i2,i3-1,hz)+8.*u1(i1-2,i2,i3+1,hz)-u1(i1-2,i2,i3+2,hz))/(12.*dr1(2))-8.*(u1(i1-1,i2,i3-2,hz)-8.*u1(i1-1,i2,i3-1,hz)+8.*u1(i1-1,i2,i3+1,hz)-u1(i1-1,i2,i3+2,hz))/(12.*dr1(2))+8.*(u1(i1+1,i2,i3-2,hz)-8.*u1(i1+1,i2,i3-1,hz)+8.*u1(i1+1,i2,i3+1,hz)-u1(i1+1,i2,i3+2,hz))/(12.*dr1(2))-(u1(i1+2,i2,i3-2,hz)-8.*u1(i1+2,i2,i3-1,hz)+8.*u1(i1+2,i2,i3+1,hz)-u1(i1+2,i2,i3+2,hz))/(12.*dr1(2)))/(12.*dr1(0))
+                                                ww1st = ((u1(i1,i2-2,i3-2,hz)-8.*u1(i1,i2-2,i3-1,hz)+8.*u1(i1,i2-2,i3+1,hz)-u1(i1,i2-2,i3+2,hz))/(12.*dr1(2))-8.*(u1(i1,i2-1,i3-2,hz)-8.*u1(i1,i2-1,i3-1,hz)+8.*u1(i1,i2-1,i3+1,hz)-u1(i1,i2-1,i3+2,hz))/(12.*dr1(2))+8.*(u1(i1,i2+1,i3-2,hz)-8.*u1(i1,i2+1,i3-1,hz)+8.*u1(i1,i2+1,i3+1,hz)-u1(i1,i2+1,i3+2,hz))/(12.*dr1(2))-(u1(i1,i2+2,i3-2,hz)-8.*u1(i1,i2+2,i3-1,hz)+8.*u1(i1,i2+2,i3+1,hz)-u1(i1,i2+2,i3+2,hz))/(12.*dr1(2)))/(12.*dr1(1))
+                                                ww1tt = (-u1(i1,i2,i3-2,hz)+16.*u1(i1,i2,i3-1,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1,i2,i3+1,hz)-u1(i1,i2,i3+2,hz))/(12.*dr1(2)**2)
+                                                  w1x = aj1rx*ww1r+aj1sx*ww1s+aj1tx*ww1t
+                                                  w1y = aj1ry*ww1r+aj1sy*ww1s+aj1ty*ww1t
+                                                  w1z = aj1rz*ww1r+aj1sz*ww1s+aj1tz*ww1t
+                                                  t1 = aj1rx**2
+                                                  t6 = aj1sx**2
+                                                  t14 = aj1tx**2
+                                                  w1xx = t1*ww1rr+2*aj1rx*aj1sx*ww1rs+t6*ww1ss+2*aj1rx*aj1tx*ww1rt+2*aj1sx*aj1tx*ww1st+t14*ww1tt+aj1rxx*ww1r+aj1sxx*ww1s+aj1txx*ww1t
+                                                  t1 = aj1ry**2
+                                                  t6 = aj1sy**2
+                                                  t14 = aj1ty**2
+                                                  w1yy = t1*ww1rr+2*aj1ry*aj1sy*ww1rs+t6*ww1ss+2*aj1ry*aj1ty*ww1rt+2*aj1sy*aj1ty*ww1st+t14*ww1tt+aj1ryy*ww1r+aj1syy*ww1s+aj1tyy*ww1t
+                                                  t1 = aj1rz**2
+                                                  t6 = aj1sz**2
+                                                  t14 = aj1tz**2
+                                                  w1zz = t1*ww1rr+2*aj1rz*aj1sz*ww1rs+t6*ww1ss+2*aj1rz*aj1tz*ww1rt+2*aj1sz*aj1tz*ww1st+t14*ww1tt+aj1rzz*ww1r+aj1szz*ww1s+aj1tzz*ww1t
+                                              w1Lap = w1xx+ w1yy+ w1zz
+                      ! NOTE: the jacobian derivatives can be computed once for all components
+                       ! this next call will define the jacobian and its derivatives (parameteric and spatial)
+                                              aj2rx = rsxy2(j1,j2,j3,0,0)
+                                              aj2rxr = (rsxy2(j1-2,j2,j3,0,0)-8.*rsxy2(j1-1,j2,j3,0,0)+8.*rsxy2(j1+1,j2,j3,0,0)-rsxy2(j1+2,j2,j3,0,0))/(12.*dr2(0))
+                                              aj2rxs = (rsxy2(j1,j2-2,j3,0,0)-8.*rsxy2(j1,j2-1,j3,0,0)+8.*rsxy2(j1,j2+1,j3,0,0)-rsxy2(j1,j2+2,j3,0,0))/(12.*dr2(1))
+                                              aj2rxt = (rsxy2(j1,j2,j3-2,0,0)-8.*rsxy2(j1,j2,j3-1,0,0)+8.*rsxy2(j1,j2,j3+1,0,0)-rsxy2(j1,j2,j3+2,0,0))/(12.*dr2(2))
+                                              aj2sx = rsxy2(j1,j2,j3,1,0)
+                                              aj2sxr = (rsxy2(j1-2,j2,j3,1,0)-8.*rsxy2(j1-1,j2,j3,1,0)+8.*rsxy2(j1+1,j2,j3,1,0)-rsxy2(j1+2,j2,j3,1,0))/(12.*dr2(0))
+                                              aj2sxs = (rsxy2(j1,j2-2,j3,1,0)-8.*rsxy2(j1,j2-1,j3,1,0)+8.*rsxy2(j1,j2+1,j3,1,0)-rsxy2(j1,j2+2,j3,1,0))/(12.*dr2(1))
+                                              aj2sxt = (rsxy2(j1,j2,j3-2,1,0)-8.*rsxy2(j1,j2,j3-1,1,0)+8.*rsxy2(j1,j2,j3+1,1,0)-rsxy2(j1,j2,j3+2,1,0))/(12.*dr2(2))
+                                              aj2tx = rsxy2(j1,j2,j3,2,0)
+                                              aj2txr = (rsxy2(j1-2,j2,j3,2,0)-8.*rsxy2(j1-1,j2,j3,2,0)+8.*rsxy2(j1+1,j2,j3,2,0)-rsxy2(j1+2,j2,j3,2,0))/(12.*dr2(0))
+                                              aj2txs = (rsxy2(j1,j2-2,j3,2,0)-8.*rsxy2(j1,j2-1,j3,2,0)+8.*rsxy2(j1,j2+1,j3,2,0)-rsxy2(j1,j2+2,j3,2,0))/(12.*dr2(1))
+                                              aj2txt = (rsxy2(j1,j2,j3-2,2,0)-8.*rsxy2(j1,j2,j3-1,2,0)+8.*rsxy2(j1,j2,j3+1,2,0)-rsxy2(j1,j2,j3+2,2,0))/(12.*dr2(2))
+                                              aj2ry = rsxy2(j1,j2,j3,0,1)
+                                              aj2ryr = (rsxy2(j1-2,j2,j3,0,1)-8.*rsxy2(j1-1,j2,j3,0,1)+8.*rsxy2(j1+1,j2,j3,0,1)-rsxy2(j1+2,j2,j3,0,1))/(12.*dr2(0))
+                                              aj2rys = (rsxy2(j1,j2-2,j3,0,1)-8.*rsxy2(j1,j2-1,j3,0,1)+8.*rsxy2(j1,j2+1,j3,0,1)-rsxy2(j1,j2+2,j3,0,1))/(12.*dr2(1))
+                                              aj2ryt = (rsxy2(j1,j2,j3-2,0,1)-8.*rsxy2(j1,j2,j3-1,0,1)+8.*rsxy2(j1,j2,j3+1,0,1)-rsxy2(j1,j2,j3+2,0,1))/(12.*dr2(2))
+                                              aj2sy = rsxy2(j1,j2,j3,1,1)
+                                              aj2syr = (rsxy2(j1-2,j2,j3,1,1)-8.*rsxy2(j1-1,j2,j3,1,1)+8.*rsxy2(j1+1,j2,j3,1,1)-rsxy2(j1+2,j2,j3,1,1))/(12.*dr2(0))
+                                              aj2sys = (rsxy2(j1,j2-2,j3,1,1)-8.*rsxy2(j1,j2-1,j3,1,1)+8.*rsxy2(j1,j2+1,j3,1,1)-rsxy2(j1,j2+2,j3,1,1))/(12.*dr2(1))
+                                              aj2syt = (rsxy2(j1,j2,j3-2,1,1)-8.*rsxy2(j1,j2,j3-1,1,1)+8.*rsxy2(j1,j2,j3+1,1,1)-rsxy2(j1,j2,j3+2,1,1))/(12.*dr2(2))
+                                              aj2ty = rsxy2(j1,j2,j3,2,1)
+                                              aj2tyr = (rsxy2(j1-2,j2,j3,2,1)-8.*rsxy2(j1-1,j2,j3,2,1)+8.*rsxy2(j1+1,j2,j3,2,1)-rsxy2(j1+2,j2,j3,2,1))/(12.*dr2(0))
+                                              aj2tys = (rsxy2(j1,j2-2,j3,2,1)-8.*rsxy2(j1,j2-1,j3,2,1)+8.*rsxy2(j1,j2+1,j3,2,1)-rsxy2(j1,j2+2,j3,2,1))/(12.*dr2(1))
+                                              aj2tyt = (rsxy2(j1,j2,j3-2,2,1)-8.*rsxy2(j1,j2,j3-1,2,1)+8.*rsxy2(j1,j2,j3+1,2,1)-rsxy2(j1,j2,j3+2,2,1))/(12.*dr2(2))
+                                              aj2rz = rsxy2(j1,j2,j3,0,2)
+                                              aj2rzr = (rsxy2(j1-2,j2,j3,0,2)-8.*rsxy2(j1-1,j2,j3,0,2)+8.*rsxy2(j1+1,j2,j3,0,2)-rsxy2(j1+2,j2,j3,0,2))/(12.*dr2(0))
+                                              aj2rzs = (rsxy2(j1,j2-2,j3,0,2)-8.*rsxy2(j1,j2-1,j3,0,2)+8.*rsxy2(j1,j2+1,j3,0,2)-rsxy2(j1,j2+2,j3,0,2))/(12.*dr2(1))
+                                              aj2rzt = (rsxy2(j1,j2,j3-2,0,2)-8.*rsxy2(j1,j2,j3-1,0,2)+8.*rsxy2(j1,j2,j3+1,0,2)-rsxy2(j1,j2,j3+2,0,2))/(12.*dr2(2))
+                                              aj2sz = rsxy2(j1,j2,j3,1,2)
+                                              aj2szr = (rsxy2(j1-2,j2,j3,1,2)-8.*rsxy2(j1-1,j2,j3,1,2)+8.*rsxy2(j1+1,j2,j3,1,2)-rsxy2(j1+2,j2,j3,1,2))/(12.*dr2(0))
+                                              aj2szs = (rsxy2(j1,j2-2,j3,1,2)-8.*rsxy2(j1,j2-1,j3,1,2)+8.*rsxy2(j1,j2+1,j3,1,2)-rsxy2(j1,j2+2,j3,1,2))/(12.*dr2(1))
+                                              aj2szt = (rsxy2(j1,j2,j3-2,1,2)-8.*rsxy2(j1,j2,j3-1,1,2)+8.*rsxy2(j1,j2,j3+1,1,2)-rsxy2(j1,j2,j3+2,1,2))/(12.*dr2(2))
+                                              aj2tz = rsxy2(j1,j2,j3,2,2)
+                                              aj2tzr = (rsxy2(j1-2,j2,j3,2,2)-8.*rsxy2(j1-1,j2,j3,2,2)+8.*rsxy2(j1+1,j2,j3,2,2)-rsxy2(j1+2,j2,j3,2,2))/(12.*dr2(0))
+                                              aj2tzs = (rsxy2(j1,j2-2,j3,2,2)-8.*rsxy2(j1,j2-1,j3,2,2)+8.*rsxy2(j1,j2+1,j3,2,2)-rsxy2(j1,j2+2,j3,2,2))/(12.*dr2(1))
+                                              aj2tzt = (rsxy2(j1,j2,j3-2,2,2)-8.*rsxy2(j1,j2,j3-1,2,2)+8.*rsxy2(j1,j2,j3+1,2,2)-rsxy2(j1,j2,j3+2,2,2))/(12.*dr2(2))
+                                              aj2rxx = aj2rx*aj2rxr+aj2sx*aj2rxs+aj2tx*aj2rxt
+                                              aj2rxy = aj2ry*aj2rxr+aj2sy*aj2rxs+aj2ty*aj2rxt
+                                              aj2rxz = aj2rz*aj2rxr+aj2sz*aj2rxs+aj2tz*aj2rxt
+                                              aj2sxx = aj2rx*aj2sxr+aj2sx*aj2sxs+aj2tx*aj2sxt
+                                              aj2sxy = aj2ry*aj2sxr+aj2sy*aj2sxs+aj2ty*aj2sxt
+                                              aj2sxz = aj2rz*aj2sxr+aj2sz*aj2sxs+aj2tz*aj2sxt
+                                              aj2txx = aj2rx*aj2txr+aj2sx*aj2txs+aj2tx*aj2txt
+                                              aj2txy = aj2ry*aj2txr+aj2sy*aj2txs+aj2ty*aj2txt
+                                              aj2txz = aj2rz*aj2txr+aj2sz*aj2txs+aj2tz*aj2txt
+                                              aj2ryx = aj2rx*aj2ryr+aj2sx*aj2rys+aj2tx*aj2ryt
+                                              aj2ryy = aj2ry*aj2ryr+aj2sy*aj2rys+aj2ty*aj2ryt
+                                              aj2ryz = aj2rz*aj2ryr+aj2sz*aj2rys+aj2tz*aj2ryt
+                                              aj2syx = aj2rx*aj2syr+aj2sx*aj2sys+aj2tx*aj2syt
+                                              aj2syy = aj2ry*aj2syr+aj2sy*aj2sys+aj2ty*aj2syt
+                                              aj2syz = aj2rz*aj2syr+aj2sz*aj2sys+aj2tz*aj2syt
+                                              aj2tyx = aj2rx*aj2tyr+aj2sx*aj2tys+aj2tx*aj2tyt
+                                              aj2tyy = aj2ry*aj2tyr+aj2sy*aj2tys+aj2ty*aj2tyt
+                                              aj2tyz = aj2rz*aj2tyr+aj2sz*aj2tys+aj2tz*aj2tyt
+                                              aj2rzx = aj2rx*aj2rzr+aj2sx*aj2rzs+aj2tx*aj2rzt
+                                              aj2rzy = aj2ry*aj2rzr+aj2sy*aj2rzs+aj2ty*aj2rzt
+                                              aj2rzz = aj2rz*aj2rzr+aj2sz*aj2rzs+aj2tz*aj2rzt
+                                              aj2szx = aj2rx*aj2szr+aj2sx*aj2szs+aj2tx*aj2szt
+                                              aj2szy = aj2ry*aj2szr+aj2sy*aj2szs+aj2ty*aj2szt
+                                              aj2szz = aj2rz*aj2szr+aj2sz*aj2szs+aj2tz*aj2szt
+                                              aj2tzx = aj2rx*aj2tzr+aj2sx*aj2tzs+aj2tx*aj2tzt
+                                              aj2tzy = aj2ry*aj2tzr+aj2sy*aj2tzs+aj2ty*aj2tzt
+                                              aj2tzz = aj2rz*aj2tzr+aj2sz*aj2tzs+aj2tz*aj2tzt
+                      ! evalSecondDerivs3d(rsxy2,aj2,u2,j1,j2,j3,ex,uu2,u2)
+                      ! evalSecondDerivs3d(rsxy2,aj2,u2,j1,j2,j3,ey,vv2,v2)
+                                                ww2 = u2(j1,j2,j3,hz)
+                                                ww2r = (u2(j1-2,j2,j3,hz)-8.*u2(j1-1,j2,j3,hz)+8.*u2(j1+1,j2,j3,hz)-u2(j1+2,j2,j3,hz))/(12.*dr2(0))
+                                                ww2s = (u2(j1,j2-2,j3,hz)-8.*u2(j1,j2-1,j3,hz)+8.*u2(j1,j2+1,j3,hz)-u2(j1,j2+2,j3,hz))/(12.*dr2(1))
+                                                ww2t = (u2(j1,j2,j3-2,hz)-8.*u2(j1,j2,j3-1,hz)+8.*u2(j1,j2,j3+1,hz)-u2(j1,j2,j3+2,hz))/(12.*dr2(2))
+                                                ww2rr = (-u2(j1-2,j2,j3,hz)+16.*u2(j1-1,j2,j3,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1+1,j2,j3,hz)-u2(j1+2,j2,j3,hz))/(12.*dr2(0)**2)
+                                                ww2rs = ((u2(j1-2,j2-2,j3,hz)-8.*u2(j1-2,j2-1,j3,hz)+8.*u2(j1-2,j2+1,j3,hz)-u2(j1-2,j2+2,j3,hz))/(12.*dr2(1))-8.*(u2(j1-1,j2-2,j3,hz)-8.*u2(j1-1,j2-1,j3,hz)+8.*u2(j1-1,j2+1,j3,hz)-u2(j1-1,j2+2,j3,hz))/(12.*dr2(1))+8.*(u2(j1+1,j2-2,j3,hz)-8.*u2(j1+1,j2-1,j3,hz)+8.*u2(j1+1,j2+1,j3,hz)-u2(j1+1,j2+2,j3,hz))/(12.*dr2(1))-(u2(j1+2,j2-2,j3,hz)-8.*u2(j1+2,j2-1,j3,hz)+8.*u2(j1+2,j2+1,j3,hz)-u2(j1+2,j2+2,j3,hz))/(12.*dr2(1)))/(12.*dr2(0))
+                                                ww2ss = (-u2(j1,j2-2,j3,hz)+16.*u2(j1,j2-1,j3,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1,j2+1,j3,hz)-u2(j1,j2+2,j3,hz))/(12.*dr2(1)**2)
+                                                ww2rt = ((u2(j1-2,j2,j3-2,hz)-8.*u2(j1-2,j2,j3-1,hz)+8.*u2(j1-2,j2,j3+1,hz)-u2(j1-2,j2,j3+2,hz))/(12.*dr2(2))-8.*(u2(j1-1,j2,j3-2,hz)-8.*u2(j1-1,j2,j3-1,hz)+8.*u2(j1-1,j2,j3+1,hz)-u2(j1-1,j2,j3+2,hz))/(12.*dr2(2))+8.*(u2(j1+1,j2,j3-2,hz)-8.*u2(j1+1,j2,j3-1,hz)+8.*u2(j1+1,j2,j3+1,hz)-u2(j1+1,j2,j3+2,hz))/(12.*dr2(2))-(u2(j1+2,j2,j3-2,hz)-8.*u2(j1+2,j2,j3-1,hz)+8.*u2(j1+2,j2,j3+1,hz)-u2(j1+2,j2,j3+2,hz))/(12.*dr2(2)))/(12.*dr2(0))
+                                                ww2st = ((u2(j1,j2-2,j3-2,hz)-8.*u2(j1,j2-2,j3-1,hz)+8.*u2(j1,j2-2,j3+1,hz)-u2(j1,j2-2,j3+2,hz))/(12.*dr2(2))-8.*(u2(j1,j2-1,j3-2,hz)-8.*u2(j1,j2-1,j3-1,hz)+8.*u2(j1,j2-1,j3+1,hz)-u2(j1,j2-1,j3+2,hz))/(12.*dr2(2))+8.*(u2(j1,j2+1,j3-2,hz)-8.*u2(j1,j2+1,j3-1,hz)+8.*u2(j1,j2+1,j3+1,hz)-u2(j1,j2+1,j3+2,hz))/(12.*dr2(2))-(u2(j1,j2+2,j3-2,hz)-8.*u2(j1,j2+2,j3-1,hz)+8.*u2(j1,j2+2,j3+1,hz)-u2(j1,j2+2,j3+2,hz))/(12.*dr2(2)))/(12.*dr2(1))
+                                                ww2tt = (-u2(j1,j2,j3-2,hz)+16.*u2(j1,j2,j3-1,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1,j2,j3+1,hz)-u2(j1,j2,j3+2,hz))/(12.*dr2(2)**2)
+                                                  w2x = aj2rx*ww2r+aj2sx*ww2s+aj2tx*ww2t
+                                                  w2y = aj2ry*ww2r+aj2sy*ww2s+aj2ty*ww2t
+                                                  w2z = aj2rz*ww2r+aj2sz*ww2s+aj2tz*ww2t
+                                                  t1 = aj2rx**2
+                                                  t6 = aj2sx**2
+                                                  t14 = aj2tx**2
+                                                  w2xx = t1*ww2rr+2*aj2rx*aj2sx*ww2rs+t6*ww2ss+2*aj2rx*aj2tx*ww2rt+2*aj2sx*aj2tx*ww2st+t14*ww2tt+aj2rxx*ww2r+aj2sxx*ww2s+aj2txx*ww2t
+                                                  t1 = aj2ry**2
+                                                  t6 = aj2sy**2
+                                                  t14 = aj2ty**2
+                                                  w2yy = t1*ww2rr+2*aj2ry*aj2sy*ww2rs+t6*ww2ss+2*aj2ry*aj2ty*ww2rt+2*aj2sy*aj2ty*ww2st+t14*ww2tt+aj2ryy*ww2r+aj2syy*ww2s+aj2tyy*ww2t
+                                                  t1 = aj2rz**2
+                                                  t6 = aj2sz**2
+                                                  t14 = aj2tz**2
+                                                  w2zz = t1*ww2rr+2*aj2rz*aj2sz*ww2rs+t6*ww2ss+2*aj2rz*aj2tz*ww2rt+2*aj2sz*aj2tz*ww2st+t14*ww2tt+aj2rzz*ww2r+aj2szz*ww2s+aj2tzz*ww2t
+                                              w2Lap = w2xx+ w2yy+ w2zz
+                                                fev1(0)=0.
+                                                fev2(0)=0.
+                                                do jv=0,numberOfPolarizationVectors1-1
+                                                    fpv1(0,jv)=0.
+                                                end do
+                                                do jv=0,numberOfPolarizationVectors2-1
+                                                    fpv2(0,jv)=0.
+                                                end do
+                                                if( twilightZone.eq.1 )then
+                                                        xe0=xy1(i1,i2,i3,0)
+                                                        ye0=xy1(i1,i2,i3,1)
+                                                        ze0=xy1(i1,i2,i3,2)
+                                                        call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t,hz, es(0)   )
+                                                        call ogderiv(ep, 1,0,0,0, xe0,ye0,ze0,t,hz, est(0)  )
+                                                        call ogderiv(ep, 2,0,0,0, xe0,ye0,ze0,t,hz, estt(0) )
+                                                        call ogderiv(ep, 0,2,0,0, xe0,ye0,ze0,t,hz, esxx(0) )
+                                                        call ogderiv(ep, 0,0,2,0, xe0,ye0,ze0,t,hz, esyy(0) )
+                                                        call ogderiv(ep, 0,0,0,2, xe0,ye0,ze0,t,hz, eszz(0) )
+                                                        pvtt=0.  ! holds sum of P_m,tt
+                                                        do jv=0,numberOfPolarizationVectors1-1
+                                                            pc = pxc + jv   ! TZ component for P_jv
+                                                            call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t,pc, pe(0)   )
+                                                            call ogderiv(ep, 1,0,0,0, xe0,ye0,ze0,t,pc, pet(0)  )
+                                                            call ogderiv(ep, 2,0,0,0, xe0,ye0,ze0,t,pc, pett(0) )
+                                                            fpv1(0,jv) = pett(0) + b1v1(jv)*pet(0) + b0v1(jv)*pe(0) - a0v1(jv)*es(0) - a1v1(jv)*est(0)
+                                                            pvtt = pvtt + pett(0)
+                                                        end do
+                            ! u_tt - c1^2 Delta(u) + alphaP1*P_tt = fev1(0)
+                                                        fev1(0) = estt(0) - c1**2*( esxx(0) + esyy(0) + eszz(0) ) + alphaP1*pvtt
+                                                        xe0=xy2(j1,j2,j3,0)
+                                                        ye0=xy2(j1,j2,j3,1)
+                                                        ze0=xy2(j1,j2,j3,2)
+                                                        call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t,hz, es(0)   )
+                                                        call ogderiv(ep, 1,0,0,0, xe0,ye0,ze0,t,hz, est(0)  )
+                                                        call ogderiv(ep, 2,0,0,0, xe0,ye0,ze0,t,hz, estt(0) )
+                                                        call ogderiv(ep, 0,2,0,0, xe0,ye0,ze0,t,hz, esxx(0) )
+                                                        call ogderiv(ep, 0,0,2,0, xe0,ye0,ze0,t,hz, esyy(0) )
+                                                        call ogderiv(ep, 0,0,0,2, xe0,ye0,ze0,t,hz, eszz(0) )
+                                                        pvtt=0.  ! holds sum of P_m,tt
+                                                        do jv=0,numberOfPolarizationVectors2-1
+                                                            pc = pxc + jv   ! TZ component for P_jv
+                                                            call ogderiv(ep, 0,0,0,0, xe0,ye0,ze0,t,pc, pe(0)   )
+                                                            call ogderiv(ep, 1,0,0,0, xe0,ye0,ze0,t,pc, pet(0)  )
+                                                            call ogderiv(ep, 2,0,0,0, xe0,ye0,ze0,t,pc, pett(0) )
+                                                            fpv2(0,jv) = pett(0) + b1v2(jv)*pet(0) + b0v2(jv)*pe(0) - a0v2(jv)*es(0) - a1v2(jv)*est(0)
+                                                            pvtt = pvtt + pett(0)
+                                                        end do
+                            ! u_tt - c2^2 Delta(u) + alphaP2*P_tt = fev2(0)
+                                                        fev2(0) = estt(0) - c2**2*( esxx(0) + esyy(0) + eszz(0) ) + alphaP2*pvtt
+                                                end if
+                                                beta1=1.
+                                                beta2=1.
+                                                    fp1(0)=0.
+                                                    Csum=0.
+                                                    do jv=0,numberOfPolarizationVectors1-1
+                                                        a0=a0v1(jv)
+                                                        a1=a1v1(jv)
+                                                        b0=b0v1(jv)
+                                                        b1=b1v1(jv)
+                                                        alpha=0.   ! coupling through alphaP1*S is accounted for below
+                            !  Second-order coefficients:
+                            !  Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+      ! File created by Dropbox/GDM/maple/interface.maple
+            d1=2.+(a1*alpha+b1)*dt
+
+      ! --------------- Here is Et to second-order ------------
+
+      ! Et = -1/2/dt*(2*a0*alpha*dt^2-2*b1*dt-4)/d1*E-1/2/dt*(2*b1*dt+4)/d1*Em-1/2/dt*(-b1*dt^3-2*dt^2)/d1*LE-1/2/dt*(-2*alpha*b0*dt^2-2*alpha*b1*dt)/d1*P-alpha*b1/d1*Pm-1/2/dt*(-b1*dt^3-2*dt^2)/d1*fE-dt*alpha*fP/d1
+      ! Et = c2EtLE*LE + c2EtE*E + c2EtEm*Em + c2EtP*P + c2EtPm*Pm + c2EtfE*fE + c2EtfP*fP
+      !   LE = c^2Delta(E) 
+            c2EtLE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtE=(-a0*alpha*dt**2+b1*dt+2.)/dt/d1
+            c2EtEm=(-b1*dt-2.)/dt/d1
+            c2EtP=alpha*(b0*dt+b1)/d1
+            c2EtPm=-1.*alpha*b1/d1
+            c2EtfE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtfP=-1.*dt*alpha/d1
+      ! --------------- Here is Pt to second-order ------------
+
+      ! Pt = 1/2*(2*a0*dt^2+2*a1*dt)/dt/d1*E-a1/d1*Em+1/2*a1*dt^2/d1*LE+1/2*(2*a1*alpha*dt-2*b0*dt^2+4)/dt/d1*P+1/2*(-2*a1*alpha*dt-4)/dt/d1*Pm+1/2*a1*dt^2/d1*fE+fP*dt/d1
+      ! Pt = c2PtLE*LE + c2PtE*E + c2PtEm*Em + c2PtP*P + c2PtPm*Pm + c2PtfE*fE + c2PtfP*fP
+      !   LE = c^2Delta(E) 
+            c2PtLE=.5*a1*dt**2/d1
+            c2PtE=(1.*a0*dt+1.*a1)/d1
+            c2PtEm=-1.*a1/d1
+            c2PtP=(alpha*a1*dt-b0*dt**2+2.)/dt/d1
+            c2PtPm=(-alpha*a1*dt-2.)/dt/d1
+            c2PtfE=.5*a1*dt**2/d1
+            c2PtfP=1.*dt/d1
+      ! --------------- Here is Ptt to second-order ------------
+
+      ! Ptt = a1*dt/d1*LE+((-a0*a1*alpha-a0*b1)*dt^2+d1*a0*dt+2*a1)/dt/d1*E-2*a1/dt/d1*Em+((a1*alpha*b0+b0*b1)*dt^2-d1*b0*dt-2*b1)/dt/d1*P+2*b1/dt/d1*Pm+a1*dt/d1*fE+((-a1*alpha-b1)*dt^2+dt*d1)/dt/d1*fP
+      ! Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+            c2PttLE=1.*a1*dt/d1
+            c2PttE=((-1.*a1*alpha-1.*b1)*a0*dt**2+d1*a0*dt+2.*a1)/dt/d1
+            c2PttEm=-2.*a1/dt/d1
+            c2PttP=(b0*(a1*alpha+b1)*dt**2-1.*d1*b0*dt-2.*b1)/dt/d1
+            c2PttPm=2.*b1/dt/d1
+            c2PttfE=1.*a1*dt/d1
+            c2PttfP=(1.*d1+(-1.*a1*alpha-1.*b1)*dt)/d1
+                                                        Csum = Csum + c2PttLE
+                            ! leave off the term c2PttLE*LE
+                                                        fp1(0) = fp1(0) + c2PttE*u1(i1,i2,i3,hz) + c2PttEm*u1n(i1,i2,i3,hz) + c2PttP*p1(i1,i2,i3,jv) + c2PttPm*p1n(i1,i2,i3,jv) + c2PttfE*fev1(0) + c2PttfP*fpv1(0,jv)
+                                                    end do
+                          ! account for the coupling of the P_m through u_tt = LE - alphaP1*S + fE :
+                                                    denomP = 1. + alphaP1*Csum
+                                                    Csum = Csum/denomP
+                                                    fp1(0)   = fp1(0)/denomP
+                                                    beta1 = 1. - alphaP1*Csum
+                                                    fp2(0)=0.
+                                                    Csum=0.
+                                                    do jv=0,numberOfPolarizationVectors2-1
+                                                        a0=a0v2(jv)
+                                                        a1=a1v2(jv)
+                                                        b0=b0v2(jv)
+                                                        b1=b1v2(jv)
+                                                        alpha=0.   ! coupling through alphaP2*S is accounted for below
+                            !  Second-order coefficients:
+                            !  Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+      ! File created by Dropbox/GDM/maple/interface.maple
+            d1=2.+(a1*alpha+b1)*dt
+
+      ! --------------- Here is Et to second-order ------------
+
+      ! Et = -1/2/dt*(2*a0*alpha*dt^2-2*b1*dt-4)/d1*E-1/2/dt*(2*b1*dt+4)/d1*Em-1/2/dt*(-b1*dt^3-2*dt^2)/d1*LE-1/2/dt*(-2*alpha*b0*dt^2-2*alpha*b1*dt)/d1*P-alpha*b1/d1*Pm-1/2/dt*(-b1*dt^3-2*dt^2)/d1*fE-dt*alpha*fP/d1
+      ! Et = c2EtLE*LE + c2EtE*E + c2EtEm*Em + c2EtP*P + c2EtPm*Pm + c2EtfE*fE + c2EtfP*fP
+      !   LE = c^2Delta(E) 
+            c2EtLE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtE=(-a0*alpha*dt**2+b1*dt+2.)/dt/d1
+            c2EtEm=(-b1*dt-2.)/dt/d1
+            c2EtP=alpha*(b0*dt+b1)/d1
+            c2EtPm=-1.*alpha*b1/d1
+            c2EtfE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtfP=-1.*dt*alpha/d1
+      ! --------------- Here is Pt to second-order ------------
+
+      ! Pt = 1/2*(2*a0*dt^2+2*a1*dt)/dt/d1*E-a1/d1*Em+1/2*a1*dt^2/d1*LE+1/2*(2*a1*alpha*dt-2*b0*dt^2+4)/dt/d1*P+1/2*(-2*a1*alpha*dt-4)/dt/d1*Pm+1/2*a1*dt^2/d1*fE+fP*dt/d1
+      ! Pt = c2PtLE*LE + c2PtE*E + c2PtEm*Em + c2PtP*P + c2PtPm*Pm + c2PtfE*fE + c2PtfP*fP
+      !   LE = c^2Delta(E) 
+            c2PtLE=.5*a1*dt**2/d1
+            c2PtE=(1.*a0*dt+1.*a1)/d1
+            c2PtEm=-1.*a1/d1
+            c2PtP=(alpha*a1*dt-b0*dt**2+2.)/dt/d1
+            c2PtPm=(-alpha*a1*dt-2.)/dt/d1
+            c2PtfE=.5*a1*dt**2/d1
+            c2PtfP=1.*dt/d1
+      ! --------------- Here is Ptt to second-order ------------
+
+      ! Ptt = a1*dt/d1*LE+((-a0*a1*alpha-a0*b1)*dt^2+d1*a0*dt+2*a1)/dt/d1*E-2*a1/dt/d1*Em+((a1*alpha*b0+b0*b1)*dt^2-d1*b0*dt-2*b1)/dt/d1*P+2*b1/dt/d1*Pm+a1*dt/d1*fE+((-a1*alpha-b1)*dt^2+dt*d1)/dt/d1*fP
+      ! Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+            c2PttLE=1.*a1*dt/d1
+            c2PttE=((-1.*a1*alpha-1.*b1)*a0*dt**2+d1*a0*dt+2.*a1)/dt/d1
+            c2PttEm=-2.*a1/dt/d1
+            c2PttP=(b0*(a1*alpha+b1)*dt**2-1.*d1*b0*dt-2.*b1)/dt/d1
+            c2PttPm=2.*b1/dt/d1
+            c2PttfE=1.*a1*dt/d1
+            c2PttfP=(1.*d1+(-1.*a1*alpha-1.*b1)*dt)/d1
+                                                        Csum = Csum + c2PttLE
+                            ! leave off the term c2PttLE*LE
+                                                        fp2(0) = fp2(0) + c2PttE*u2(j1,j2,j3,hz) + c2PttEm*u2n(j1,j2,j3,hz) + c2PttP*p2(j1,j2,j3,jv) + c2PttPm*p2n(j1,j2,j3,jv) + c2PttfE*fev2(0) + c2PttfP*fpv2(0,jv)
+                                                    end do
+                          ! account for the coupling of the P_m through u_tt = LE - alphaP2*S + fE :
+                                                    denomP = 1. + alphaP2*Csum
+                                                    Csum = Csum/denomP
+                                                    fp2(0)   = fp2(0)/denomP
+                                                    beta2 = 1. - alphaP2*Csum
+                                                cSqL1=beta1*c1**2
+                                                cSqL2=beta2*c2**2
+                                              f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
+                                              f(1) = ( beta1*c1**2*w1Lap - alphaP1*fp1(0) + fev1(0) ) - ( beta2*c2**2*w2Lap - alphaP2*fp2(0) + fev2(0) )
+                                              if( twilightZone.eq.1 )then
+                         ! The TZ solution has [u_n]=0 so [kappa u_n] is not zero when kappa1 != kappa2:
+                                                  call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
+                                                  call ogderiv(ep, 0,0,1,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wey  )
+                                                  call ogderiv(ep, 0,0,0,1, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wez  )
+                                                  f(0) = f(0) - (an1*wex+an2*wey+an3*wez)*( kappa1 - kappa2 )
+                                              end if
+                                          rxx1(0,0,0)=aj1rxx + aj1ryy + aj1rzz
+                                          rxx1(1,0,0)=aj1sxx + aj1syy + aj1szz
+                                          rxx1(2,0,0)=aj1txx + aj1tyy + aj1tzz
+                                          rxx2(0,0,0)=aj2rxx + aj2ryy + aj2rzz
+                                          rxx2(1,0,0)=aj2sxx + aj2syy + aj2szz
+                                          rxx2(2,0,0)=aj2txx + aj2tyy + aj2tzz
+                                          a2(0,0)=an1*rsxy1(i1,i2,i3,axis1,0)+an2*rsxy1(i1,i2,i3,axis1,1)+an3*rsxy1(i1,i2,i3,axis1,2)
+                                          a2(0,1)=an1*rsxy2(j1,j2,j3,axis2,0)+an2*rsxy2(j1,j2,j3,axis2,1)+an3*rsxy2(j1,j2,j3,axis2,2)
+                                          clap1=rsxy1(i1,i2,i3,axis1,0)**2+rsxy1(i1,i2,i3,axis1,1)**2+rsxy1(i1,i2,i3,axis1,2)**2
+                                          clap2=rsxy2(j1,j2,j3,axis2,0)**2+rsxy2(j1,j2,j3,axis2,1)**2+rsxy2(j1,j2,j3,axis2,2)**2
+                    ! u.r : (-8 + 5)/12 = -1/4 (times is),   u.rr : (16-5)/12 = 11/12
+                                        clap1 = clap1*11./(12.*dr1(axis1)**2) - is*rxx1(axis1,0,0)/(4.*dr1(axis1))
+                                        clap2 = clap2*11./(12.*dr2(axis2)**2) - js*rxx2(axis2,0,0)/(4.*dr2(axis2))
+                                        a2(0,0)=-is*kappa1*a2(0,0)/(4.*dr1(axis1))
+                                        a2(0,1)= js*kappa2*a2(0,1)/(4.*dr2(axis2))
+                                        a2(1,0)= clap1*cSqL1
+                                        a2(1,1)=-clap2*cSqL2
+                   ! solve for (du1,du2) = - a2^{-1} f  and save in the work space
+                                      det = a2(0,0)*a2(1,1)-a2(0,1)*a2(1,0)
+                                      wk1(i1-is1,i2-is2,i3-is3,hz) = -( a2(1,1)*f(0)-a2(0,1)*f(1) )/det
+                                      wk2(j1-js1,j2-js2,j3-js3,hz) = -( a2(0,0)*f(1)-a2(1,0)*f(0) )/det
+                                        end if
+                                          j1=j1+1
+                                        end do
+                                        j2=j2+1
+                                      end do
+                                        j3=j3+1
+                                      end do
+                  ! --- now update the ghost values ----
+                                      j3=m3a
+                                      do i3=n3a,n3b
+                                      j2=m2a
+                                      do i2=n2a,n2b
+                                      j1=m1a
+                                      do i1=n1a,n1b
+                                      if( mask1(i1,i2,i3).gt.0 .and. mask2(j1,j2,j3).gt.0 )then
+                                      u1(i1-  is1,i2-  is2,i3-  is3,hz)=u1(i1-  is1,i2-  is2,i3-  is3,hz) +    wk1(i1-is1,i2-is2,i3-is3,hz)
+                                      u1(i1-2*is1,i2-2*is2,i3-2*is3,hz)=u1(i1-2*is1,i2-2*is2,i3-2*is3,hz) + 5.*wk1(i1-is1,i2-is2,i3-is3,hz)
+                                      u2(j1-  js1,j2-  js2,j3-  js3,hz)=u2(j1-  js1,j2-  js2,j3-  js3,hz) +    wk2(j1-js1,j2-js2,j3-js3,hz)
+                                      u2(j1-2*js1,j2-2*js2,j3-2*js3,hz)=u2(j1-2*js1,j2-2*js2,j3-2*js3,hz) + 5.*wk2(j1-js1,j2-js2,j3-js3,hz)
+                                        end if
+                                          j1=j1+1
+                                        end do
+                                        j2=j2+1
+                                      end do
+                                        j3=j3+1
+                                      end do
+                                    if( parallel.eq.0 )then
+                                      axisp1=mod(axis1+1,nd)
+                                      axisp2=mod(axis1+2,nd)
+                                      if( boundaryCondition1(0,axisp1).lt.0 .or. boundaryCondition1(0,axisp2).lt.0 )then
+                    ! We assume this is done by the calling program
+                    ! write(*,'("periodicUpdate3d: finish me")')
+                    ! stop 
+                                      end if
+                                    end if
+                                    if( parallel.eq.0 )then
+                                      axisp1=mod(axis2+1,nd)
+                                      axisp2=mod(axis2+2,nd)
+                                      if( boundaryCondition2(0,axisp1).lt.0 .or. boundaryCondition2(0,axisp2).lt.0 )then
+                    ! We assume this is done by the calling program
+                    ! write(*,'("periodicUpdate3d: finish me")')
+                    ! stop 
+                                      end if
+                                    end if
+                                  end do ! end do ipass
+                            else
               ! if( debug.gt.1 )then
               !   printArray("After_extrap_ghost_u1:",u1,nd1a,nd1b,nd2a,nd2b,nd3a,nd3b)  
               !   printArray("After_extrap_ghost_u2:",u2,md1a,md1b,md2a,md2b,md3a,md3b)  
@@ -9061,6 +9510,7 @@
                                             end do
                                       end if
                             end if
+                            end if ! end if interfaceConditionsOption
               ! periodic update
                             if( parallel.eq.0 )then
                               axisp1=mod(axis1+1,nd)

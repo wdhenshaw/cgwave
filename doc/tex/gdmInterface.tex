@@ -473,3 +473,39 @@ $U^{n+2}$ on both sides'', which is equivalent to~\eqref{eq:gdmInterfaceDiscrete
         independent of $\dt$ and also without an interface.
 \end{itemize}
 Conclusion: the discrete conditions~\eqref{eq:gdmInterfaceDiscrete42} are stable without upwinding; step 3 (the implementation in the GDM interface routines) can go ahead.
+
+\mni\textbf{Status of steps 3 and 5 (Dec 11, 2026).}
+The macro \texttt{assignDiscreteInterfaceGhostOrder4(DIM,GRIDTYPE,MODEL)} (\texttt{interfaceWave.bf90}) now also handles \texttt{MODEL=gdm}: at each point the macro
+\texttt{getDiscreteGDMTerms} evaluates $\beta_k$, $F_{P,k}$ (with \texttt{getGDMForcingOrder2}) and the TZ forcings, the jumps are evaluated with
+\texttt{eval2dJumpGDMOrder2} / \texttt{eval3dJumpGDMOrder2} using fourth-order derivatives, and the second row of the $2\times2$ matrix uses $\beta_k c_k^2$.
+In \texttt{assignInterfaceBoundaryConditions} an interface with GDM on either side uses the discrete conditions (\texttt{ipar(42)=1}) whenever
+\texttt{orderOfAccuracy=4} and \texttt{orderInTime=2}; otherwise \texttt{interface conditions option} is used as before (GDM with \texttt{orderInTime=4} keeps the
+compatibility conditions).
+\begin{itemize}
+  \item Polynomial twilight zone (degree 2 in time, 4 in space, CFL$=0.9$, $t=0.5$) is exact ($3\times10^{-15}$ to $9\times10^{-15}$) on \texttt{twoSquares}, \texttt{twoNonSquares},
+        \texttt{twoBoxes} and \texttt{twoNonBoxesInterfacee1.order4}: GDM on both sides, GDM next to a non-dispersive material, two polarization vectors with $\alphaP=0.5$, and
+        a strongly lossy material $(1,50,1,50)$ or $(1,100,1,100)$, with the known and with the Taylor first step.
+  \item Dispersive plane-interface solution (``GDM 1-1'' of Section~\ref{sec:planeInterfaceVerification}, $\kv=(1,1)$, $t=0.5$, no upwinding):
+\end{itemize}
+\begin{center}\small
+{\footnotesize\begin{tabular}{|l|c|c|c|c|} \hline
+  case (2D: \texttt{twoSquares}, \texttt{twoNonSquares}; 3D: \texttt{twoNonBoxes}) & e2      & e4      & e8      & e16     \\ \hline
+  2D, \texttt{orderInTime=2}, CFL$=0.05$ (both grids) & 6.03e-4 & 2.90e-5 & 3.89e-6 & 1.37e-6 \\
+  \quad same, CFL$=0.025$ on e16                              &         &         &         & 2.46e-7 \\
+  2D, \texttt{orderInTime=2}, CFL$=0.9$     & 2.90e-2 & 7.48e-3 & 1.92e-3 & 4.82e-4 \\
+  2D, \texttt{orderInTime=4}, CFL$=0.9$     & 1.13e-3 & 8.69e-5 & 6.06e-6 & 3.96e-7 \\
+  2D, $(1,50,1,50)$ | non-disp., CFL$=0.05$ & 4.10e-4 & 1.88e-5 & 7.23e-7 & \\ \hline
+  3D, $k_z=1$, CFL$=0.1$               & e1: 1.55e-2 & e2: 9.13e-4 & e4: 6.49e-5 & \\ \hline
+\end{tabular}}
+\end{center}
+The errors are fourth order in space when $\dt$ is small (the e16 result at CFL$=0.05$ is limited by the $O(\dt^2)$ error), and second order in time at CFL$=0.9$.
+\begin{itemize}
+  \item Long times (\texttt{twoNonSquaresInterfacee2}, \texttt{orderInTime=2}): bounded to $t=20$ for CFL$=0.9$ and $0.1$, with and without upwinding, for GDM 1-1 and for $(1,50,1,50)$
+        next to a non-dispersive material (errors $5\times10^{-5}$ to $2\times10^{-2}$); 3D (\texttt{twoNonBoxesInterfacee1}, CFL$=0.9$) bounded to $t=10$ with and without upwinding.
+        On \texttt{twoSquaresInterfacee2} to $t=100$ without upwinding the error is $3.3\times10^{-4}$, while with \texttt{orderInTime=4} (compatibility conditions) the solution blows up
+        ($10^{12}$), the weak instability of the fourth-order compatibility conditions without upwinding.
+  \item Regression tests (\texttt{checkWave}): \texttt{nonSquareOrder42GDM}, \texttt{twoSquaresOrder42GDM}, \texttt{twoNonSquaresOrder42GDM}, \texttt{twoBoxesOrder42GDM},
+        \texttt{twoNonBoxesOrder42GDM}, \texttt{twoNonSquaresOrder42GDMMixed}, \texttt{pwiOrder42GDM}.
+  \item Not yet done: the GDM forcing for WaveHoltz (Helmholtz forcing) is not included in the GDM interface conditions (at second order either); this is needed in step 6 when the
+        source is near an interface.
+\end{itemize}

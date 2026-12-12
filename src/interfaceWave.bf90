@@ -2247,6 +2247,36 @@ end if
 #Include "interfaceMacros3d.h"
 
 ! --------------------------------------------------------------------------
+! Macro: GDM terms for the discrete interface conditions at the point (i1,i2,i3),(j1,j2,j3):  *new* Dec 11, 2026
+!   beta1,beta2, fp1,fp2 (second-order P_tt from the virtual step) and the TZ forcings; sets cSqL1=beta1*c1^2, cSqL2=beta2*c2^2
+! --------------------------------------------------------------------------
+#beginMacro getDiscreteGDMTerms(DIM)
+  fev1(0)=0.
+  fev2(0)=0.
+  do jv=0,numberOfPolarizationVectors1-1
+    fpv1(0,jv)=0.
+  end do
+  do jv=0,numberOfPolarizationVectors2-1
+    fpv2(0,jv)=0.
+  end do
+  if( twilightZone.eq.1 )then
+   #If #DIM eq "2"
+    evalTZForcingGDM2d(xy1,i1,i2,i3,numberOfPolarizationVectors1,c1,alphaP1,a0v1,a1v1,b0v1,b1v1,fpv1,fev1(0))
+    evalTZForcingGDM2d(xy2,j1,j2,j3,numberOfPolarizationVectors2,c2,alphaP2,a0v2,a1v2,b0v2,b1v2,fpv2,fev2(0))
+   #Else
+    evalTZForcingGDM3d(xy1,i1,i2,i3,numberOfPolarizationVectors1,c1,alphaP1,a0v1,a1v1,b0v1,b1v1,fpv1,fev1(0))
+    evalTZForcingGDM3d(xy2,j1,j2,j3,numberOfPolarizationVectors2,c2,alphaP2,a0v2,a1v2,b0v2,b1v2,fpv2,fev2(0))
+   #End
+  end if
+  beta1=1.
+  beta2=1.
+  getGDMForcingOrder2(i1,i2,i3, fp1(0), fpv1,fev1(0), p1,p1n, u1,u1n, numberOfPolarizationVectors1,alphaP1,beta1,a0v1,a1v1,b0v1,b1v1)
+  getGDMForcingOrder2(j1,j2,j3, fp2(0), fpv2,fev2(0), p2,p2n, u2,u2n, numberOfPolarizationVectors2,alphaP2,beta2,a0v2,a1v2,b0v2,b1v2)
+  cSqL1=beta1*c1**2
+  cSqL2=beta2*c2**2
+#endMacro
+
+! --------------------------------------------------------------------------
 ! Macro: Discrete interface conditions, ORDER=4, (interfaceConditionsOption=1)   *new* Dec 11, 2026
 !
 !   [ kappa u.n ] = 0                                                    (fourth-order)
@@ -2259,8 +2289,12 @@ end if
 !  Curvilinear grids: the mixed derivatives use ghost values at the neighbouring points. The first pass uses the
 !  extrapolated values at the neighbours and serves as a predictor. This is followed by ipar(24) Jacobi passes.
 !  (If the grid is orthogonal at the interface, the first pass satisfies the equations)
+!
+!  MODEL=gdm : GDM materials (one or both sides), the second condition is the second-order GDM condition (gdmInterfaceMacros.h)
+!     [ beta*c^2*Delta_4h(u) - alphaP*F_P + fe ] = 0 ,
+!  which says that a virtual step of the scheme gives the same u^{n+2} on both sides (see cgWave.pdf).   *new* Dec 11, 2026
 ! --------------------------------------------------------------------------
-#beginMacro assignDiscreteInterfaceGhostOrder4(DIM,GRIDTYPE)
+#beginMacro assignDiscreteInterfaceGhostOrder4(DIM,GRIDTYPE,MODEL)
 
  #perl $DIM=DIM; $GRIDTYPE="GRIDTYPE"; $ORDER=4;
 
@@ -2285,10 +2319,20 @@ end if
     #If #DIM eq "3"
      an3=an3Cartesian
      evalInterfaceDerivatives3d()
-     eval3dJumpOrder2()
+     #If #MODEL eq "gdm"
+      getDiscreteGDMTerms(3)
+      eval3dJumpGDMOrder2()
+     #Else
+      eval3dJumpOrder2()
+     #End
     #Else
      evalMagneticFieldInterfaceDerivatives2d()
-     evalMagneticField2dJumpOrder2()
+     #If #MODEL eq "gdm"
+      getDiscreteGDMTerms(2)
+      eval2dJumpGDMOrder2()
+     #Else
+      evalMagneticField2dJumpOrder2()
+     #End
     #End
 
     a2(0,0)=-is*3.*dx141(axis1)*kappa1
@@ -2308,7 +2352,12 @@ end if
      opEvalJacobianDerivatives(rsxy1,i1,i2,i3,aj1,1)
      opEvalJacobianDerivatives(rsxy2,j1,j2,j3,aj2,1)
      evalMagneticFieldInterfaceDerivatives2d()
-     evalMagneticField2dJumpOrder2()
+     #If #MODEL eq "gdm"
+      getDiscreteGDMTerms(2)
+      eval2dJumpGDMOrder2()
+     #Else
+      evalMagneticField2dJumpOrder2()
+     #End
 
      ! Laplacian of the normal coordinate
      rxx1(0,0,0)=aj1rxx + aj1ryy
@@ -2328,7 +2377,12 @@ end if
      an3=an3/aNorm
 
      evalInterfaceDerivatives3d()
-     eval3dJumpOrder2()
+     #If #MODEL eq "gdm"
+      getDiscreteGDMTerms(3)
+      eval3dJumpGDMOrder2()
+     #Else
+      eval3dJumpOrder2()
+     #End
 
      rxx1(0,0,0)=aj1rxx + aj1ryy + aj1rzz
      rxx1(1,0,0)=aj1sxx + aj1syy + aj1szz
@@ -2653,10 +2707,10 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
     ! initialization step: assign two ghost lines by extrapolation
     extrapolateGhost2dOrder4()
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     if( interfaceConditionsOption.eq.1 )then
-      ! --- discrete interface conditions *new* Dec 11, 2026
-      assignDiscreteInterfaceGhostOrder4(2,rectangular)
+      ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
+      assignDiscreteInterfaceGhostOrder4(2,rectangular,MODEL)
     else
     #End
 
@@ -2741,7 +2795,7 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
    !   fixupInterfaceEndValues(2,rectangular,u2,side2,axis2,axis2p1,axis2p2,boundaryCondition2,gridIndexRange2,dx2,dr2)
    ! end if
  
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     end if ! end if interfaceConditionsOption
     #End
    ! periodic update
@@ -2800,10 +2854,10 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
   
   extrapolateGhost2dOrder4()
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     if( interfaceConditionsOption.eq.1 )then
-      ! --- discrete interface conditions *new* Dec 11, 2026
-      assignDiscreteInterfaceGhostOrder4(2,curvilinear)
+      ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
+      assignDiscreteInterfaceGhostOrder4(2,curvilinear,MODEL)
     else
     #End
 
@@ -3032,7 +3086,7 @@ else if( .false. .and. orderOfAccuracy.eq.4 )then
   ! **********************************************************
 
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     end if ! end if interfaceConditionsOption
     #End
   ! now make sure that div(u)=0 etc.
@@ -3247,10 +3301,10 @@ end if
     ! initialization step: assign two ghost lines by extrapolation
     extrapolateGhost3dOrder4()
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     if( interfaceConditionsOption.eq.1 )then
-      ! --- discrete interface conditions *new* Dec 11, 2026
-      assignDiscreteInterfaceGhostOrder4(3,rectangular)
+      ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
+      assignDiscreteInterfaceGhostOrder4(3,rectangular,MODEL)
     else
     #End
 
@@ -3302,7 +3356,7 @@ end if
       #End
     end if
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     end if ! end if interfaceConditionsOption
     #End
     ! periodic update
@@ -3344,10 +3398,10 @@ end if
     ! initialization step: assign two ghost lines by extrapolation
     extrapolateGhost3dOrder4()
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     if( interfaceConditionsOption.eq.1 )then
-      ! --- discrete interface conditions *new* Dec 11, 2026
-      assignDiscreteInterfaceGhostOrder4(3,curvilinear)
+      ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
+      assignDiscreteInterfaceGhostOrder4(3,curvilinear,MODEL)
     else
     #End
 
@@ -3399,7 +3453,7 @@ end if
       #End
     end if
 
-    #If #MODEL eq "none"
+    #If #MODEL ne "mla"
     end if ! end if interfaceConditionsOption
     #End
     ! periodic update

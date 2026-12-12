@@ -1228,6 +1228,11 @@
             
 
 ! --------------------------------------------------------------------------
+! Macro: GDM terms for the discrete interface conditions at the point (i1,i2,i3),(j1,j2,j3):  *new* Dec 11, 2026
+!   beta1,beta2, fp1,fp2 (second-order P_tt from the virtual step) and the TZ forcings; sets cSqL1=beta1*c1^2, cSqL2=beta2*c2^2
+! --------------------------------------------------------------------------
+
+! --------------------------------------------------------------------------
 ! Macro: Discrete interface conditions, ORDER=4, (interfaceConditionsOption=1)   *new* Dec 11, 2026
 !
 !   [ kappa u.n ] = 0                                                    (fourth-order)
@@ -1240,6 +1245,10 @@
 !  Curvilinear grids: the mixed derivatives use ghost values at the neighbouring points. The first pass uses the
 !  extrapolated values at the neighbours and serves as a predictor. This is followed by ipar(24) Jacobi passes.
 !  (If the grid is orthogonal at the interface, the first pass satisfies the equations)
+!
+!  MODEL=gdm : GDM materials (one or both sides), the second condition is the second-order GDM condition (gdmInterfaceMacros.h)
+!     [ beta*c^2*Delta_4h(u) - alphaP*F_P + fe ] = 0 ,
+!  which says that a virtual step of the scheme gives the same u^{n+2} on both sides (see cgWave.pdf).   *new* Dec 11, 2026
 ! --------------------------------------------------------------------------
 
 

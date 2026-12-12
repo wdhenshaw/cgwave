@@ -1422,6 +1422,383 @@
                                   j2=j2+1
                                 end do
                             end if
+                            if( interfaceConditionsOption.eq.1 )then
+                ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
+                                  numPasses=1
+                                  do ipass=1,numPasses
+                                      i3=n3a
+                                      j3=m3a
+                                      j2=m2a
+                                      do i2=n2a,n2b
+                                        j1=m1a
+                                        do i1=n1a,n1b
+                                          if( mask1(i1,i2,i3).gt.0 .and. mask2(j1,j2,j3).gt.0 )then
+                   ! --- normal, and matrix : a2(m,k) = coefficient of duk in equation m, (u(-1) -> u(-1) + du, u(-2) -> u(-2) + 5*du)
+                                        an1=an1Cartesian
+                                        an2=an2Cartesian
+                                                ww1=u1(i1,i2,i3,hz) ! in the rectangular case just eval the solution
+                                                  w1x = (u1(i1-2,i2,i3,hz)-8.*u1(i1-1,i2,i3,hz)+8.*u1(i1+1,i2,i3,hz)-u1(i1+2,i2,i3,hz))/(12.*dx1(0))
+                                                  w1y = (u1(i1,i2-2,i3,hz)-8.*u1(i1,i2-1,i3,hz)+8.*u1(i1,i2+1,i3,hz)-u1(i1,i2+2,i3,hz))/(12.*dx1(1))
+                                                  w1xx = (-u1(i1-2,i2,i3,hz)+16.*u1(i1-1,i2,i3,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1+1,i2,i3,hz)-u1(i1+2,i2,i3,hz))/(12.*dx1(0)**2)
+                                                  w1yy = (-u1(i1,i2-2,i3,hz)+16.*u1(i1,i2-1,i3,hz)-30.*u1(i1,i2,i3,hz)+16.*u1(i1,i2+1,i3,hz)-u1(i1,i2+2,i3,hz))/(12.*dx1(1)**2)
+                                              w1Lap = w1xx+ w1yy
+                                                ww2=u2(j1,j2,j3,hz) ! in the rectangular case just eval the solution
+                                                  w2x = (u2(j1-2,j2,j3,hz)-8.*u2(j1-1,j2,j3,hz)+8.*u2(j1+1,j2,j3,hz)-u2(j1+2,j2,j3,hz))/(12.*dx2(0))
+                                                  w2y = (u2(j1,j2-2,j3,hz)-8.*u2(j1,j2-1,j3,hz)+8.*u2(j1,j2+1,j3,hz)-u2(j1,j2+2,j3,hz))/(12.*dx2(1))
+                                                  w2xx = (-u2(j1-2,j2,j3,hz)+16.*u2(j1-1,j2,j3,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1+1,j2,j3,hz)-u2(j1+2,j2,j3,hz))/(12.*dx2(0)**2)
+                                                  w2yy = (-u2(j1,j2-2,j3,hz)+16.*u2(j1,j2-1,j3,hz)-30.*u2(j1,j2,j3,hz)+16.*u2(j1,j2+1,j3,hz)-u2(j1,j2+2,j3,hz))/(12.*dx2(1)**2)
+                                              w2Lap = w2xx+ w2yy
+                                                fev1(0)=0.
+                                                fev2(0)=0.
+                                                do jv=0,numberOfPolarizationVectors1-1
+                                                    fpv1(0,jv)=0.
+                                                end do
+                                                do jv=0,numberOfPolarizationVectors2-1
+                                                    fpv2(0,jv)=0.
+                                                end do
+                                                if( twilightZone.eq.1 )then
+                                                        call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,hz, es(0)   )
+                                                        call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,hz, est(0)  )
+                                                        call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,hz, estt(0) )
+                                                        call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,hz, esxx(0) )
+                                                        call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,hz, esyy(0) )
+                                                        pvtt=0.  ! holds sum of P_m,tt
+                                                        do jv=0,numberOfPolarizationVectors1-1
+                                                            pc = pxc + jv   ! TZ component for P_jv
+                                                            call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,pc, pe(0)   )
+                                                            call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,pc, pet(0)  )
+                                                            call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t,pc, pett(0) )
+                                                            fpv1(0,jv) = pett(0) + b1v1(jv)*pet(0) + b0v1(jv)*pe(0) - a0v1(jv)*es(0) - a1v1(jv)*est(0)
+                                                            pvtt = pvtt + pett(0)
+                                                        end do
+                            ! u_tt - c1^2 Delta(u) + alphaP1*P_tt = fev1(0)
+                                                        fev1(0) = estt(0) - c1**2*( esxx(0) + esyy(0) ) + alphaP1*pvtt
+                                                        call ogderiv(ep, 0,0,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,hz, es(0)   )
+                                                        call ogderiv(ep, 1,0,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,hz, est(0)  )
+                                                        call ogderiv(ep, 2,0,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,hz, estt(0) )
+                                                        call ogderiv(ep, 0,2,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,hz, esxx(0) )
+                                                        call ogderiv(ep, 0,0,2,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,hz, esyy(0) )
+                                                        pvtt=0.  ! holds sum of P_m,tt
+                                                        do jv=0,numberOfPolarizationVectors2-1
+                                                            pc = pxc + jv   ! TZ component for P_jv
+                                                            call ogderiv(ep, 0,0,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,pc, pe(0)   )
+                                                            call ogderiv(ep, 1,0,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,pc, pet(0)  )
+                                                            call ogderiv(ep, 2,0,0,0, xy2(j1,j2,j3,0),xy2(j1,j2,j3,1),0.,t,pc, pett(0) )
+                                                            fpv2(0,jv) = pett(0) + b1v2(jv)*pet(0) + b0v2(jv)*pe(0) - a0v2(jv)*es(0) - a1v2(jv)*est(0)
+                                                            pvtt = pvtt + pett(0)
+                                                        end do
+                            ! u_tt - c2^2 Delta(u) + alphaP2*P_tt = fev2(0)
+                                                        fev2(0) = estt(0) - c2**2*( esxx(0) + esyy(0) ) + alphaP2*pvtt
+                                                end if
+                                                beta1=1.
+                                                beta2=1.
+                                                    fp1(0)=0.
+                                                    Csum=0.
+                                                    do jv=0,numberOfPolarizationVectors1-1
+                                                        a0=a0v1(jv)
+                                                        a1=a1v1(jv)
+                                                        b0=b0v1(jv)
+                                                        b1=b1v1(jv)
+                                                        alpha=0.   ! coupling through alphaP1*S is accounted for below
+                            !  Second-order coefficients:
+                            !  Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+      ! File created by Dropbox/GDM/maple/interface.maple
+            d1=2.+(a1*alpha+b1)*dt
+
+      ! --------------- Here is Et to second-order ------------
+
+      ! Et = -1/2/dt*(2*a0*alpha*dt^2-2*b1*dt-4)/d1*E-1/2/dt*(2*b1*dt+4)/d1*Em-1/2/dt*(-b1*dt^3-2*dt^2)/d1*LE-1/2/dt*(-2*alpha*b0*dt^2-2*alpha*b1*dt)/d1*P-alpha*b1/d1*Pm-1/2/dt*(-b1*dt^3-2*dt^2)/d1*fE-dt*alpha*fP/d1
+      ! Et = c2EtLE*LE + c2EtE*E + c2EtEm*Em + c2EtP*P + c2EtPm*Pm + c2EtfE*fE + c2EtfP*fP
+      !   LE = c^2Delta(E) 
+            c2EtLE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtE=(-a0*alpha*dt**2+b1*dt+2.)/dt/d1
+            c2EtEm=(-b1*dt-2.)/dt/d1
+            c2EtP=alpha*(b0*dt+b1)/d1
+            c2EtPm=-1.*alpha*b1/d1
+            c2EtfE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtfP=-1.*dt*alpha/d1
+      ! --------------- Here is Pt to second-order ------------
+
+      ! Pt = 1/2*(2*a0*dt^2+2*a1*dt)/dt/d1*E-a1/d1*Em+1/2*a1*dt^2/d1*LE+1/2*(2*a1*alpha*dt-2*b0*dt^2+4)/dt/d1*P+1/2*(-2*a1*alpha*dt-4)/dt/d1*Pm+1/2*a1*dt^2/d1*fE+fP*dt/d1
+      ! Pt = c2PtLE*LE + c2PtE*E + c2PtEm*Em + c2PtP*P + c2PtPm*Pm + c2PtfE*fE + c2PtfP*fP
+      !   LE = c^2Delta(E) 
+            c2PtLE=.5*a1*dt**2/d1
+            c2PtE=(1.*a0*dt+1.*a1)/d1
+            c2PtEm=-1.*a1/d1
+            c2PtP=(alpha*a1*dt-b0*dt**2+2.)/dt/d1
+            c2PtPm=(-alpha*a1*dt-2.)/dt/d1
+            c2PtfE=.5*a1*dt**2/d1
+            c2PtfP=1.*dt/d1
+      ! --------------- Here is Ptt to second-order ------------
+
+      ! Ptt = a1*dt/d1*LE+((-a0*a1*alpha-a0*b1)*dt^2+d1*a0*dt+2*a1)/dt/d1*E-2*a1/dt/d1*Em+((a1*alpha*b0+b0*b1)*dt^2-d1*b0*dt-2*b1)/dt/d1*P+2*b1/dt/d1*Pm+a1*dt/d1*fE+((-a1*alpha-b1)*dt^2+dt*d1)/dt/d1*fP
+      ! Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+            c2PttLE=1.*a1*dt/d1
+            c2PttE=((-1.*a1*alpha-1.*b1)*a0*dt**2+d1*a0*dt+2.*a1)/dt/d1
+            c2PttEm=-2.*a1/dt/d1
+            c2PttP=(b0*(a1*alpha+b1)*dt**2-1.*d1*b0*dt-2.*b1)/dt/d1
+            c2PttPm=2.*b1/dt/d1
+            c2PttfE=1.*a1*dt/d1
+            c2PttfP=(1.*d1+(-1.*a1*alpha-1.*b1)*dt)/d1
+                                                        Csum = Csum + c2PttLE
+                            ! leave off the term c2PttLE*LE
+                                                        fp1(0) = fp1(0) + c2PttE*u1(i1,i2,i3,hz) + c2PttEm*u1n(i1,i2,i3,hz) + c2PttP*p1(i1,i2,i3,jv) + c2PttPm*p1n(i1,i2,i3,jv) + c2PttfE*fev1(0) + c2PttfP*fpv1(0,jv)
+                                                    end do
+                          ! account for the coupling of the P_m through u_tt = LE - alphaP1*S + fE :
+                                                    denomP = 1. + alphaP1*Csum
+                                                    Csum = Csum/denomP
+                                                    fp1(0)   = fp1(0)/denomP
+                                                    beta1 = 1. - alphaP1*Csum
+                                                    fp2(0)=0.
+                                                    Csum=0.
+                                                    do jv=0,numberOfPolarizationVectors2-1
+                                                        a0=a0v2(jv)
+                                                        a1=a1v2(jv)
+                                                        b0=b0v2(jv)
+                                                        b1=b1v2(jv)
+                                                        alpha=0.   ! coupling through alphaP2*S is accounted for below
+                            !  Second-order coefficients:
+                            !  Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+      ! File created by Dropbox/GDM/maple/interface.maple
+            d1=2.+(a1*alpha+b1)*dt
+
+      ! --------------- Here is Et to second-order ------------
+
+      ! Et = -1/2/dt*(2*a0*alpha*dt^2-2*b1*dt-4)/d1*E-1/2/dt*(2*b1*dt+4)/d1*Em-1/2/dt*(-b1*dt^3-2*dt^2)/d1*LE-1/2/dt*(-2*alpha*b0*dt^2-2*alpha*b1*dt)/d1*P-alpha*b1/d1*Pm-1/2/dt*(-b1*dt^3-2*dt^2)/d1*fE-dt*alpha*fP/d1
+      ! Et = c2EtLE*LE + c2EtE*E + c2EtEm*Em + c2EtP*P + c2EtPm*Pm + c2EtfE*fE + c2EtfP*fP
+      !   LE = c^2Delta(E) 
+            c2EtLE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtE=(-a0*alpha*dt**2+b1*dt+2.)/dt/d1
+            c2EtEm=(-b1*dt-2.)/dt/d1
+            c2EtP=alpha*(b0*dt+b1)/d1
+            c2EtPm=-1.*alpha*b1/d1
+            c2EtfE=(.5*b1*dt**2+1.0*dt)/d1
+            c2EtfP=-1.*dt*alpha/d1
+      ! --------------- Here is Pt to second-order ------------
+
+      ! Pt = 1/2*(2*a0*dt^2+2*a1*dt)/dt/d1*E-a1/d1*Em+1/2*a1*dt^2/d1*LE+1/2*(2*a1*alpha*dt-2*b0*dt^2+4)/dt/d1*P+1/2*(-2*a1*alpha*dt-4)/dt/d1*Pm+1/2*a1*dt^2/d1*fE+fP*dt/d1
+      ! Pt = c2PtLE*LE + c2PtE*E + c2PtEm*Em + c2PtP*P + c2PtPm*Pm + c2PtfE*fE + c2PtfP*fP
+      !   LE = c^2Delta(E) 
+            c2PtLE=.5*a1*dt**2/d1
+            c2PtE=(1.*a0*dt+1.*a1)/d1
+            c2PtEm=-1.*a1/d1
+            c2PtP=(alpha*a1*dt-b0*dt**2+2.)/dt/d1
+            c2PtPm=(-alpha*a1*dt-2.)/dt/d1
+            c2PtfE=.5*a1*dt**2/d1
+            c2PtfP=1.*dt/d1
+      ! --------------- Here is Ptt to second-order ------------
+
+      ! Ptt = a1*dt/d1*LE+((-a0*a1*alpha-a0*b1)*dt^2+d1*a0*dt+2*a1)/dt/d1*E-2*a1/dt/d1*Em+((a1*alpha*b0+b0*b1)*dt^2-d1*b0*dt-2*b1)/dt/d1*P+2*b1/dt/d1*Pm+a1*dt/d1*fE+((-a1*alpha-b1)*dt^2+dt*d1)/dt/d1*fP
+      ! Ptt = c2PttLE*LE + c2PttE*E + c2PttEm*Em + c2PttP*P + c2PttPm*Pm + c2PttfE*fE + c2PttfP*fP
+            c2PttLE=1.*a1*dt/d1
+            c2PttE=((-1.*a1*alpha-1.*b1)*a0*dt**2+d1*a0*dt+2.*a1)/dt/d1
+            c2PttEm=-2.*a1/dt/d1
+            c2PttP=(b0*(a1*alpha+b1)*dt**2-1.*d1*b0*dt-2.*b1)/dt/d1
+            c2PttPm=2.*b1/dt/d1
+            c2PttfE=1.*a1*dt/d1
+            c2PttfP=(1.*d1+(-1.*a1*alpha-1.*b1)*dt)/d1
+                                                        Csum = Csum + c2PttLE
+                            ! leave off the term c2PttLE*LE
+                                                        fp2(0) = fp2(0) + c2PttE*u2(j1,j2,j3,hz) + c2PttEm*u2n(j1,j2,j3,hz) + c2PttP*p2(j1,j2,j3,jv) + c2PttPm*p2n(j1,j2,j3,jv) + c2PttfE*fev2(0) + c2PttfP*fpv2(0,jv)
+                                                    end do
+                          ! account for the coupling of the P_m through u_tt = LE - alphaP2*S + fE :
+                                                    denomP = 1. + alphaP2*Csum
+                                                    Csum = Csum/denomP
+                                                    fp2(0)   = fp2(0)/denomP
+                                                    beta2 = 1. - alphaP2*Csum
+                                                cSqL1=beta1*c1**2
+                                                cSqL2=beta2*c2**2
+                                              f(0) = (an1*w1x+an2*w1y)*kappa1 -(an1*w2x+an2*w2y)*kappa2
+                                              f(1) = ( beta1*c1**2*w1Lap - alphaP1*fp1(0) + fev1(0) ) - ( beta2*c2**2*w2Lap - alphaP2*fp2(0) + fev2(0) )
+                                              if( twilightZone.eq.1 )then
+                                                  call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wex  )
+                                                  call ogderiv(ep, 0,0,1,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),0.,t, hz, wey  )
+                                                  f(0) = f(0) - (an1*wex+an2*wey)*( kappa1 - kappa2 )
+                                              end if
+                                        a2(0,0)=-is*3.*dx141(axis1)*kappa1
+                                        a2(0,1)= js*3.*dx241(axis2)*kappa2
+                                        a2(1,0)= 11.*dx142(axis1)*cSqL1
+                                        a2(1,1)=-11.*dx242(axis2)*cSqL2
+                   ! solve for (du1,du2) = - a2^{-1} f  and save in the work space
+                                      det = a2(0,0)*a2(1,1)-a2(0,1)*a2(1,0)
+                                      wk1(i1-is1,i2-is2,i3-is3,hz) = -( a2(1,1)*f(0)-a2(0,1)*f(1) )/det
+                                      wk2(j1-js1,j2-js2,j3-js3,hz) = -( a2(0,0)*f(1)-a2(1,0)*f(0) )/det
+                                          end if
+                                          j1=j1+1
+                                        end do
+                                        j2=j2+1
+                                      end do
+                  ! --- now update the ghost values ----
+                                      i3=n3a
+                                      j3=m3a
+                                      j2=m2a
+                                      do i2=n2a,n2b
+                                        j1=m1a
+                                        do i1=n1a,n1b
+                                          if( mask1(i1,i2,i3).gt.0 .and. mask2(j1,j2,j3).gt.0 )then
+                                      u1(i1-  is1,i2-  is2,i3-  is3,hz)=u1(i1-  is1,i2-  is2,i3-  is3,hz) +    wk1(i1-is1,i2-is2,i3-is3,hz)
+                                      u1(i1-2*is1,i2-2*is2,i3-2*is3,hz)=u1(i1-2*is1,i2-2*is2,i3-2*is3,hz) + 5.*wk1(i1-is1,i2-is2,i3-is3,hz)
+                                      u2(j1-  js1,j2-  js2,j3-  js3,hz)=u2(j1-  js1,j2-  js2,j3-  js3,hz) +    wk2(j1-js1,j2-js2,j3-js3,hz)
+                                      u2(j1-2*js1,j2-2*js2,j3-2*js3,hz)=u2(j1-2*js1,j2-2*js2,j3-2*js3,hz) + 5.*wk2(j1-js1,j2-js2,j3-js3,hz)
+                                          end if
+                                          j1=j1+1
+                                        end do
+                                        j2=j2+1
+                                      end do
+                                    if( parallel.eq.0 )then
+                                      axisp1=mod(axis1+1,nd)
+                                      if( boundaryCondition1(0,axisp1).lt.0 )then
+                    ! direction axisp1 is periodic
+                                        diff(axis1)=0
+                                        diff(axisp1)=gridIndexRange1(1,axisp1)-gridIndexRange1(0,axisp1)
+                                        if( side1.eq.0 )then
+                      ! assign 4 ghost points outside lower corner
+                                            np1a=gridIndexRange1(0,0)-2
+                                            np1b=gridIndexRange1(0,0)-1
+                                            np2a=gridIndexRange1(0,1)-2
+                                            np2b=gridIndexRange1(0,1)-1
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u1(i1,i2,i3,n) = u1(i1+diff(0),i2+diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                      ! assign 4 ghost points outside upper corner
+                                            if( axis1.eq.0 )then
+                                                np2a=gridIndexRange1(1,axisp1)+1
+                                                np2b=gridIndexRange1(1,axisp1)+2
+                                            else
+                                                np1a=gridIndexRange1(1,axisp1)+1
+                                                np1b=gridIndexRange1(1,axisp1)+2
+                                            end if
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u1(i1,i2,i3,n) = u1(i1-diff(0),i2-diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                                        else
+                      ! assign 4 ghost points outside upper corner
+                                            np1a=gridIndexRange1(1,0)+1
+                                            np1b=gridIndexRange1(1,0)+2
+                                            np2a=gridIndexRange1(1,1)+1
+                                            np2b=gridIndexRange1(1,1)+2
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u1(i1,i2,i3,n) = u1(i1-diff(0),i2-diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                                            if( axis1.eq.0 )then
+                                                np2a=gridIndexRange1(0,axisp1)-2
+                                                np2b=gridIndexRange1(0,axisp1)-1
+                                            else
+                                                np1a=gridIndexRange1(0,axisp1)-2
+                                                np1b=gridIndexRange1(0,axisp1)-1
+                                            end if
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u1(i1,i2,i3,n) = u1(i1+diff(0),i2+diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                                        end if
+                                      endif
+                                    end if
+                                    if( parallel.eq.0 )then
+                                      axisp1=mod(axis2+1,nd)
+                                      if( boundaryCondition2(0,axisp1).lt.0 )then
+                    ! direction axisp1 is periodic
+                                        diff(axis2)=0
+                                        diff(axisp1)=gridIndexRange2(1,axisp1)-gridIndexRange2(0,axisp1)
+                                        if( side2.eq.0 )then
+                      ! assign 4 ghost points outside lower corner
+                                            np1a=gridIndexRange2(0,0)-2
+                                            np1b=gridIndexRange2(0,0)-1
+                                            np2a=gridIndexRange2(0,1)-2
+                                            np2b=gridIndexRange2(0,1)-1
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u2(i1,i2,i3,n) = u2(i1+diff(0),i2+diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                      ! assign 4 ghost points outside upper corner
+                                            if( axis2.eq.0 )then
+                                                np2a=gridIndexRange2(1,axisp1)+1
+                                                np2b=gridIndexRange2(1,axisp1)+2
+                                            else
+                                                np1a=gridIndexRange2(1,axisp1)+1
+                                                np1b=gridIndexRange2(1,axisp1)+2
+                                            end if
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u2(i1,i2,i3,n) = u2(i1-diff(0),i2-diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                                        else
+                      ! assign 4 ghost points outside upper corner
+                                            np1a=gridIndexRange2(1,0)+1
+                                            np1b=gridIndexRange2(1,0)+2
+                                            np2a=gridIndexRange2(1,1)+1
+                                            np2b=gridIndexRange2(1,1)+2
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u2(i1,i2,i3,n) = u2(i1-diff(0),i2-diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                                            if( axis2.eq.0 )then
+                                                np2a=gridIndexRange2(0,axisp1)-2
+                                                np2b=gridIndexRange2(0,axisp1)-1
+                                            else
+                                                np1a=gridIndexRange2(0,axisp1)-2
+                                                np1b=gridIndexRange2(0,axisp1)-1
+                                            end if
+                                            do i3=n3a,n3b
+                                            do i2=np2a,np2b
+                                            do i1=np1a,np1b
+                                            do n=ex,hz
+                        ! write(*,'(" periodic i1,i2,i3,n=",4i4)') i1,i2,i3,n
+                                              u2(i1,i2,i3,n) = u2(i1+diff(0),i2+diff(1),i3,n)
+                                            end do
+                                            end do
+                                            end do
+                                            end do
+                                        end if
+                                      endif
+                                    end if
+                                  end do ! end do ipass
+                            else
                             if( debug.gt.1 )then
                                   write(debugFile,*) "After_extrap_ghost_u1:" 
                                   do i3=nd3a,nd3b
@@ -3147,6 +3524,7 @@
              !   fixupInterfaceEndValues(2,rectangular,u1,side1,axis1,axis1p1,axis1p2,boundaryCondition1,gridIndexRange1,dx1,dr1)
              !   fixupInterfaceEndValues(2,rectangular,u2,side2,axis2,axis2p1,axis2p2,boundaryCondition2,gridIndexRange2,dx2,dr2)
              ! end if
+                            end if ! end if interfaceConditionsOption
              ! periodic update
                           if( parallel.eq.0 )then
                             axisp1=mod(axis1+1,nd)

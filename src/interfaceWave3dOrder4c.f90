@@ -1346,7 +1346,7 @@
                                     j3=j3+1
                                   end do
                             if( interfaceConditionsOption.eq.1 )then
-                ! --- discrete interface conditions *new* Dec 11, 2026
+                ! --- discrete interface conditions *new* Dec 11, 2026 (GDM: always used with orderInTime=2)
                                   numPasses=1+ipar(24)  ! (nit may have been reset to 1)
                                   do ipass=1,numPasses
                                       j3=m3a
@@ -1550,46 +1550,46 @@
                                                   t14 = aj2tz**2
                                                   w2zz = t1*ww2rr+2*aj2rz*aj2sz*ww2rs+t6*ww2ss+2*aj2rz*aj2tz*ww2rt+2*aj2sz*aj2tz*ww2st+t14*ww2tt+aj2rzz*ww2r+aj2szz*ww2s+aj2tzz*ww2t
                                               w2Lap = w2xx+ w2yy+ w2zz
-                      ! [ kappa w.n ] = 0,  [ c^2 Lap(w) - betaw w ] = 0  (linear term -betaw*w)  *new* Dec 10, 2026
-                                            wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
-                                            f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
-                                            f(1) = w1Lap*cSqL1 - w2Lap*cSqL2 - betawJump*wI   ! see evalMagneticField2dJumpOrder2
-                                            if( dampJump.ne.0. )then
-                                                  if( interfaceConditionsOption.eq.1 )then
-                                                      wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
-                                                  else if( interfaceFirstStep.eq.1 )then
-                                                      wIt = 2.*( wI - u1n(i1,i2,i3,hz) )/dt - u1m(i1,i2,i3,hz)
-                                                  else if( interfaceFirstStep.eq.2 )then
-                                                      wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
-                                                  else
-                                                      wIt = ( 3.*wI - 4.*u1n(i1,i2,i3,hz) + u1m(i1,i2,i3,hz) )/(2.*dt)
-                                                  end if
-                                                f(1) = f(1) - dampJump*wIt
-                                            end if
-                                            if( useInterfaceForcing.eq.1 )then
-                                                f(1) = f(1) + lapWt1*wk1(i1,i2,i3,1) - lapWt2*wk2(j1,j2,j3,1)  ! forcing (discrete conditions)
-                                            end if
-                      ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
-                                            if( twilightZone.eq.1 )then
-                                                call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
-                                                call ogderiv(ep, 0,0,1,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wey  )
-                                                call ogderiv(ep, 0,0,0,1, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wez  )
-                                                call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wexx )
-                                                call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weyy )
-                                                call ogderiv(ep, 0,0,0,2, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wezz )
-                                                call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
-                                                weLap = wexx + weyy + wezz
-                                                f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
-                                                f(1) = f(1) - ( weLap*( cSqL1 - cSqL2 ) - betawJump*weI )
-                                                if( dampJump.ne.0. )then
-                                                    call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weIt )
-                                                    f(1) = f(1) + dampJump*weIt
+                       ! [ kappa w.n ] = 0,  [ c^2 Lap(w) - betaw w ] = 0  (linear term -betaw*w)  *new* Dec 10, 2026
+                                              wI = u1(i1,i2,i3,hz)  ! interface value (the same on both sides)
+                                              f(0) = (an1*w1x+an2*w1y+an3*w1z)*kappa1 -(an1*w2x+an2*w2y+an3*w2z)*kappa2
+                                              f(1) = w1Lap*cSqL1 - w2Lap*cSqL2 - betawJump*wI   ! see evalMagneticField2dJumpOrder2
+                                              if( dampJump.ne.0. )then
                                                     if( interfaceConditionsOption.eq.1 )then
-                                                        call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weItt )
-                                                        f(1) = f(1) + (lapWt1-lapWt2)*weItt   ! forcing (discrete conditions)
+                                                        wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+                                                    else if( interfaceFirstStep.eq.1 )then
+                                                        wIt = 2.*( wI - u1n(i1,i2,i3,hz) )/dt - u1m(i1,i2,i3,hz)
+                                                    else if( interfaceFirstStep.eq.2 )then
+                                                        wIt = ( wI - u1n(i1,i2,i3,hz) )/dt
+                                                    else
+                                                        wIt = ( 3.*wI - 4.*u1n(i1,i2,i3,hz) + u1m(i1,i2,i3,hz) )/(2.*dt)
                                                     end if
-                                                end if
-                                            end if
+                                                  f(1) = f(1) - dampJump*wIt
+                                              end if
+                                              if( useInterfaceForcing.eq.1 )then
+                                                  f(1) = f(1) + lapWt1*wk1(i1,i2,i3,1) - lapWt2*wk2(j1,j2,j3,1)  ! forcing (discrete conditions)
+                                              end if
+                       ! write(*,'(" an1,an2,an3=",3(1pe10.2)," w1x,w1y,w1z,w1Lap=",4(1pe10.2))') an1,an2,an3,w1x,w1y,w1z,w1Lap
+                                              if( twilightZone.eq.1 )then
+                                                  call ogderiv(ep, 0,1,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wex  )
+                                                  call ogderiv(ep, 0,0,1,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wey  )
+                                                  call ogderiv(ep, 0,0,0,1, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wez  )
+                                                  call ogderiv(ep, 0,2,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wexx )
+                                                  call ogderiv(ep, 0,0,2,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weyy )
+                                                  call ogderiv(ep, 0,0,0,2, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, wezz )
+                                                  call ogderiv(ep, 0,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weI )
+                                                  weLap = wexx + weyy + wezz
+                                                  f(0) = f(0) - (an1*wex +an2*wey +an3*wez)*( kappa1 - kappa2 )
+                                                  f(1) = f(1) - ( weLap*( cSqL1 - cSqL2 ) - betawJump*weI )
+                                                  if( dampJump.ne.0. )then
+                                                      call ogderiv(ep, 1,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weIt )
+                                                      f(1) = f(1) + dampJump*weIt
+                                                      if( interfaceConditionsOption.eq.1 )then
+                                                          call ogderiv(ep, 2,0,0,0, xy1(i1,i2,i3,0),xy1(i1,i2,i3,1),xy1(i1,i2,i3,2),t, hz, weItt )
+                                                          f(1) = f(1) + (lapWt1-lapWt2)*weItt   ! forcing (discrete conditions)
+                                                      end if
+                                                  end if
+                                              end if
                                           rxx1(0,0,0)=aj1rxx + aj1ryy + aj1rzz
                                           rxx1(1,0,0)=aj1sxx + aj1syy + aj1szz
                                           rxx1(2,0,0)=aj1txx + aj1tyy + aj1tzz
