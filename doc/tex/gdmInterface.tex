@@ -506,6 +506,26 @@ The errors are fourth order in space when $\dt$ is small (the e16 result at CFL$
         ($10^{12}$), the weak instability of the fourth-order compatibility conditions without upwinding.
   \item Regression tests (\texttt{checkWave}): \texttt{nonSquareOrder42GDM}, \texttt{twoSquaresOrder42GDM}, \texttt{twoNonSquaresOrder42GDM}, \texttt{twoBoxesOrder42GDM},
         \texttt{twoNonBoxesOrder42GDM}, \texttt{twoNonSquaresOrder42GDMMixed}, \texttt{pwiOrder42GDM}.
-  \item Not yet done: the GDM forcing for WaveHoltz (Helmholtz forcing) is not included in the GDM interface conditions (at second order either); this is needed in step 6 when the
-        source is near an interface.
 \end{itemize}
+
+\mni\textbf{Status of step 6 (Dec 11, 2026): WaveHoltz.} The full-state iteration (option B) with explicit time-stepping at fourth order in space and \texttt{orderInTime=2} needed
+no changes except the forcing: the Helmholtz forcing $\fu=-\sum f(\xv,\text{freq})\cos(\omega t)$ on the interface was missing from the GDM interface conditions
+(at second order as well). It is now evaluated in \texttt{assignInterfaceBoundaryConditions} (as for the non-dispersive discrete conditions, component 1 of
+\texttt{wk1}, \texttt{wk2}) for every interface with GDM on either side, and used as \texttt{fev1}, \texttt{fev2} in the second and fourth-order GDM conditions;
+the virtual step~\eqref{eq:gdmPtt2} already includes the forcing ($F_P$ contains the term \texttt{c2PttfE*fE}). Max relative difference between WaveHoltz and the
+direct GDM solver in $u$ (and $P$), Gaussian source, $\omega=5$, GDM 1-1, \texttt{-tol=1e-10}:
+\begin{center}\small
+\begin{tabular}{|l|c|c|} \hline
+  case                                                                 & before            & after \\ \hline
+  \texttt{twoNonSquaresInterfacee2.order2}, source on the interface    & 1.6e-5 (P 6.6e-5) & 4.1e-10 (P 5.6e-9) \\
+  \texttt{twoNonSquaresInterfacee2.order4}, source on the interface    & (P 5.2e-5)        & 4.8e-10 (P 6.2e-9) \\
+  \texttt{...order4}, source away from the interface & (P 8.3e-9)    & 5.3e-10 (P 8.3e-9) \\
+  \texttt{...order4}, $\Npv=2$ next to non-dispersive &              & 5.9e-10 (P 1.8e-8) \\
+  \texttt{...order4}, periodic first step        &                   & 4.8e-10 (P 2.6e-9) \\
+  \texttt{innerOuterFixede2.order2}, \texttt{.order4} (disk, overset)  &                   & 4.3e-10, 5.9e-10   \\
+  3D, \texttt{two[Non]BoxesInterfacee1.order4} (\texttt{-tol=1e-14}) & & 8.3e-9 \\ \hline
+\end{tabular}
+\end{center}
+(For the disk the GDM parameters are given with \texttt{-domain1=outerDomain -domain2=innerDomain}; with the default domain names the code stops with a
+segmentation fault in \texttt{getNumberOfPolarizationVectors} since no GDM parameters are defined for the domains -- this should be checked and give an error message.)
+Regression tests (\texttt{checkWaveHoltz}): \texttt{twoSquaresGDMExpSrcIface} (order 2) and \texttt{twoNonSquaresGDMO4ExpSrcIface} (order 4), with the source on the interface.

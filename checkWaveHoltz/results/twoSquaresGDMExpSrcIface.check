@@ -1,0 +1,22 @@
+# Check file for cgWaveHoltz, grid=twoSquaresInterfacee2, Fri Dec 11 19:27:28 2026
+grid=twoSquaresInterfacee2;
+timeStepping=explicit;
+orderOfAccuracy=2;
+numPeriods=1;
+numberOfFrequencies=1;
+ freq= 0, omega=   5.000, (adjusted=   5.003) T= 1.25664, Tbar= 1.25664, numPeriods=  1, Tbar(0)/T=  1.00
+numCompWaveHoltz=4;
+filterTimeDerivative=1;
+adjustOmega=1;
+useFixedPoint=0;
+useAugmentedGmres=0;
+minStepsPerPeriod=10;
+numberOfStepsPerSolve=57;
+convergenceRate=0.438;
+numberOfIterations=23;
+deflateWaveHoltz=0;
+numToDeflate=1;
+maxResReal=3.76e-09;
+maxResImag=6.43e-09;
+errorBetweenWaveHoltzAndHelmholtz=4.105e-10;
+relDiffPolarization=5.636e-09;

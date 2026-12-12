@@ -228,6 +228,11 @@
      evalTZForcingGDM2d(xy1,i1,i2,i3,numberOfPolarizationVectors1,c1,alphaP1,a0v1,a1v1,b0v1,b1v1,fpv1,fev1(0))
      evalTZForcingGDM2d(xy2,j1,j2,j3,numberOfPolarizationVectors2,c2,alphaP2,a0v2,a1v2,b0v2,b1v2,fpv2,fev2(0))
    end if
+   if( useInterfaceForcing.eq.1 )then
+     ! Helmholtz forcing (WaveHoltz) on the interface, u_tt = ... + fe  *new* Dec 11, 2026
+     fev1(0)=wk1(i1,i2,i3,1)
+     fev2(0)=wk2(j1,j2,j3,1)
+   end if
 
    ! eval dispersive forcings for domain 1 and 2
    getGDMForcingOrder2(i1,i2,i3, fp1(0), fpv1,fev1(0), p1,p1n, u1,u1n, numberOfPolarizationVectors1,alphaP1,beta1,a0v1,a1v1,b0v1,b1v1)
@@ -333,6 +338,11 @@
    if( twilightZone.eq.1 )then
      evalTZForcingGDM2d(xy1,i1,i2,i3,numberOfPolarizationVectors1,c1,alphaP1,a0v1,a1v1,b0v1,b1v1,fpv1,fev1(0))
      evalTZForcingGDM2d(xy2,j1,j2,j3,numberOfPolarizationVectors2,c2,alphaP2,a0v2,a1v2,b0v2,b1v2,fpv2,fev2(0))
+   end if
+   if( useInterfaceForcing.eq.1 )then
+     ! Helmholtz forcing (WaveHoltz) on the interface, u_tt = ... + fe  *new* Dec 11, 2026
+     fev1(0)=wk1(i1,i2,i3,1)
+     fev2(0)=wk2(j1,j2,j3,1)
    end if
 
    ! eval dispersive forcings for domain 1 and 2
@@ -1225,6 +1235,11 @@
      evalTZForcingGDM3d(xy1,i1,i2,i3,numberOfPolarizationVectors1,c1,alphaP1,a0v1,a1v1,b0v1,b1v1,fpv1,fev1(0))
      evalTZForcingGDM3d(xy2,j1,j2,j3,numberOfPolarizationVectors2,c2,alphaP2,a0v2,a1v2,b0v2,b1v2,fpv2,fev2(0))
    end if
+   if( useInterfaceForcing.eq.1 )then
+     ! Helmholtz forcing (WaveHoltz) on the interface, u_tt = ... + fe  *new* Dec 11, 2026
+     fev1(0)=wk1(i1,i2,i3,1)
+     fev2(0)=wk2(j1,j2,j3,1)
+   end if
 
    ! eval dispersive forcings for domain 1 and 2
    getGDMForcingOrder2(i1,i2,i3, fp1(0), fpv1,fev1(0), p1,p1n, u1,u1n, numberOfPolarizationVectors1,alphaP1,beta1,a0v1,a1v1,b0v1,b1v1)
@@ -1331,6 +1346,11 @@
    if( twilightZone.eq.1 )then
      evalTZForcingGDM3d(xy1,i1,i2,i3,numberOfPolarizationVectors1,c1,alphaP1,a0v1,a1v1,b0v1,b1v1,fpv1,fev1(0))
      evalTZForcingGDM3d(xy2,j1,j2,j3,numberOfPolarizationVectors2,c2,alphaP2,a0v2,a1v2,b0v2,b1v2,fpv2,fev2(0))
+   end if
+   if( useInterfaceForcing.eq.1 )then
+     ! Helmholtz forcing (WaveHoltz) on the interface, u_tt = ... + fe  *new* Dec 11, 2026
+     fev1(0)=wk1(i1,i2,i3,1)
+     fev2(0)=wk2(j1,j2,j3,1)
    end if
 
    ! eval dispersive forcings for domain 1 and 2

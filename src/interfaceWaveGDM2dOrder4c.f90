@@ -1554,6 +1554,11 @@
                             ! u_tt - c2^2 Delta(u) + alphaP2*P_tt = fev2(0)
                                                         fev2(0) = estt(0) - c2**2*( esxx(0) + esyy(0) ) + alphaP2*pvtt
                                                 end if
+                                                if( useInterfaceForcing.eq.1 )then
+                           ! Helmholtz forcing (WaveHoltz) on the interface, u_tt = ... + fe  *new* Dec 11, 2026
+                                                      fev1(0)=wk1(i1,i2,i3,1)
+                                                      fev2(0)=wk2(j1,j2,j3,1)
+                                                  end if
                                                 beta1=1.
                                                 beta2=1.
                                                     fp1(0)=0.
@@ -2168,6 +2173,11 @@
                                                 end do
                         ! u_tt - c2^2 Delta(u) + alphaP2*P_tt = fev2(0)
                                                 fev2(0) = estt(0) - c2**2*( esxx(0) + esyy(0) ) + alphaP2*pvtt
+                                        end if
+                                        if( useInterfaceForcing.eq.1 )then
+                      ! Helmholtz forcing (WaveHoltz) on the interface, u_tt = ... + fe  *new* Dec 11, 2026
+                                            fev1(0)=wk1(i1,i2,i3,1)
+                                            fev2(0)=wk2(j1,j2,j3,1)
                                         end if
                     ! eval dispersive forcings for domain 1 and 2
                                             fp1(0)=0.

@@ -1004,10 +1004,12 @@ assignInterfaceBoundaryConditions( int cur, real t, real dt,
 
 
     // --- Discrete interface conditions: evaluate the forcing on the interface at the new time t. This is saved in component 1 of v1 and v2.
-    //     The forcing is only needed if the damping jumps or the forcing jumps. Twilight-zone forcing is evaluated in interfaceWave.
+    //     The forcing is only needed if the damping jumps or the forcing jumps (or for GDM). Twilight-zone forcing is evaluated in interfaceWave.
     //     The Helmholtz forcing in domain k is f_k = -SUM f(x,freq)*cos(omega(freq)*t)  (see advWave.bf90)   *new* Dec 11, 2026
         int useInterfaceForcing=0;
-        if( interfaceConditionsOption==1 && assignInterfaceGhostValues && addForcing && forcingOption==helmholtzForcing )
+    // GDM interfaces always use the discrete conditions (second order, and fourth order with orderInTime=2), so they need the forcing too
+        const bool gdmInterface = numberOfPolarizationVectors1>0 || numberOfPolarizationVectors2>0;
+        if( (interfaceConditionsOption==1 || gdmInterface) && assignInterfaceGhostValues && addForcing && forcingOption==helmholtzForcing )
         {
             useInterfaceForcing=1;
             realCompositeGridFunction & f    = dbase.get<realCompositeGridFunction>("f");
